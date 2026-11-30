@@ -1827,7 +1827,8 @@ img {
   filter: drop-shadow(0 0 6px var(--map-accent));
 }
 
-.knowledge-map-touch-hint {
+.knowledge-map-touch-hint,
+.knowledge-map-wheel-hint {
   position: absolute;
   top: 10px;
   left: 12px;
@@ -1848,6 +1849,17 @@ img {
   }
 
   .knowledge-map-canvas.has-pinched .knowledge-map-touch-hint {
+    display: none;
+  }
+}
+
+/* 마우스가 있는 PC에서만 휠 안내를 보이고, 한 번 휠을 쓰면 감춘다. */
+@media (hover: hover) and (pointer: fine) {
+  .knowledge-map-wheel-hint {
+    display: block;
+  }
+
+  .knowledge-map-canvas.has-wheeled .knowledge-map-wheel-hint {
     display: none;
   }
 }
