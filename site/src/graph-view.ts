@@ -513,7 +513,9 @@ export function createKnowledgeMap({
   galaxyHost.setAttribute("aria-hidden", "true");
   const touchHint = createElement("p", "knowledge-map-touch-hint", "두 손가락으로 벌리거나 오므려 확대·축소하고, 두 손가락으로 끌어 옮깁니다.");
   touchHint.setAttribute("aria-hidden", "true");
-  canvas.append(galaxyHost, svg, zoomControls, touchHint);
+  const wheelHint = createElement("p", "knowledge-map-wheel-hint", "마우스 휠로 확대·축소하고, 끌어서 옮깁니다.");
+  wheelHint.setAttribute("aria-hidden", "true");
+  canvas.append(galaxyHost, svg, zoomControls, touchHint, wheelHint);
 
   const legend = createElement("ul", "knowledge-map-legend");
   for (const [className, label] of [
@@ -800,15 +802,22 @@ export function createKnowledgeMap({
     camera.scale = 1;
     applyCamera();
   });
-  // 페이지 스크롤을 가로채지 않도록, 휠 확대는 Ctrl/⌘(트랙패드 pinch 포함)와 함께일 때만 받는다.
+  // PC에서는 지도 위 마우스 휠로 확대·축소한다. 커서가 가리킨 곳을 중심으로 커진다.
+  // 더 커지거나 작아질 수 없는 끝에 닿으면 휠을 가로채지 않아, 페이지 스크롤로 자연스럽게 빠져나간다.
+  // Ctrl/⌘와 함께 오는 휠(트랙패드 pinch)은 값이 작아 더 민감하게 받는다.
   svg.addEventListener(
     "wheel",
     (event) => {
-      if (!event.ctrlKey && !event.metaKey) {
-        return;
-      }
+      let delta = event.deltaY;
+      if (event.deltaMode === 1) delta *= 16;
+      else if (event.deltaMode === 2) delta *= view.height;
+      if (delta === 0) return;
+      const factor = Math.exp(-delta * (event.ctrlKey || event.metaKey ? 0.01 : 0.0015));
+      const atLimit = (factor > 1 && camera.scale >= MAX_ZOOM) || (factor < 1 && camera.scale <= MIN_ZOOM);
+      if (atLimit) return;
       event.preventDefault();
-      zoomAt(viewPoint(event), Math.exp(-event.deltaY * 0.01));
+      canvas.classList.add("has-wheeled");
+      zoomAt(viewPoint(event), factor);
     },
     { passive: false },
   );

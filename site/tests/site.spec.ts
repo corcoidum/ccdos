@@ -924,6 +924,58 @@ test("모바일 Map은 두 손가락으로 벌리고 오므려 확대·축소하
   await expect(viewport).toHaveAttribute("transform", "translate(0.0 0.0) scale(1.000)");
 });
 
+test.describe("PC 마우스", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+
+  test("PC Map은 마우스 휠로 커서 위치를 중심으로 확대·축소하고 끝에서는 페이지 스크롤을 돌려준다", async ({ page }) => {
+    await page.goto("/graph");
+    const svg = page.locator(".knowledge-map-svg");
+    await svg.scrollIntoViewIfNeeded();
+    const hint = page.locator(".knowledge-map-wheel-hint");
+    await expect(hint).toBeVisible();
+    await expect(page.locator(".knowledge-map-touch-hint")).toBeHidden();
+    const box = await svg.boundingBox();
+    if (!box) {
+      throw new Error("Knowledge Map SVG가 보이지 않습니다.");
+    }
+    const viewport = page.locator(".knowledge-map-viewport");
+    const scaleOf = async () =>
+      Number(/scale\(([0-9.]+)\)/.exec((await viewport.getAttribute("transform")) ?? "")?.[1]);
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+
+    // 휠을 위로 굴리면 확대되고, 페이지는 스크롤되지 않는다.
+    await page.mouse.wheel(0, -200);
+    await expect.poll(scaleOf).toBeGreaterThan(1.2);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    await expect(hint).toBeHidden();
+    const zoomed = await scaleOf();
+    await page.mouse.wheel(0, 100);
+    await expect.poll(scaleOf).toBeLessThan(zoomed);
+
+    // 가장 작게 줄이면 0.6배에서 멈춘다.
+    for (let step = 0; step < 6; step += 1) {
+      await page.mouse.wheel(0, 400);
+    }
+    await expect.poll(scaleOf).toBeCloseTo(0.6, 2);
+
+    // 가장 크게 키운 뒤에는 휠이 지도에 갇히지 않고 다시 페이지를 스크롤한다.
+    // 한계에 닿은 뒤의 휠은 바로 페이지로 넘어가므로, 3배에 닿는 순간 멈춘다.
+    for (let step = 0; step < 8 && (await scaleOf()) < 2.999; step += 1) {
+      await page.mouse.wheel(0, -400);
+      await page.waitForTimeout(50);
+    }
+    await expect.poll(scaleOf).toBeCloseTo(3, 2);
+    const scrollAtLimit = await page.evaluate(() => window.scrollY);
+    expect(scrollAtLimit).toBeGreaterThan(0);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scrollAtLimit);
+
+    await page.getByRole("button", { name: "지도를 처음 크기로 맞춤" }).click();
+    await expect(viewport).toHaveAttribute("transform", "translate(0.0 0.0) scale(1.000)");
+  });
+});
+
 test("Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로막지 않는다", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/graph");
