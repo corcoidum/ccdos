@@ -4,12 +4,14 @@ Reuses the redacted Discord sender (with the 403-avoiding User-Agent) from
 notify_discord.py. Discord is an external service, so the message is checked
 against the same high-confidence sensitive patterns before sending, and posting
 is gated behind --send. Content comes from a one-line --message, a --summary-file,
-or an auto-draft of git commit subjects for review.
+an auto-draft of git commit subjects for review, or (in GitHub Actions) a merged
+pull request event via --from-pr-event.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -45,6 +47,48 @@ def enforce_limit(message: str, limit: int = DISCORD_CONTENT_LIMIT) -> str:
     return message[: limit - 1].rstrip() + "…"
 
 
+# 바뀐 경로를 사람이 읽는 영역 이름으로 바꾼다. 위에서부터 처음 맞는 접두사를 쓴다.
+AREA_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("site/", "사이트"),
+    ("vaults/", "공개 기록"),
+    ("content/", "공개 기록"),
+    ("docs/", "문서"),
+    ("automation/", "자동화"),
+    ("scripts/", "자동화"),
+    ("rag/", "자동화"),
+    ("tests/", "테스트"),
+    (".github/", "운영 설정"),
+)
+
+
+def changed_areas(paths: list[str]) -> list[str]:
+    areas: list[str] = []
+    for path in paths:
+        path = path.strip()
+        if not path:
+            continue
+        area = next((name for prefix, name in AREA_PREFIXES if path.startswith(prefix)), "기타")
+        if area not in areas:
+            areas.append(area)
+    return areas
+
+
+def pr_event_message(event: dict, changed_paths: list[str]) -> str:
+    """병합된 PR 이벤트에서 #DONE 노트를 만든다. 본문은 옮기지 않고 제목·번호·링크·영역만 쓴다."""
+    pull = event.get("pull_request") or {}
+    if not pull.get("merged"):
+        raise ValueError("pull request event is not a merged pull request")
+    number = pull.get("number")
+    title = " ".join(str(pull.get("title", "")).split())
+    url = str(pull.get("html_url", ""))
+    if not number or not title or not url.startswith("https://github.com/"):
+        raise ValueError("pull request event is missing number, title or URL")
+    areas = changed_areas(changed_paths)
+    lines = [f"✅ **작업 완료 · #{number}**", title]
+    lines.append(f"영역: {' · '.join(areas) if areas else '기타'} · <{url}>")
+    return "\n".join(lines)
+
+
 def git_commit_subjects(range_spec: str) -> list[str]:
     result = subprocess.run(
         ["git", "log", "--no-merges", "--pretty=format:%s", range_spec],
@@ -70,6 +114,10 @@ def default_range(root: Path) -> str:
 
 def build_message(args: argparse.Namespace, root: Path) -> str:
     header = f"**{args.title.strip()}**\n" if args.title and args.title.strip() else ""
+    if args.from_pr_event:
+        event = json.loads(Path(args.from_pr_event).read_text(encoding="utf-8"))
+        paths = Path(args.changed_files).read_text(encoding="utf-8").splitlines() if args.changed_files else []
+        return pr_event_message(event, paths)
     if args.message:
         return (header + args.message.strip()).strip()
     if args.summary_file:
@@ -88,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary-file", type=Path, help="human-written note; used when --message is absent")
     parser.add_argument("--since", help="git ref (tag/commit) to draft from; defaults to last tag or last 10 commits")
     parser.add_argument("--title", help="optional bold header line")
+    parser.add_argument("--from-pr-event", type=Path, help="GitHub pull_request event JSON of a merged PR (used by CI)")
+    parser.add_argument("--changed-files", type=Path, help="newline-separated changed paths for --from-pr-event")
     parser.add_argument("--send", action="store_true", help=f"actually post; requires {WEBHOOK_ENV}")
     args = parser.parse_args(argv)
     # Windows 콘솔(cp949)에서도 불릿·한글 미리보기가 깨지지 않게 UTF-8로 출력한다.
