@@ -34,7 +34,8 @@ def send_message(webhook_url: str, message: str) -> None:
     # Discord's edge rejects the default Python-urllib User-Agent with 403.
     request = Request(
         webhook_url,
-        data=json.dumps({"content": message}).encode("utf-8"),
+        # 제목 등에 @everyone·@역할이 섞여도 아무도 호출하지 않도록 mention 해석을 끈다.
+        data=json.dumps({"content": message, "allowed_mentions": {"parse": []}}).encode("utf-8"),
         headers={"Content-Type": "application/json", "User-Agent": "corcoidum-os-automation/1.0"},
         method="POST",
     )

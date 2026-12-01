@@ -1,0 +1,51 @@
+name: Post done note
+
+# main에 병합된 Pull Request마다 Discord #DONE 채널에 짧은 완료 노트를 남긴다.
+# 사람이 병합한 뒤에만 돈다. 노트에는 PR 제목·번호·링크·바뀐 영역만 담고 본문은 옮기지 않는다.
+# 규칙과 경계: docs/runbooks/discord-done-notes.md, docs/adr/0011-automatic-done-notes.md
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: done-note-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  post:
+    # 병합된 PR, 그리고 이 저장소 안에서 온 PR만 다룬다(포크 PR에는 secret이 주어지지 않는다).
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: List changed paths of the merged change
+        env:
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          # squash·rebase 병합은 첫 부모가 병합 직전 main이다. 실패하면 영역 없이 진행한다.
+          git diff --name-only "${MERGE_SHA}^1" "$MERGE_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          wc -l < "$RUNNER_TEMP/changed.txt"
+      - name: Preview the done note
+        run: python automation/post_done_note.py --from-pr-event "$GITHUB_EVENT_PATH" --changed-files "$RUNNER_TEMP/changed.txt"
+      - name: Send the done note to Discord #DONE
+        env:
+          DISCORD_DONE_WEBHOOK_URL: ${{ secrets.DISCORD_DONE_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_DONE_WEBHOOK_URL" ]; then
+            echo "SKIP: DISCORD_DONE_WEBHOOK_URL is not configured"
+            exit 0
+          fi
+          python automation/post_done_note.py --from-pr-event "$GITHUB_EVENT_PATH" --changed-files "$RUNNER_TEMP/changed.txt" --send

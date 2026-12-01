@@ -58,6 +58,7 @@
 | 승인 | PR 본문의 검토 체크리스트 6항목 + 소유자의 `approve` 라벨 | 체크가 하나라도 비면 기록하지 않고 라벨을 거둔다 |
 | 증적 기록 | `.github/workflows/approval-evidence.yml` | 노트와 산출물만 바꾼 PR에서만 동작한다. 승인 뒤 브랜치가 바뀌면 증적을 지우고 `draft`로 되돌린다 |
 | 병합·배포 | 사람의 Merge → `Deploy CCDOS Worker` | 게이트를 통과해야 배포된다 |
+| 완료 기록 | `.github/workflows/done-note.yml` · [런북](docs/runbooks/discord-done-notes.md) | 병합된 PR의 제목·번호·링크·영역만 Discord `#DONE`에 올린다. 본문은 옮기지 않는다 |
 
 ## 안전 경계
 
@@ -77,7 +78,7 @@
 | 공개 기록 | 29 (published 27 · approved 2) |
 | 선언된 관계 | 38 |
 | 공개 용어 | 4 |
-| 아키텍처 결정 기록(ADR) | 10 |
+| 아키텍처 결정 기록(ADR) | 11 |
 | 거버넌스 정책 문서 | 7 |
 | 런북 | 5 |
 | 자동화 스크립트 | 12 |
@@ -161,5 +162,6 @@ scripts/              저장소 수준 검증 도구
 | [0008](docs/adr/0008-grounding-eval.md) | Grounding Eval로 답변 계층 판단 품질 측정 |
 | [0009](docs/adr/0009-public-glossary-nodes.md) | 승인된 공개 용어 node와 본문 용어 표시 |
 | [0010](docs/adr/0010-label-approval-evidence.md) | 라벨로 표시한 사람의 승인을 기계가 받아 적는다 |
+| [0011](docs/adr/0011-automatic-done-notes.md) | 병합된 PR은 #DONE에 자동으로 기록한다 |
 
 거버넌스 정책은 [`docs/governance/`](docs/governance/)에, 배포 절차는 [Cloudflare Worker 배포 Runbook](docs/runbooks/cloudflare-worker-deploy.md)에, 매일 초안을 준비하는 에이전트의 규칙은 [정원사 Runbook](docs/runbooks/garden-daily-agent.md)에 있습니다. Worker 이름은 `ccdos`입니다.
