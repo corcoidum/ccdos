@@ -443,6 +443,28 @@ test("Garden 기록을 클릭하면 URL과 전문 모달이 열리고 Esc로 포
   await expect(opener).toBeFocused();
 });
 
+test("승인된 기록 아래에 승인 시각으로 그린 타임라인을 보여 준다", async ({ page }) => {
+  const note = publicNotes.find(({ timeline }) => timeline?.created && timeline?.approved);
+  test.skip(!note, "승인 시각이 기록된 공개 노트가 아직 없다");
+  await page.goto(`/garden?note=${note.id}`);
+
+  const dialog = page.getByRole("dialog");
+  const timeline = dialog.locator(".note-timeline");
+  await timeline.scrollIntoViewIfNeeded();
+  await expect(timeline.getByRole("heading", { name: "이 글이 걸어온 길" })).toBeVisible();
+  const steps = timeline.locator(".note-timeline-step");
+  expect(await steps.count()).toBeGreaterThanOrEqual(2);
+  await expect(steps.first().locator(".note-timeline-label")).toHaveText("초안");
+  await expect(steps.first().locator("time")).toHaveAttribute("datetime", note.timeline!.created!);
+  await expect(timeline).toHaveClass(/is-visible/);
+
+  const width = await dialog.locator(".note-modal-scroll").evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(width.scrollWidth).toBeLessThanOrEqual(width.clientWidth);
+});
+
 test("노트 딥링크로 직접 접속하면 해당 전문 모달을 연다", async ({ page }) => {
   await page.goto(`/garden?note=${firstPublicNote.id}`);
 

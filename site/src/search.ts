@@ -1,8 +1,17 @@
+export type NoteTimeline = {
+  created?: string | null;
+  reviewed?: string | null;
+  approved?: string | null;
+  published?: string | null;
+};
+
 export type PublicNote = {
   id: string;
   title: string;
   updated: string;
   published_at?: string | null;
+  // 승인 워크플로가 frontmatter에 남긴 시각 (예전 글은 없을 수 있다)
+  timeline?: NoteTimeline;
   tags: string[];
   state: "approved" | "published";
   body: string;

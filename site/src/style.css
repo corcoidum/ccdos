@@ -3548,6 +3548,118 @@ img {
   }
 }
 
+/* 이 글이 걸어온 길: 승인 기록 타임라인 */
+.note-timeline {
+  margin-top: 38px;
+  padding-top: 30px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.note-timeline-eyebrow {
+  margin-bottom: 8px;
+}
+
+.note-timeline-title {
+  margin: 0 0 22px;
+  color: var(--ivory-strong);
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.note-timeline-list {
+  display: grid;
+  grid-template-columns: repeat(var(--timeline-steps, 4), minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-timeline-step {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+  opacity: 0.25;
+  transform: translateY(6px);
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
+  transition-delay: calc(var(--step, 0) * 0.45s);
+}
+
+/* 앞 단계에서 이어지는 선: 왼쪽에서 오른쪽으로 자란다 */
+.note-timeline-step + .note-timeline-step::before {
+  position: absolute;
+  top: 7px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--gold-strong), var(--gold-soft));
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.45s ease;
+  transition-delay: calc(var(--step, 0) * 0.45s - 0.35s);
+}
+
+.note-timeline-dot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  background: var(--night-deep);
+  transition:
+    background-color 0.4s ease,
+    box-shadow 0.4s ease;
+  transition-delay: calc(var(--step, 0) * 0.45s + 0.1s);
+}
+
+.note-timeline-label {
+  margin-top: 6px;
+  color: var(--ivory-strong);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.note-timeline-date {
+  color: var(--gold-soft);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-timeline-detail {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.note-timeline.is-visible .note-timeline-step {
+  opacity: 1;
+  transform: none;
+}
+
+.note-timeline.is-visible .note-timeline-step + .note-timeline-step::before {
+  transform: scaleX(1);
+}
+
+.note-timeline.is-visible .note-timeline-dot {
+  background: var(--gold);
+  box-shadow: 0 0 0 4px rgba(201, 178, 116, 0.18);
+}
+
+.note-timeline.is-visible .note-timeline-step:last-child .note-timeline-dot {
+  border-color: var(--coral-bright);
+  background: var(--coral-bright);
+  box-shadow: 0 0 0 5px rgba(240, 139, 105, 0.2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -3572,5 +3684,11 @@ img {
   .phase-item,
   .phase-timeline::before {
     animation: none !important;
+  }
+
+  .note-timeline-step,
+  .note-timeline-step::before,
+  .note-timeline-dot {
+    transition: none !important;
   }
 }
