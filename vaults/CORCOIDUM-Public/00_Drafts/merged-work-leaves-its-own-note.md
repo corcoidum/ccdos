@@ -2,7 +2,7 @@
 id: merged-work-leaves-its-own-note
 title: 병합한 일이 스스로 기록을 남기게
 created: 2026-12-02T09:40:31Z
-updated: 2026-12-02T09:40:31Z
+updated: 2026-12-02T10:14:53Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
