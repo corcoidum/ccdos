@@ -1054,6 +1054,76 @@ function createNoteConnectionsSection(
   return section;
 }
 
+const NOTE_TIMELINE_STEPS = [
+  { key: "created", label: "초안", detail: "기록을 쓰기 시작함" },
+  { key: "reviewed", label: "검토", detail: "개인정보 검토 통과" },
+  { key: "approved", label: "승인", detail: "사람이 승인함" },
+  { key: "published", label: "게시", detail: "정식 게시" },
+] as const;
+
+function formatShortDate(timestamp: string): string {
+  return new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", timeZone: "UTC" }).format(
+    new Date(timestamp),
+  );
+}
+
+// 이 글이 걸어온 길: 저장소에 기록된 시각만으로 그린다. 두 단계 미만이면 그리지 않는다.
+function createNoteTimelineSection(note: PublicNote): HTMLElement | null {
+  const timeline = note.timeline;
+  if (!timeline) {
+    return null;
+  }
+  const steps = NOTE_TIMELINE_STEPS.flatMap((step) => {
+    const value = timeline[step.key];
+    return value && !Number.isNaN(Date.parse(value)) ? [{ ...step, value }] : [];
+  });
+  if (steps.length < 2) {
+    return null;
+  }
+
+  const section = createElement("section", "note-timeline");
+  const headingId = `note-timeline-title-${note.id}`;
+  section.setAttribute("aria-labelledby", headingId);
+  const eyebrow = createElement("p", "eyebrow note-timeline-eyebrow", "승인 기록");
+  const heading = createElement("h3", "note-timeline-title", "이 글이 걸어온 길");
+  heading.id = headingId;
+  const list = createElement("ol", "note-timeline-list");
+  list.style.setProperty("--timeline-steps", String(steps.length));
+
+  steps.forEach((step, index) => {
+    const item = createElement("li", "note-timeline-step");
+    item.style.setProperty("--step", String(index));
+    const time = createElement("time", "note-timeline-date", formatShortDate(step.value));
+    time.dateTime = step.value;
+    item.append(
+      createElement("span", "note-timeline-dot"),
+      createElement("span", "note-timeline-label", step.label),
+      time,
+      createElement("span", "note-timeline-detail", step.detail),
+    );
+    list.append(item);
+  });
+
+  section.append(eyebrow, heading, list);
+
+  // 화면에 들어올 때 점과 선이 차례로 켜진다. 관찰자를 쓸 수 없으면 바로 완성된 그림을 보여 준다.
+  if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+    section.classList.add("is-visible");
+  } else {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          section.classList.add("is-visible");
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(section);
+  }
+  return section;
+}
+
 let activeNoteModalId: string | null = null;
 let noteHistoryBackPending = false;
 let closeActiveNoteModal: ((options?: NoteModalCloseOptions) => void) | null = null;
@@ -1132,6 +1202,10 @@ function openNoteModal(
       showNote(target, "replace", true),
     );
     scroll.replaceChildren(meta, heading, tags, body);
+    const timelineSection = createNoteTimelineSection(nextNote);
+    if (timelineSection) {
+      scroll.append(timelineSection);
+    }
     if (connections) {
       scroll.append(connections);
     }

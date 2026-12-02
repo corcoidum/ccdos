@@ -27,6 +27,13 @@ def note_entry(note: ParsedNote) -> dict[str, object]:
         "title": metadata["title"],
         "updated": metadata["updated"],
         "published_at": metadata.get("published_at"),
+        # 글이 걸어온 길: 승인 워크플로가 남긴 시각만 담는다 (없으면 None)
+        "timeline": {
+            "created": metadata.get("created"),
+            "reviewed": metadata.get("privacy_reviewed_at"),
+            "approved": metadata.get("approved_at"),
+            "published": metadata.get("published_at"),
+        },
         "tags": metadata["tags"],
         "state": metadata["publish_state"],
         "body": note.body.strip(),
