@@ -5,7 +5,14 @@ created: 2026-12-02T09:40:31Z
 updated: 2026-12-02T10:14:53Z
 classification: S0_PUBLIC
 visibility: public
-publish_state: draft
+publish_state: approved
+review_requested_at: 2026-12-02T10:18:04Z
+privacy_reviewed_by: corcoidum
+privacy_reviewed_at: 2026-12-02T10:18:04Z
+privacy_review_result: passed
+reviewed_revision: 2026-12-02T10:14:53Z
+approved_by: corcoidum
+approved_at: 2026-12-02T10:18:04Z
 tags:
   - trust
   - automation
