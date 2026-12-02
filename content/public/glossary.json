@@ -68,6 +68,12 @@
       "context": "…했다. 두 가지를 배웠다. 하나는 우아한[폴백]이 사용자를 지켜 주는 만큼 운영자의 눈도…"
     },
     {
+      "note": "merged-work-leaves-its-own-note",
+      "term": "term-sensitive-pattern",
+      "alias": "민감 패턴",
+      "context": "…코드는 옮기지 않는다. 보내기 전에는 기존[민감 패턴]검사를 그대로 거치고, 걸리면 보내지 않는…"
+    },
+    {
       "note": "proving-grounded-answers",
       "term": "term-ci-gate",
       "alias": "게이트",

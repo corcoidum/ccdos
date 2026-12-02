@@ -364,6 +364,22 @@
       "related_notes": []
     },
     {
+      "id": "merged-work-leaves-its-own-note",
+      "type": "note",
+      "label": "병합한 일이 스스로 기록을 남기게",
+      "url": "/garden?note=merged-work-leaves-its-own-note",
+      "tags": [
+        "automation",
+        "governance",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-02T10:14:53Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "moonlight-and-the-name-claude",
       "type": "note",
       "label": "달빛처럼, 압도하지 않는 기술",
