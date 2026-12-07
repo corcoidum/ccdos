@@ -18,6 +18,11 @@ tags:
 # next_step: 다음 작업 한 줄
 # repo_url: https://github.com/corcoidum/REPO
 
+# 승인·발행된 공개 기록을 이 프로젝트에 연결하려면 아래 주석을 해제하고 ID를 바꿉니다.
+# relations:
+#   - target: approved-record-id
+#     type: related_to
+
 # 검토와 승인에는 기존 Public 노트와 같은 증적 필드를 사용합니다.
 # review_requested_at: 2026-07-10T00:00:00Z
 # privacy_reviewed_by: reviewer-id
@@ -35,4 +40,4 @@ tags:
 ## 검토 체크
 
 - [ ] 제목, 프로젝트 필드, 본문, 링크에 개인 식별 정보나 공개할 수 없는 내부 정보가 없다.
-- [ ] 관련 기록에서 이 프로젝트 ID를 `demonstrates`, `implemented_by`, `supports` 중 해당하는 관계로 선언했다.
+- [ ] `related_to`에 선언한 ID가 모두 승인·발행된 공개 기록을 가리킨다.

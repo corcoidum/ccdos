@@ -20,7 +20,9 @@ PROJECT_RELATION_TYPES = {"demonstrates", "implemented_by", "supports"}
 
 def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
     related_records: dict[str, set[str]] = defaultdict(set)
-    for record in record_notes(notes):
+    records = record_notes(notes)
+    record_ids = {note.metadata["id"] for note in records}
+    for record in records:
         for relation in record.metadata.get("relations", []):
             if relation["type"] in PROJECT_RELATION_TYPES:
                 related_records[relation["target"]].add(str(record.metadata["id"]))
@@ -33,11 +35,18 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
     entries = []
     for project in projects:
         metadata = project.metadata
+        linked_ids = related_records[str(metadata["id"])]
+        # 기존 기록의 승인 증적을 건드리지 않고 프로젝트에서 관련 기록을 선언할 수 있다.
+        linked_ids.update(
+            relation["target"]
+            for relation in metadata.get("relations", [])
+            if relation["type"] == "related_to" and relation["target"] in record_ids
+        )
         entries.append(
             {
                 **{field: metadata[field] for field in ("id", "title", "project_status", "updated")},
                 **{field: metadata[field] for field in PROJECT_OPTIONAL_FIELDS if field in metadata},
-                "related_records": sorted(related_records[str(metadata["id"])]),
+                "related_records": sorted(linked_ids),
             }
         )
     return {

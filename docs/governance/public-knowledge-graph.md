@@ -28,7 +28,7 @@ relations:
     type: builds_on
 ```
 
-`target`은 같은 Public Vault에 존재하는 `approved` 또는 `published` 기록이나 프로젝트 ID여야 한다. 지식 지도는 기록 간 관계를 표시한다. 기록에서 프로젝트로 향하는 `demonstrates`, `implemented_by`, `supports` 관계는 프로젝트 카드에 반영한다. [ADR-0012](../adr/0012-project-nodes.md)
+`target`은 같은 Public Vault에 존재하는 `approved` 또는 `published` 기록이나 프로젝트 ID여야 한다. 지식 지도는 기록 간 관계를 표시한다. 프로젝트 카드는 프로젝트 노트에서 기록으로 향하는 `related_to`와 기록에서 프로젝트로 향하는 `demonstrates`, `implemented_by`, `supports`를 함께 읽는다. [ADR-0012](../adr/0012-project-nodes.md)
 
 | type | 방향과 의미 |
 | --- | --- |

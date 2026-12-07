@@ -115,6 +115,34 @@ Synthetic body.
         graph = build_public_graph.build_payload_from_notes(notes)
         self.assertEqual(graph["edges"], [{"source": "record-a", "target": "record-b", "type": "related_to"}])
 
+    def test_combines_project_side_related_to_with_inbound_record_links(self) -> None:
+        self.write_note(
+            "project",
+            fields="""note_kind: project
+project_status: growing
+relations:
+  - target: record-c
+    type: related_to
+  - target: record-b
+    type: related_to
+  - target: record-ignored
+    type: supports
+  - target: another-project
+    type: related_to
+""",
+        )
+        self.write_note("another-project", fields="note_kind: project\nproject_status: seed\n")
+        self.write_note("record-a", fields="relations:\n  - target: project\n    type: demonstrates\n")
+        self.write_note("record-b", fields="relations:\n  - target: project\n    type: supports\n")
+        self.write_note("record-c", state="published")
+        self.write_note("record-ignored")
+
+        notes = load_public_notes(self.source)
+        project, another = build_public_projects.build_payload_from_notes(notes)["projects"]
+        self.assertEqual(project["related_records"], ["record-a", "record-b", "record-c"])
+        self.assertEqual(another["related_records"], [])
+        self.assertEqual(build_public_graph.build_payload_from_notes(notes)["edges"], [])
+
     def test_project_fields_are_restricted_and_validated(self) -> None:
         fields = """project_status: growing
 problem: Synthetic problem.
