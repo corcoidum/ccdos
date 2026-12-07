@@ -7,6 +7,7 @@ from pathlib import Path
 try:
     from automation.validate_notes import (
         GLOSSARY_KIND,
+        PROJECT_KIND,
         PUBLISHABLE_STATES,
         ParsedNote,
         format_issue,
@@ -16,6 +17,7 @@ try:
 except ModuleNotFoundError:  # Direct execution through a sibling automation script.
     from validate_notes import (
         GLOSSARY_KIND,
+        PROJECT_KIND,
         PUBLISHABLE_STATES,
         ParsedNote,
         format_issue,
@@ -42,9 +44,13 @@ def publishable_notes(notes: list[ParsedNote]) -> list[ParsedNote]:
 
 
 def record_notes(notes: list[ParsedNote]) -> list[ParsedNote]:
-    """Approved reading records: everything that is not a glossary term."""
-    return [note for note in publishable_notes(notes) if note.metadata.get("note_kind") != GLOSSARY_KIND]
+    """Approved notes for the reading, search, and note graph surfaces."""
+    return [note for note in publishable_notes(notes) if note.metadata.get("note_kind") not in (GLOSSARY_KIND, PROJECT_KIND)]
 
 
 def glossary_notes(notes: list[ParsedNote]) -> list[ParsedNote]:
     return [note for note in publishable_notes(notes) if note.metadata.get("note_kind") == GLOSSARY_KIND]
+
+
+def project_notes(notes: list[ParsedNote]) -> list[ParsedNote]:
+    return [note for note in publishable_notes(notes) if note.metadata.get("note_kind") == PROJECT_KIND]

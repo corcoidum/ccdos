@@ -15,8 +15,14 @@ VISIBILITIES = {"local", "private", "public"}
 PUBLISH_STATES = {"draft", "review", "approved", "published", "archived"}
 PUBLISHABLE_STATES = {"approved", "published"}
 RELATION_TYPES = {"related_to", "builds_on", "supports", "demonstrates", "implemented_by", "uses"}
-NOTE_KINDS = {"glossary"}
 GLOSSARY_KIND = "glossary"
+PROJECT_KIND = "project"
+NOTE_KINDS = {GLOSSARY_KIND, PROJECT_KIND}
+PROJECT_STATUS_ORDER = ("growing", "seed", "paused", "shipped")
+PROJECT_LINE_FIELDS = ("problem", "boundary", "next_step")
+PROJECT_OPTIONAL_FIELDS = (*PROJECT_LINE_FIELDS, "repo_url")
+PROJECT_REPO_PATTERN = re.compile(r"https://github\.com/corcoidum/[A-Za-z0-9._-]+")
+LINE_BREAK_PATTERN = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 # Korean technical terms are commonly two syllables (폴백, 검증). One character would match
 # almost anything, so the floor is two and wrong matches are caught by reviewing the context
 # snippet that build_public_glossary.py records for every mention.
@@ -118,6 +124,8 @@ def parse_frontmatter(text: str) -> tuple[dict[str, object], str]:
         if not key or key in metadata:
             raise ValueError(f"invalid or duplicate frontmatter field: {key}")
         if value:
+            if key in PROJECT_LINE_FIELDS and re.fullmatch(r"[|>][1-9+-]{0,2}(?:\s+#.*)?", value):
+                raise ValueError(f"{key} must be a single line of at most 120 characters")
             if value.startswith("[") and value.endswith("]"):
                 metadata[key] = parse_inline_list(key, value)
             else:
@@ -221,13 +229,11 @@ def validate_relations(note: ParsedNote) -> list[ValidationIssue]:
 
 
 def validate_glossary_fields(note: ParsedNote) -> list[ValidationIssue]:
-    """Keep note_kind a closed set and aliases usable by deterministic substring matching."""
+    """Keep aliases usable by deterministic substring matching."""
     path, metadata = note.path, note.metadata
     issues: list[ValidationIssue] = []
     note_kind = metadata.get("note_kind")
     is_glossary = note_kind == GLOSSARY_KIND
-    if note_kind is not None and note_kind not in NOTE_KINDS:
-        issues.append(ValidationIssue(path, f"note_kind is not allowed: {note_kind}"))
     if is_glossary and vault_name(path) != "CORCOIDUM-Public":
         issues.append(ValidationIssue(path, "glossary notes are only allowed in CORCOIDUM-Public"))
 
@@ -257,6 +263,34 @@ def validate_glossary_fields(note: ParsedNote) -> list[ValidationIssue]:
     return issues
 
 
+def validate_project_fields(note: ParsedNote) -> list[ValidationIssue]:
+    path, metadata = note.path, note.metadata
+    if metadata.get("note_kind") != PROJECT_KIND:
+        return [
+            ValidationIssue(path, f"{field} is only allowed on note_kind: project")
+            for field in ("project_status", *PROJECT_OPTIONAL_FIELDS)
+            if field in metadata
+        ]
+
+    issues: list[ValidationIssue] = []
+    if vault_name(path) != "CORCOIDUM-Public":
+        issues.append(ValidationIssue(path, "project notes are only allowed in CORCOIDUM-Public"))
+    if "project_status" not in metadata:
+        issues.append(ValidationIssue(path, "project note requires project_status"))
+    elif metadata["project_status"] not in PROJECT_STATUS_ORDER:
+        issues.append(ValidationIssue(path, "project_status must be seed, growing, paused, or shipped"))
+    for field in PROJECT_LINE_FIELDS:
+        if field in metadata:
+            value = metadata[field]
+            if not isinstance(value, str) or len(value) > 120 or LINE_BREAK_PATTERN.search(value):
+                issues.append(ValidationIssue(path, f"{field} must be a single line of at most 120 characters"))
+    if "repo_url" in metadata:
+        url = metadata["repo_url"]
+        if not isinstance(url, str) or not PROJECT_REPO_PATTERN.fullmatch(url):
+            issues.append(ValidationIssue(path, "repo_url must be an HTTPS GitHub repository URL under corcoidum"))
+    return issues
+
+
 def validate_parsed_note(note: ParsedNote) -> list[ValidationIssue]:
     path, metadata, body, text = note.path, note.metadata, note.body, note.text
 
@@ -279,6 +313,10 @@ def validate_parsed_note(note: ParsedNote) -> list[ValidationIssue]:
         issues.append(ValidationIssue(path, "publish_state is not allowed"))
     if not isinstance(metadata["tags"], list) or not metadata["tags"]:
         issues.append(ValidationIssue(path, "tags must be a non-empty YAML list"))
+    if "note_kind" in metadata:
+        kind = metadata["note_kind"]
+        if not isinstance(kind, str) or kind not in NOTE_KINDS:
+            issues.append(ValidationIssue(path, f"note_kind is not allowed: {kind}"))
 
     state = metadata["publish_state"]
     name = vault_name(path)
@@ -340,6 +378,7 @@ def validate_parsed_note(note: ParsedNote) -> list[ValidationIssue]:
         issues.append(ValidationIssue(path, "S3_RESTRICTED material must not be stored in this repository"))
     issues.extend(validate_relations(note))
     issues.extend(validate_glossary_fields(note))
+    issues.extend(validate_project_fields(note))
     return issues
 
 
@@ -382,7 +421,7 @@ def collect_duplicate_id_issues(files: list[Path]) -> list[ValidationIssue]:
 
 
 def collect_relation_target_issues(notes: list[ParsedNote]) -> list[ValidationIssue]:
-    """Resolve public relations only against approved, graph-eligible notes in the Public Vault.
+    """Resolve public relations only against approved Public Vault records or projects.
 
     Glossary terms are deliberately not graph nodes (ADR-0009), so an edge pointing at one
     could never be built. Rejecting it here keeps the failure on the note that declared it.

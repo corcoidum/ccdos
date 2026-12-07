@@ -28,7 +28,7 @@ relations:
     type: builds_on
 ```
 
-`target`은 같은 Public Vault에 존재하는 `approved` 또는 `published` 노트 ID여야 한다. 현재 Phase에서는 note-to-note 관계만 허용한다.
+`target`은 같은 Public Vault에 존재하는 `approved` 또는 `published` 기록이나 프로젝트 ID여야 한다. 지식 지도는 기록 간 관계를 표시한다. 기록에서 프로젝트로 향하는 `demonstrates`, `implemented_by`, `supports` 관계는 프로젝트 카드에 반영한다. [ADR-0012](../adr/0012-project-nodes.md)
 
 | type | 방향과 의미 |
 | --- | --- |

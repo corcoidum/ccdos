@@ -9,11 +9,11 @@ from pathlib import Path
 
 try:
     from automation import build_public_content
-    from automation.public_content import ParsedNote, load_public_notes, record_notes
+    from automation.public_content import ParsedNote, load_public_notes, project_notes, record_notes
     from automation.validate_notes import ID_PATTERN, PUBLISHABLE_STATES, RELATION_TYPES, is_utc_timestamp
 except ModuleNotFoundError:  # Direct execution: python automation/build_public_graph.py
     import build_public_content
-    from public_content import ParsedNote, load_public_notes, record_notes
+    from public_content import ParsedNote, load_public_notes, project_notes, record_notes
     from validate_notes import ID_PATTERN, PUBLISHABLE_STATES, RELATION_TYPES, is_utc_timestamp
 
 GRAPH_VERSION = 2
@@ -39,6 +39,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
     nodes: list[dict[str, object]] = []
     edges: list[dict[str, str]] = []
     approved_notes = record_notes(notes)
+    project_ids = {note.metadata["id"] for note in project_notes(notes)}
     for note in approved_notes:
         metadata = note.metadata
         note_id = str(metadata["id"])
@@ -57,6 +58,9 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
             }
         )
         for relation in metadata.get("relations", []):
+            # 기록에서 프로젝트로 향하는 관계는 projects.json에서 사용한다.
+            if relation["target"] in project_ids:
+                continue
             edges.append(
                 {
                     "source": note_id,

@@ -939,7 +939,8 @@ img {
   grid-column: 1 / -1;
 }
 
-.section-heading h2 {
+.section-heading h2,
+.site-build-history .section-heading h3 {
   max-width: 700px;
   margin: 0;
   color: var(--ivory-strong);
@@ -958,6 +959,111 @@ img {
   font-size: 1rem;
   line-height: 1.9;
   text-wrap: pretty;
+}
+
+.now-section .section-heading {
+  align-items: center;
+}
+
+.now-columns,
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(16px, 3vw, 32px);
+}
+
+.now-columns > div {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 16px;
+}
+
+.now-columns h3,
+.project-card h3 {
+  margin: 0;
+  color: var(--ivory-strong);
+  font-family: var(--serif);
+  font-size: 1.35rem;
+}
+
+.now-list {
+  margin: 12px 0 0;
+  padding-left: 1.15em;
+}
+
+.now-list li + li {
+  margin-top: 8px;
+}
+
+#public-projects,
+.project-card {
+  scroll-margin-top: 108px;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.project-meta,
+.project-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.project-meta,
+.project-detail {
+  color: var(--muted-strong);
+  margin: 0;
+}
+
+.project-meta {
+  font-size: 0.85rem;
+}
+
+.project-status {
+  border: 1px solid currentColor;
+  border-radius: 100px;
+  padding: 2px 10px;
+  color: var(--muted-strong);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.project-status[data-status="growing"] {
+  color: var(--moss);
+}
+
+.project-status[data-status="shipped"] {
+  color: var(--gold-soft);
+}
+
+.project-links {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.project-filter-clear {
+  display: inline-flex;
+  margin-bottom: 16px;
+}
+
+.site-build-history > .section-heading {
+  border-top: 1px solid var(--line);
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.site-build-history > .case-study {
+  padding-top: clamp(24px, 4vw, 48px);
 }
 
 .journey-section {

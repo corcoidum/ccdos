@@ -26,7 +26,7 @@ defaults:
     shell: bash
 
 env:
-  NOTE_ONLY_PATTERN: '^(vaults/CORCOIDUM-Public/.+\.md|content/public/(index|graph|glossary)\.json)$'
+  NOTE_ONLY_PATTERN: '^(vaults/CORCOIDUM-Public/.+\.md|content/public/(index|graph|glossary|projects)\.json)$'
   BOT_NAME: github-actions[bot]
   BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
 
@@ -103,10 +103,12 @@ jobs:
             python automation/build_public_content.py
             python automation/build_public_graph.py
             python automation/build_public_glossary.py
+            python automation/build_public_projects.py
             python automation/validate_notes.py vaults/CORCOIDUM-Public
             python automation/build_public_content.py --check
             python automation/build_public_graph.py --check
             python automation/build_public_glossary.py --check
+            python automation/build_public_projects.py --check
             python -m unittest discover -s tests
             python evals/grounding_eval.py --min-pass 1.0
           } 2>&1 | tee "$RUNNER_TEMP/gate.txt"
@@ -191,6 +193,7 @@ jobs:
           python automation/build_public_content.py
           python automation/build_public_graph.py
           python automation/build_public_glossary.py
+          python automation/build_public_projects.py
           if git diff --quiet; then
             echo "Nothing to revoke."
             exit 0
