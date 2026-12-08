@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -205,6 +206,17 @@ repo_url: https://github.com/corcoidum/synthetic_repo.v1
         self.assertEqual(build_public_projects.main([*args, "--check"]), 0)
         output.write_text("{}", encoding="utf-8")
         self.assertEqual(build_public_projects.main([*args, "--check"]), 1)
+
+    def test_rejects_dot_segments_in_project_repository_urls(self) -> None:
+        schema_path = Path(__file__).resolve().parents[1] / "schemas" / "note-frontmatter.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        schema_pattern = schema["properties"]["repo_url"]["pattern"]
+        for name in (".", ".."):
+            with self.subTest(name=name):
+                url = f"https://github.com/corcoidum/{name}"
+                note = self.write_note("project", fields=f"note_kind: project\nproject_status: seed\nrepo_url: {url}\n")
+                self.assertTrue(any("repo_url must be" in issue.message for issue in validate_note(note)))
+                self.assertNotRegex(url, schema_pattern)
 
     def test_newer_draft_does_not_change_projects_json(self) -> None:
         self.write_note("record", state="published", updated="2026-07-20T00:00:00Z")

@@ -23,7 +23,7 @@ NOTE_KINDS = {GLOSSARY_KIND, PROJECT_KIND}
 PROJECT_STATUS_ORDER = ("growing", "seed", "paused", "shipped")
 PROJECT_LINE_FIELDS = ("problem", "boundary", "next_step")
 PROJECT_OPTIONAL_FIELDS = (*PROJECT_LINE_FIELDS, "repo_url")
-PROJECT_REPO_PATTERN = re.compile(r"https://github\.com/corcoidum/[A-Za-z0-9._-]+")
+PROJECT_REPO_PATTERN = re.compile(r"https://github\.com/corcoidum/[A-Za-z0-9][A-Za-z0-9._-]*")
 LINE_BREAK_PATTERN = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 # Korean technical terms are commonly two syllables (폴백, 검증). One character would match
 # almost anything, so the floor is two and wrong matches are caught by reviewing the context

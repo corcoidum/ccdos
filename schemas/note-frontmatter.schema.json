@@ -18,7 +18,7 @@
     "problem": {"$ref": "#/$defs/project_line"},
     "boundary": {"$ref": "#/$defs/project_line"},
     "next_step": {"$ref": "#/$defs/project_line"},
-    "repo_url": {"type": "string", "pattern": "^https://github\\.com/corcoidum/[A-Za-z0-9._-]+$"},
+    "repo_url": {"type": "string", "pattern": "^https://github\\.com/corcoidum/[A-Za-z0-9][A-Za-z0-9._-]*$"},
     "aliases": {
       "description": "Glossary notes only. Substring matched against approved note bodies. Korean technical terms are commonly two syllables (폴백), so the floor is 2; wrong matches are caught by reviewing the context snippet in content/public/glossary.json.",
       "type": "array",
