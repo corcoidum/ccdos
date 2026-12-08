@@ -15,6 +15,8 @@ VISIBILITIES = {"local", "private", "public"}
 PUBLISH_STATES = {"draft", "review", "approved", "published", "archived"}
 PUBLISHABLE_STATES = {"approved", "published"}
 RELATION_TYPES = {"related_to", "builds_on", "supports", "demonstrates", "implemented_by", "uses"}
+RECORD_TO_PROJECT_RELATION_TYPES = {"demonstrates", "implemented_by", "supports"}
+PROJECT_TO_RECORD_RELATION_TYPE = "related_to"
 GLOSSARY_KIND = "glossary"
 PROJECT_KIND = "project"
 NOTE_KINDS = {GLOSSARY_KIND, PROJECT_KIND}
@@ -438,6 +440,7 @@ def collect_relation_target_issues(notes: list[ParsedNote]) -> list[ValidationIs
     for note in public_notes_by_id.values():
         if note.metadata.get("publish_state") not in PUBLISHABLE_STATES:
             continue
+        source_kind = note.metadata.get("note_kind")
         relations = note.metadata.get("relations", [])
         if not isinstance(relations, list):
             continue
@@ -455,8 +458,15 @@ def collect_relation_target_issues(notes: list[ParsedNote]) -> list[ValidationIs
                 issues.append(relation_issue(note, index, target, "target_must_be_approved_or_published"))
             elif target_note.metadata.get("note_kind") == GLOSSARY_KIND:
                 issues.append(relation_issue(note, index, target, "glossary_target_is_not_a_graph_node"))
-            elif note.metadata.get("note_kind") == GLOSSARY_KIND:
+            elif source_kind == GLOSSARY_KIND:
                 issues.append(relation_issue(note, index, target, "glossary_note_must_not_declare_relations"))
+            elif source_kind == PROJECT_KIND:
+                if target_note.metadata.get("note_kind") == PROJECT_KIND:
+                    issues.append(relation_issue(note, index, target, "project_to_project_relation_not_allowed"))
+                elif relation.get("type") != PROJECT_TO_RECORD_RELATION_TYPE:
+                    issues.append(relation_issue(note, index, target, "project_to_record_requires_related_to"))
+            elif target_note.metadata.get("note_kind") == PROJECT_KIND and relation.get("type") not in RECORD_TO_PROJECT_RELATION_TYPES:
+                issues.append(relation_issue(note, index, target, "record_to_project_relation_type_not_allowed"))
     return issues
 
 

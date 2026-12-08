@@ -9,13 +9,21 @@ from pathlib import Path
 try:
     from automation import build_public_content
     from automation.public_content import ParsedNote, load_public_notes, project_notes, publishable_notes, record_notes
-    from automation.validate_notes import PROJECT_OPTIONAL_FIELDS, PROJECT_STATUS_ORDER
+    from automation.validate_notes import (
+        PROJECT_OPTIONAL_FIELDS,
+        PROJECT_STATUS_ORDER,
+        PROJECT_TO_RECORD_RELATION_TYPE,
+        RECORD_TO_PROJECT_RELATION_TYPES,
+    )
 except ModuleNotFoundError:  # Direct execution: python automation/build_public_projects.py
     import build_public_content
     from public_content import ParsedNote, load_public_notes, project_notes, publishable_notes, record_notes
-    from validate_notes import PROJECT_OPTIONAL_FIELDS, PROJECT_STATUS_ORDER
-
-PROJECT_RELATION_TYPES = {"demonstrates", "implemented_by", "supports"}
+    from validate_notes import (
+        PROJECT_OPTIONAL_FIELDS,
+        PROJECT_STATUS_ORDER,
+        PROJECT_TO_RECORD_RELATION_TYPE,
+        RECORD_TO_PROJECT_RELATION_TYPES,
+    )
 
 
 def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
@@ -24,7 +32,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
     record_ids = {note.metadata["id"] for note in records}
     for record in records:
         for relation in record.metadata.get("relations", []):
-            if relation["type"] in PROJECT_RELATION_TYPES:
+            if relation["type"] in RECORD_TO_PROJECT_RELATION_TYPES:
                 related_records[relation["target"]].add(str(record.metadata["id"]))
 
     projects = project_notes(notes)
@@ -40,7 +48,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
         linked_ids.update(
             relation["target"]
             for relation in metadata.get("relations", [])
-            if relation["type"] == "related_to" and relation["target"] in record_ids
+            if relation["type"] == PROJECT_TO_RECORD_RELATION_TYPE and relation["target"] in record_ids
         )
         entries.append(
             {

@@ -85,7 +85,7 @@ Synthetic body.
             "record-a",
             fields="relations:\n  - target: growing-a\n    type: supports\n  - target: record-b\n    type: related_to\n",
         )
-        self.write_note("record-c", fields="relations:\n  - target: growing-a\n    type: related_to\n")
+        self.write_note("record-c")
         self.write_note(
             "draft-record",
             state="draft",
@@ -125,23 +125,38 @@ relations:
     type: related_to
   - target: record-b
     type: related_to
-  - target: record-ignored
-    type: supports
-  - target: another-project
-    type: related_to
 """,
         )
         self.write_note("another-project", fields="note_kind: project\nproject_status: seed\n")
         self.write_note("record-a", fields="relations:\n  - target: project\n    type: demonstrates\n")
         self.write_note("record-b", fields="relations:\n  - target: project\n    type: supports\n")
         self.write_note("record-c", state="published")
-        self.write_note("record-ignored")
 
         notes = load_public_notes(self.source)
         project, another = build_public_projects.build_payload_from_notes(notes)["projects"]
         self.assertEqual(project["related_records"], ["record-a", "record-b", "record-c"])
         self.assertEqual(another["related_records"], [])
         self.assertEqual(build_public_graph.build_payload_from_notes(notes)["edges"], [])
+
+    def test_rejects_relations_that_project_artifacts_do_not_consume(self) -> None:
+        project_fields = "note_kind: project\nproject_status: seed\n"
+        for source_fields, target_fields, disallowed_types, rule in (
+            ("", project_fields, ("related_to", "builds_on", "uses"), "record_to_project_relation_type_not_allowed"),
+            (
+                project_fields, "", ("builds_on", "supports", "demonstrates", "implemented_by", "uses"),
+                "project_to_record_requires_related_to",
+            ),
+            (
+                project_fields, project_fields, ("related_to", "builds_on", "supports", "demonstrates", "implemented_by", "uses"),
+                "project_to_project_relation_not_allowed",
+            ),
+        ):
+            self.write_note("target", fields=target_fields)
+            for relation_type in disallowed_types:
+                with self.subTest(rule=rule, relation_type=relation_type):
+                    self.write_note("source", fields=f"{source_fields}relations:\n  - target: target\n    type: {relation_type}\n")
+                    with self.assertRaisesRegex(ValueError, rf"note id=source relation\[0\] target=target rule={rule}"):
+                        load_public_notes(self.source)
 
     def test_project_fields_are_restricted_and_validated(self) -> None:
         fields = """project_status: growing
