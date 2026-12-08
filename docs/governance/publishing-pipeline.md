@@ -6,7 +6,8 @@
 - `approved` 또는 `published` 상태이며 검증을 통과한 노트만 `content/public/index.json`에 포함한다.
 - 같은 승인 집합의 공개 metadata와 사람이 선언한 note 관계만 `content/public/graph.json`에 포함한다.
 - `content/public/glossary.json`은 승인된 용어 표시를, `content/public/projects.json`은 승인된 프로젝트와 관련 공개 기록 ID를 담는다.
-- 공개 노드와 본문은 `approved` 또는 `published` 상태만 수집한다. 프로젝트 산출물의 `generated`는 Public Vault의 전체 `updated` 중 가장 늦은 시각 한 건이다. Public Vault에 노트를 추가하거나 갱신하면 프로젝트 산출물도 재생성한다.
+- `draft`, `review`, `archived` 노트는 공개 빌드에서 제외한다.
+- 프로젝트 산출물의 `generated`는 Public Vault의 `approved`·`published` 노트 중 `updated` 최댓값이다.
 - 빌드는 본문을 정리하거나 해석하지 않는다. review와 validator가 통과시킨 내용을 정적 index로 변환할 뿐이다.
 - 노트 ID는 Public Vault 전체에서 유일해야 하며, 단독 build 실행도 중복 ID를 차단한다.
 - `published_at`은 `approved_at`보다 빠를 수 없고, 공개 index는 게시 시각을 우선해 정렬한다.

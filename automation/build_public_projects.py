@@ -8,11 +8,11 @@ from pathlib import Path
 
 try:
     from automation import build_public_content
-    from automation.public_content import ParsedNote, load_public_notes, project_notes, record_notes
+    from automation.public_content import ParsedNote, load_public_notes, project_notes, publishable_notes, record_notes
     from automation.validate_notes import PROJECT_OPTIONAL_FIELDS, PROJECT_STATUS_ORDER
 except ModuleNotFoundError:  # Direct execution: python automation/build_public_projects.py
     import build_public_content
-    from public_content import ParsedNote, load_public_notes, project_notes, record_notes
+    from public_content import ParsedNote, load_public_notes, project_notes, publishable_notes, record_notes
     from validate_notes import PROJECT_OPTIONAL_FIELDS, PROJECT_STATUS_ORDER
 
 PROJECT_RELATION_TYPES = {"demonstrates", "implemented_by", "supports"}
@@ -51,7 +51,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
         )
     return {
         "version": 1,
-        "generated": max((str(note.metadata["updated"]) for note in notes), default=None),
+        "generated": max((str(note.metadata["updated"]) for note in publishable_notes(notes)), default=None),
         "projects": entries,
     }
 

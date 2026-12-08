@@ -97,7 +97,7 @@ Synthetic body.
         payload = build_public_projects.build_payload_from_notes(notes)
 
         self.assertEqual(payload, build_public_projects.build_payload_from_notes(list(reversed(notes))))
-        self.assertEqual(payload["generated"], "2026-07-28T00:00:00Z")
+        self.assertEqual(payload["generated"], "2026-07-25T00:00:00Z")
         projects = payload["projects"]
         self.assertEqual(
             [project["id"] for project in projects],
@@ -190,3 +190,18 @@ repo_url: https://github.com/corcoidum/synthetic_repo.v1
         self.assertEqual(build_public_projects.main([*args, "--check"]), 0)
         output.write_text("{}", encoding="utf-8")
         self.assertEqual(build_public_projects.main([*args, "--check"]), 1)
+
+    def test_newer_draft_does_not_change_projects_json(self) -> None:
+        self.write_note("record", state="published", updated="2026-07-20T00:00:00Z")
+        self.write_note("project", fields="note_kind: project\nproject_status: seed\n")
+        index = self.root / "index.json"
+        output = self.root / "projects.json"
+        args = ["--source", str(self.source), "--index", str(index), "--output", str(output)]
+        index.write_text(build_public_content.render_payload(build_public_content.build_payload(self.source)), encoding="utf-8")
+        self.assertEqual(build_public_projects.main(args), 0)
+        original = output.read_bytes()
+
+        self.write_note("draft", state="draft", updated="2026-07-30T00:00:00Z")
+        self.assertEqual(build_public_projects.main([*args, "--check"]), 0)
+        self.assertEqual(build_public_projects.main(args), 0)
+        self.assertEqual(output.read_bytes(), original)
