@@ -2166,13 +2166,6 @@ function renderProjects(): HTMLElement {
     createProjectGrid(),
   );
 
-  const buildHistory = createElement("section", "site-build-history");
-  const historyHeading = createElement("header", "content-section section-heading");
-  const historyTitle = createElement("h2", undefined, "이 사이트를 만든 과정");
-  historyTitle.id = "site-build-history-title";
-  historyHeading.append(historyTitle);
-  buildHistory.setAttribute("aria-labelledby", historyTitle.id);
-
   const caseStudy = createElement("section", "content-section case-study");
   caseStudy.id = "case-study";
   caseStudy.tabIndex = -1;
@@ -2181,7 +2174,6 @@ function renderProjects(): HTMLElement {
       "FEATURED CASE STUDY",
       "CORCOIDUM OS",
       "현장의 경험과 다시 시작한 배움을, 안전한 지식·작은 자동화·공개 가능한 소프트웨어로 연결하는 1인용 운영체제입니다.",
-      "h3",
     ),
   );
   const story = createElement("div", "case-story");
@@ -2208,6 +2200,13 @@ function renderProjects(): HTMLElement {
     ),
   );
   caseStudy.append(story, evidence);
+
+  const buildHistory = createElement("section", "site-build-history");
+  const historyHeading = createElement("header", "content-section section-heading");
+  const historyTitle = createElement("h2", undefined, "이 사이트를 만든 과정");
+  historyTitle.id = "site-build-history-title";
+  historyHeading.append(historyTitle);
+  buildHistory.setAttribute("aria-labelledby", historyTitle.id);
 
   const roadmap = createElement("section", "content-section roadmap-section");
   roadmap.id = "roadmap";
@@ -2241,8 +2240,8 @@ function renderProjects(): HTMLElement {
     timeline.append(item);
   }
   roadmap.append(timeline, createPhaseLegend());
-  buildHistory.append(historyHeading, caseStudy, roadmap);
-  page.append(buildHistory);
+  buildHistory.append(historyHeading, roadmap);
+  page.append(caseStudy, buildHistory);
   return page;
 }
 

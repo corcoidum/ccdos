@@ -73,14 +73,14 @@ test.afterAll(async () => {
   await server?.close();
 });
 
-test("프로젝트 카드는 제작 과정 위에 있고 관련 기록으로 Garden을 필터링한다", async ({ page }) => {
+test("프로젝트 카드, 대표 사례, 제작 과정은 순서대로 놓이고 관련 기록으로 Garden을 필터링한다", async ({ page }) => {
   await page.goto(new URL("/projects", origin).href);
   const grid = page.getByRole("region", { name: "공개 프로젝트" });
   const history = page.getByRole("region", { name: "이 사이트를 만든 과정" });
   await expect(grid.getByRole("article")).toHaveCount(5);
-  await expect(history.getByRole("heading", { name: "CORCOIDUM OS", exact: true })).toBeVisible();
+  await expect(page.locator("#case-study").getByRole("heading", { name: "CORCOIDUM OS", exact: true, level: 2 })).toBeVisible();
+  await expect(page.locator("section#public-projects + section#case-study + section.site-build-history")).toBeVisible();
   await expect(history.locator(".phase-timeline")).toBeVisible();
-  expect(await grid.evaluate((section) => section.nextElementSibling?.className)).toBe("site-build-history");
 
   const first = grid.getByRole("article").first();
   await expect(first.getByRole("heading")).toHaveText("Synthetic project One");

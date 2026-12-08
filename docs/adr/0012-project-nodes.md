@@ -14,7 +14,7 @@
 - 승인·발행된 프로젝트는 `projects.json`에 담는다. `growing`, `seed`, `paused`, `shipped` 순으로 배치하고, 같은 상태에서는 최근에 갱신한 프로젝트부터 보여 준다. 갱신 시각도 같으면 ID 오름차순으로 정렬한다.
 - 공개 프로젝트와 공개 기록을 잇는 관계는 프로젝트 → 기록의 `related_to`와 기록 → 프로젝트의 `demonstrates`, `implemented_by`, `supports`만 허용한다. 검증기는 프로젝트가 포함된 그 밖의 조합을 거부한다. 프로젝트 쪽에서 관계를 선언하면 기존 기록의 승인 증적을 보존할 수 있다. 두 방향에서 모은 기록 ID는 중복을 제거하고 정렬한다. 프로젝트 카드의 링크는 `/garden?project=<id>#public-notes`를 연다.
 - 이 구현은 지식 지도의 기존 기록 간 관계 계약을 따른다. [ADR-0004](0004-public-knowledge-graph-foundation.md), [ADR-0009](0009-public-glossary-nodes.md)
-- `/projects`는 카드 목록 아래에 대표 사례와 Phase 타임라인을 배치한다. 홈의 NOW는 같은 산출물에서 진행 중인 프로젝트 최대 3개를, 공개 인덱스에서 최신 기록 최대 3편을 가져온다. 기준일은 Public Vault의 `approved`·`published` 노트 중 `updated` 최댓값이다.
+- `/projects`는 공개 프로젝트 카드, CORCOIDUM OS 대표 사례, Phase 타임라인을 담은 ‘이 사이트를 만든 과정’ 순서로 배치한다. 홈의 NOW는 같은 산출물에서 진행 중인 프로젝트 최대 3개를, 공개 인덱스에서 최신 기록 최대 3편을 가져온다. 기준일은 Public Vault의 `approved`·`published` 노트 중 `updated` 최댓값이다.
 - Markdown frontmatter와 Git이 공개 콘텐츠의 권위 원천이다. `projects.json`은 같은 원천에서 생성하는 정적 산출물이며, `--check`로 재현성을 검증한다. 빌드는 로컬 파일만 읽는다. [ADR-0006](0006-content-scaling-ladder.md)
 
 ## 결과

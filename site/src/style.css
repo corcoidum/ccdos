@@ -1062,10 +1062,6 @@ img {
   padding-bottom: 0;
 }
 
-.site-build-history > .case-study {
-  padding-top: clamp(24px, 4vw, 48px);
-}
-
 .journey-section {
   display: block;
   padding-top: clamp(72px, 8vw, 112px);
