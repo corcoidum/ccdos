@@ -12,11 +12,11 @@ from pathlib import Path
 try:
     from create_status_report import create_report  # run as a script: python automation/weekly_review.py
     from public_content import load_public_notes
-    from validate_notes import PROJECT_KIND, ParsedNote, parse_utc_timestamp
+    from validate_notes import PROJECT_KIND, PUBLISHABLE_STATES, ParsedNote, parse_utc_timestamp
 except ImportError:  # imported as automation.weekly_review (tests, tooling)
     from automation.create_status_report import create_report
     from automation.public_content import load_public_notes
-    from automation.validate_notes import PROJECT_KIND, ParsedNote, parse_utc_timestamp
+    from automation.validate_notes import PROJECT_KIND, PUBLISHABLE_STATES, ParsedNote, parse_utc_timestamp
 
 
 def create_weekly_review(
@@ -41,6 +41,7 @@ def create_weekly_review(
         if (
             metadata.get("note_kind") == PROJECT_KIND
             and metadata.get("project_status") == "growing"
+            and metadata.get("publish_state") in PUBLISHABLE_STATES
             and updated is not None
             and updated < stale_before
         ):

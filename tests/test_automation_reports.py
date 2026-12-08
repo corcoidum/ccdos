@@ -107,9 +107,20 @@ class AutomationReportTests(unittest.TestCase):
             return ParsedNote(Path("synthetic.md"), {"id": note_id, **fields}, "Synthetic body", "")
 
         notes = [
-            note("stale-project", note_kind="project", project_status="growing", updated="2026-07-10T00:00:00Z"),
-            note("at-project-threshold", note_kind="project", project_status="growing", updated="2026-07-11T00:00:00Z"),
-            note("paused-project", note_kind="project", project_status="paused", updated="2026-07-01T00:00:00Z"),
+            note(
+                "stale-approved", note_kind="project", project_status="growing",
+                publish_state="approved", updated="2026-07-10T00:00:00Z",
+            ),
+            note(
+                "stale-published", note_kind="project", project_status="growing",
+                publish_state="published", updated="2026-07-09T00:00:00Z",
+            ),
+            note(
+                "at-project-threshold", note_kind="project", project_status="growing",
+                publish_state="published", updated="2026-07-11T00:00:00Z",
+            ),
+            note("paused-project", note_kind="project", project_status="paused", publish_state="approved", updated="2026-07-01T00:00:00Z"),
+            note("draft-project", note_kind="project", project_status="growing", publish_state="draft", updated="2026-07-01T00:00:00Z"),
             note("awaiting", publish_state="approved", approved_at="2026-08-02T23:59:59Z", updated="2026-08-08T00:00:00Z"),
             note("at-approval-threshold", publish_state="approved", approved_at="2026-08-03T00:00:00Z"),
             note("published", publish_state="published", approved_at="2026-08-02T00:00:00Z", published_at="2026-08-04T00:00:00Z"),
@@ -117,7 +128,10 @@ class AutomationReportTests(unittest.TestCase):
             note("draft", publish_state="draft", updated="2026-07-01T00:00:00Z"),
         ]
         review = create_weekly_review({"generated_at": "2026-08-10T00:00:00Z"}, {"notes": []}, notes)
-        self.assertEqual(review["stale_growing_projects"], [{"id": "stale-project", "updated": "2026-07-10T00:00:00Z"}])
+        self.assertEqual(
+            review["stale_growing_projects"],
+            [{"id": "stale-published", "updated": "2026-07-09T00:00:00Z"}, {"id": "stale-approved", "updated": "2026-07-10T00:00:00Z"}],
+        )
         self.assertEqual(review["approved_awaiting_publication"], [{"id": "awaiting", "approved_at": "2026-08-02T23:59:59Z"}])
 
 
