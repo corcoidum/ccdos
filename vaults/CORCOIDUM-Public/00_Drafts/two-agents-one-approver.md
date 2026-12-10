@@ -2,7 +2,7 @@
 id: two-agents-one-approver
 title: 에이전트가 둘이어도 승인하는 사람은 하나
 created: 2026-12-10T09:39:52Z
-updated: 2026-12-10T09:39:52Z
+updated: 2026-12-10T10:09:31Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
@@ -10,6 +10,13 @@ tags:
   - trust
   - governance
   - automation
+relations:
+  - target: approval-label-records-the-decision
+    type: builds_on
+  - target: merged-work-leaves-its-own-note
+    type: related_to
+  - target: empty-garden-is-a-promise
+    type: related_to
 ---
 
 이 저장소에서 일하는 에이전트가 둘이 되었다. 하나는 구현을 맡고, 다른 하나는 설계와 안전 경계를 검토한다. 이번 변경의 목적은 에이전트가 늘어도 "사람의 승인 없이는 아무것도 밖으로 나가지 않는다"는 경계를 그대로 유지하는 것이었다.
