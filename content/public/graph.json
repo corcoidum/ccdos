@@ -56,12 +56,7 @@
       "state": "approved",
       "updated": "2026-11-27T15:13:56Z",
       "published_at": null,
-      "backlinks": [
-        {
-          "source": "two-agents-one-approver",
-          "type": "builds_on"
-        }
-      ],
+      "backlinks": [],
       "related_notes": [
         "when-automation-creates-new-work"
       ]
@@ -259,16 +254,11 @@
           "type": "supports"
         },
         {
-          "source": "two-agents-one-approver",
-          "type": "related_to"
-        },
-        {
           "source": "what-must-not-be-decided-yet",
           "type": "related_to"
         }
       ],
       "related_notes": [
-        "two-agents-one-approver",
         "what-must-not-be-decided-yet"
       ]
     },
@@ -402,15 +392,8 @@
       "state": "approved",
       "updated": "2026-12-02T10:14:53Z",
       "published_at": null,
-      "backlinks": [
-        {
-          "source": "two-agents-one-approver",
-          "type": "related_to"
-        }
-      ],
-      "related_notes": [
-        "two-agents-one-approver"
-      ]
+      "backlinks": [],
+      "related_notes": []
     },
     {
       "id": "moonlight-and-the-name-claude",
@@ -679,25 +662,6 @@
       "related_notes": [
         "before-replacing-the-paper-schedule",
         "when-automation-creates-new-work"
-      ]
-    },
-    {
-      "id": "two-agents-one-approver",
-      "type": "note",
-      "label": "에이전트가 둘이어도 승인하는 사람은 하나",
-      "url": "/garden?note=two-agents-one-approver",
-      "tags": [
-        "automation",
-        "governance",
-        "trust"
-      ],
-      "state": "approved",
-      "updated": "2026-12-10T10:09:31Z",
-      "published_at": null,
-      "backlinks": [],
-      "related_notes": [
-        "empty-garden-is-a-promise",
-        "merged-work-leaves-its-own-note"
       ]
     },
     {
@@ -1035,21 +999,6 @@
     {
       "source": "the-check-was-too-far",
       "target": "when-automation-creates-new-work",
-      "type": "related_to"
-    },
-    {
-      "source": "two-agents-one-approver",
-      "target": "approval-label-records-the-decision",
-      "type": "builds_on"
-    },
-    {
-      "source": "two-agents-one-approver",
-      "target": "empty-garden-is-a-promise",
-      "type": "related_to"
-    },
-    {
-      "source": "two-agents-one-approver",
-      "target": "merged-work-leaves-its-own-note",
       "type": "related_to"
     },
     {
