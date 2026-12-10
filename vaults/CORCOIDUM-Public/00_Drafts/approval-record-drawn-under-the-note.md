@@ -2,7 +2,7 @@
 id: approval-record-drawn-under-the-note
 title: 승인 기록을 글 아래에 그리기
 created: 2026-12-03T09:40:42Z
-updated: 2026-12-03T09:40:42Z
+updated: 2026-12-10T10:11:31Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
