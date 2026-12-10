@@ -67,6 +67,22 @@
       ]
     },
     {
+      "id": "approval-record-drawn-under-the-note",
+      "type": "note",
+      "label": "승인 기록을 글 아래에 그리기",
+      "url": "/garden?note=approval-record-drawn-under-the-note",
+      "tags": [
+        "governance",
+        "site",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-10T10:11:31Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "before-building-the-message-app",
       "type": "note",
       "label": "원내 메시지 앱을 만들기 전에",
