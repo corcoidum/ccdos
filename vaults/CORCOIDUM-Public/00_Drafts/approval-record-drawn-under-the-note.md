@@ -2,10 +2,17 @@
 id: approval-record-drawn-under-the-note
 title: 승인 기록을 글 아래에 그리기
 created: 2026-12-03T09:40:42Z
-updated: 2026-12-03T09:40:42Z
+updated: 2026-12-10T10:11:31Z
 classification: S0_PUBLIC
 visibility: public
-publish_state: draft
+publish_state: approved
+review_requested_at: 2026-12-10T11:54:39Z
+privacy_reviewed_by: corcoidum
+privacy_reviewed_at: 2026-12-10T11:54:39Z
+privacy_review_result: passed
+reviewed_revision: 2026-12-10T10:11:31Z
+approved_by: corcoidum
+approved_at: 2026-12-10T11:54:39Z
 tags:
   - trust
   - governance

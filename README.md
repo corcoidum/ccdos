@@ -60,6 +60,8 @@
 | 병합·배포 | 사람의 Merge → `Deploy CCDOS Worker` | 게이트를 통과해야 배포된다 |
 | 완료 기록 | `.github/workflows/done-note.yml` · [런북](docs/runbooks/discord-done-notes.md) | 병합된 PR의 제목·번호·링크·영역만 Discord `#DONE`에 올린다. 본문은 옮기지 않는다 |
 
+코드 작업은 Codex(구현)·Claude(게이트)·사람(승인·병합)이 PR 코멘트로 나눠 맡습니다 — [에이전트 협업 런북](docs/runbooks/agent-collaboration.md).
+
 ## 안전 경계
 
 - `ClinicOps-Local`은 로컬 전용이며 GitHub·Discord·클라우드 동기화·LLM으로 절대 전송하지 않습니다. 이 저장소에는 존재하지 않고, 구조 예시인 `ClinicOps-Local.example`만 둡니다.
