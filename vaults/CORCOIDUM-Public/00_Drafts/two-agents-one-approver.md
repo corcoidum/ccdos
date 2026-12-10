@@ -5,7 +5,14 @@ created: 2026-12-10T09:39:52Z
 updated: 2026-12-10T10:09:31Z
 classification: S0_PUBLIC
 visibility: public
-publish_state: draft
+publish_state: approved
+review_requested_at: 2026-12-10T11:53:58Z
+privacy_reviewed_by: corcoidum
+privacy_reviewed_at: 2026-12-10T11:53:58Z
+privacy_review_result: passed
+reviewed_revision: 2026-12-10T10:09:31Z
+approved_by: corcoidum
+approved_at: 2026-12-10T11:53:58Z
 tags:
   - trust
   - governance
