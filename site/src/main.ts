@@ -44,7 +44,6 @@ type PublicProject = {
   problem?: string;
   boundary?: string;
   next_step?: string;
-  repo_url?: string;
   related_records: string[];
 };
 
@@ -2136,9 +2135,6 @@ function createProjectGrid(): HTMLElement {
     links.append(createRouteLink(
       "/garden", `관련 기록 ${project.related_records.length}편`, "text-link", `?project=${project.id}#public-notes`,
     ));
-    if (project.repo_url) {
-      links.append(createExternalLink(project.repo_url, "GitHub 저장소", "text-link"));
-    }
     card.append(links);
     grid.append(card);
   }

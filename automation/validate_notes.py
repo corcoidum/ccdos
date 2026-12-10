@@ -22,8 +22,7 @@ PROJECT_KIND = "project"
 NOTE_KINDS = {GLOSSARY_KIND, PROJECT_KIND}
 PROJECT_STATUS_ORDER = ("growing", "seed", "paused", "shipped")
 PROJECT_LINE_FIELDS = ("problem", "boundary", "next_step")
-PROJECT_OPTIONAL_FIELDS = (*PROJECT_LINE_FIELDS, "repo_url")
-PROJECT_REPO_PATTERN = re.compile(r"https://github\.com/corcoidum/[A-Za-z0-9][A-Za-z0-9._-]*")
+PRIVATE_REPOSITORY_FIELD = "_".join(("repo", "url"))
 LINE_BREAK_PATTERN = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 # Korean technical terms are commonly two syllables (폴백, 검증). One character would match
 # almost anything, so the floor is two and wrong matches are caught by reviewing the context
@@ -270,7 +269,7 @@ def validate_project_fields(note: ParsedNote) -> list[ValidationIssue]:
     if metadata.get("note_kind") != PROJECT_KIND:
         return [
             ValidationIssue(path, f"{field} is only allowed on note_kind: project")
-            for field in ("project_status", *PROJECT_OPTIONAL_FIELDS)
+            for field in ("project_status", *PROJECT_LINE_FIELDS)
             if field in metadata
         ]
 
@@ -286,10 +285,6 @@ def validate_project_fields(note: ParsedNote) -> list[ValidationIssue]:
             value = metadata[field]
             if not isinstance(value, str) or len(value) > 120 or LINE_BREAK_PATTERN.search(value):
                 issues.append(ValidationIssue(path, f"{field} must be a single line of at most 120 characters"))
-    if "repo_url" in metadata:
-        url = metadata["repo_url"]
-        if not isinstance(url, str) or not PROJECT_REPO_PATTERN.fullmatch(url):
-            issues.append(ValidationIssue(path, "repo_url must be an HTTPS GitHub repository URL under corcoidum"))
     return issues
 
 
@@ -315,6 +310,8 @@ def validate_parsed_note(note: ParsedNote) -> list[ValidationIssue]:
         issues.append(ValidationIssue(path, "publish_state is not allowed"))
     if not isinstance(metadata["tags"], list) or not metadata["tags"]:
         issues.append(ValidationIssue(path, "tags must be a non-empty YAML list"))
+    if PRIVATE_REPOSITORY_FIELD in metadata:
+        issues.append(ValidationIssue(path, f"{PRIVATE_REPOSITORY_FIELD} is forbidden in note frontmatter"))
     if "note_kind" in metadata:
         kind = metadata["note_kind"]
         if not isinstance(kind, str) or kind not in NOTE_KINDS:

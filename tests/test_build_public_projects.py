@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,14 +165,13 @@ relations:
 problem: Synthetic problem.
 boundary: Synthetic boundary.
 next_step: Synthetic next step.
-repo_url: https://github.com/corcoidum/synthetic_repo.v1
 """
         for kind in ("", "note_kind: glossary\naliases: [Synthetic term]\n"):
             with self.subTest(kind=kind):
                 note = self.write_note("regular", fields=kind + fields)
                 self.assertEqual(
                     [issue.message.split()[0] for issue in validate_note(note)],
-                    ["project_status", "problem", "boundary", "next_step", "repo_url"],
+                    ["project_status", "problem", "boundary", "next_step"],
                 )
 
         for invalid, expected in [
@@ -181,8 +181,6 @@ repo_url: https://github.com/corcoidum/synthetic_repo.v1
             (f"project_status: seed\nproblem: {'가' * 121}\n", "problem must be a single line"),
             ("project_status: seed\nboundary: >-\n  first: second\n", "boundary must be a single line"),
             ("project_status: seed\nnext_step: [a, b]\n", "next_step must be a single line"),
-            ("project_status: seed\nrepo_url: https://github.com/other/synthetic\n", "repo_url must be"),
-            ("project_status: seed\nrepo_url: https://github.com/corcoidum/synthetic?tab=readme\n", "repo_url must be"),
         ]:
             with self.subTest(invalid=invalid):
                 note = self.write_note("project", fields="note_kind: project\n" + invalid)
@@ -207,16 +205,24 @@ repo_url: https://github.com/corcoidum/synthetic_repo.v1
         output.write_text("{}", encoding="utf-8")
         self.assertEqual(build_public_projects.main([*args, "--check"]), 1)
 
-    def test_rejects_dot_segments_in_project_repository_urls(self) -> None:
+    def test_rejects_repository_field_for_every_note_kind(self) -> None:
+        for kind, fields in (
+            ("record", ""),
+            ("glossary", "note_kind: glossary\naliases: [Synthetic term]\n"),
+            ("project", "note_kind: project\nproject_status: seed\n"),
+        ):
+            with self.subTest(kind=kind):
+                note = self.write_note("sample", fields=fields + "repo_url: https://github.com/corcoidum/synthetic-fixture\n")
+                self.assertEqual([issue.message for issue in validate_note(note)], ["repo_url is forbidden in note frontmatter"])
+                with self.assertRaisesRegex(ValueError, "repo_url is forbidden"):
+                    load_public_notes(self.source)
+
+    def test_schema_forbids_repository_field_at_top_level(self) -> None:
         schema_path = Path(__file__).resolve().parents[1] / "schemas" / "note-frontmatter.schema.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        schema_pattern = schema["properties"]["repo_url"]["pattern"]
-        for name in (".", ".."):
-            with self.subTest(name=name):
-                url = f"https://github.com/corcoidum/{name}"
-                note = self.write_note("project", fields=f"note_kind: project\nproject_status: seed\nrepo_url: {url}\n")
-                self.assertTrue(any("repo_url must be" in issue.message for issue in validate_note(note)))
-                self.assertNotRegex(url, schema_pattern)
+        forbidden = [pattern for pattern, rule in schema["patternProperties"].items() if rule is False]
+        self.assertTrue(any(re.search(pattern, "repo_url") for pattern in forbidden))
+        self.assertFalse(any(re.search(pattern, "source_note") for pattern in forbidden))
 
     def test_newer_draft_does_not_change_projects_json(self) -> None:
         self.write_note("record", state="published", updated="2026-07-20T00:00:00Z")

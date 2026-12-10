@@ -3,6 +3,7 @@
   "title": "CORCOIDUM OS note frontmatter",
   "description": "Obsidian-compatible common metadata. Validation is implemented without external dependencies in automation/validate_notes.py.",
   "type": "object",
+  "patternProperties": {"^repo[_]url$": false},
   "required": ["id", "title", "created", "updated", "classification", "visibility", "publish_state", "tags"],
   "properties": {
     "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
@@ -18,7 +19,6 @@
     "problem": {"$ref": "#/$defs/project_line"},
     "boundary": {"$ref": "#/$defs/project_line"},
     "next_step": {"$ref": "#/$defs/project_line"},
-    "repo_url": {"type": "string", "pattern": "^https://github\\.com/corcoidum/[A-Za-z0-9][A-Za-z0-9._-]*$"},
     "aliases": {
       "description": "Glossary notes only. Substring matched against approved note bodies. Korean technical terms are commonly two syllables (폴백), so the floor is 2; wrong matches are caught by reviewing the context snippet in content/public/glossary.json.",
       "type": "array",
@@ -59,7 +59,7 @@
   "if": {"required": ["note_kind"], "properties": {"note_kind": {"const": "project"}}},
   "then": {"required": ["project_status"]},
   "else": {
-    "properties": {"project_status": false, "problem": false, "boundary": false, "next_step": false, "repo_url": false}
+    "properties": {"project_status": false, "problem": false, "boundary": false, "next_step": false}
   },
   "additionalProperties": true
 }

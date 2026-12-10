@@ -19,6 +19,8 @@ const projects = [
     project_status: "growing",
     updated,
     next_step: "Synthetic next step.",
+    // 예전 형식의 산출물을 읽어도 카드에 저장소 링크를 노출하지 않는다.
+    repo_url: "https://github.com/corcoidum/synthetic-fixture",
     related_records: ["linked-new", "linked-old"],
   },
   ...["Two", "Three", "Four", "Seed"].map((name) => ({
@@ -78,6 +80,7 @@ test("프로젝트 카드, 대표 사례, 제작 과정은 순서대로 놓이�
   const grid = page.getByRole("region", { name: "공개 프로젝트" });
   const history = page.getByRole("region", { name: "이 사이트를 만든 과정" });
   await expect(grid.getByRole("article")).toHaveCount(5);
+  await expect(grid.locator('a[href*="github.com" i]')).toHaveCount(0);
   await expect(page.locator("#case-study").getByRole("heading", { name: "CORCOIDUM OS", exact: true, level: 2 })).toBeVisible();
   await expect(page.locator("section#public-projects + section#case-study + section.site-build-history")).toBeVisible();
   await expect(history.locator(".phase-timeline")).toBeVisible();

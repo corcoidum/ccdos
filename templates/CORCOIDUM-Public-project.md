@@ -16,7 +16,6 @@ tags:
 # problem: 해결하려는 문제 한 줄
 # boundary: 구현이나 공개 범위 한 줄
 # next_step: 다음 작업 한 줄
-# repo_url: https://github.com/corcoidum/REPO
 
 # 승인·발행된 공개 기록을 이 프로젝트에 연결하려면 아래 주석을 해제하고 ID를 바꿉니다.
 # relations:

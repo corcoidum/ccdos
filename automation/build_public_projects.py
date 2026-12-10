@@ -10,7 +10,7 @@ try:
     from automation import build_public_content
     from automation.public_content import ParsedNote, load_public_notes, project_notes, publishable_notes, record_notes
     from automation.validate_notes import (
-        PROJECT_OPTIONAL_FIELDS,
+        PROJECT_LINE_FIELDS,
         PROJECT_STATUS_ORDER,
         PROJECT_TO_RECORD_RELATION_TYPE,
         RECORD_TO_PROJECT_RELATION_TYPES,
@@ -19,7 +19,7 @@ except ModuleNotFoundError:  # Direct execution: python automation/build_public_
     import build_public_content
     from public_content import ParsedNote, load_public_notes, project_notes, publishable_notes, record_notes
     from validate_notes import (
-        PROJECT_OPTIONAL_FIELDS,
+        PROJECT_LINE_FIELDS,
         PROJECT_STATUS_ORDER,
         PROJECT_TO_RECORD_RELATION_TYPE,
         RECORD_TO_PROJECT_RELATION_TYPES,
@@ -53,7 +53,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
         entries.append(
             {
                 **{field: metadata[field] for field in ("id", "title", "project_status", "updated")},
-                **{field: metadata[field] for field in PROJECT_OPTIONAL_FIELDS if field in metadata},
+                **{field: metadata[field] for field in PROJECT_LINE_FIELDS if field in metadata},
                 "related_records": sorted(linked_ids),
             }
         )
