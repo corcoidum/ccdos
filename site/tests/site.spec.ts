@@ -397,7 +397,7 @@ test("같은 페이지 CTA는 hash target으로 이동하고 keyboard focus를 �
   );
 });
 
-test("Garden은 처음 두 기록만 보여 주고 펼치기·필터를 지원한다", async ({ page }) => {
+test("Garden은 처음 두 기록만 보여 주고 전체 목록을 펼친다", async ({ page }) => {
   const initialLimit = 2;
   const total = publicNotes.length;
   await page.goto("/garden");
@@ -416,21 +416,71 @@ test("Garden은 처음 두 기록만 보여 주고 펼치기·필터를 지원�
   // 기록 번호는 가장 오래된 기록이 01이고, 최신순 정렬에서 빠짐없이 내려간다.
   const numbers = await page.locator("#public-note-list .note-number").allTextContents();
   expect(numbers.map(Number)).toEqual(publicNotes.map((_, index) => total - index));
-
-  // 실제 데이터에서 가장 드물게 쓰인 태그로 필터 동작을 검증한다.
-  const tagCounts = new Map<string, number>();
-  for (const note of publicNotes) {
-    for (const tag of note.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-    }
-  }
-  const [rarestTag, rarestCount] = [...tagCounts.entries()].sort((a, b) => a[1] - b[1])[0];
-  await page.getByRole("button", { name: `#${rarestTag}`, exact: true }).click();
-  await expect(notes).toHaveCount(Math.min(rarestCount, initialLimit));
-  if (rarestCount <= initialLimit) {
-    await expect(toggle).toBeHidden();
-  }
 });
+
+for (const mobile of [true, false]) {
+  test.describe(mobile ? "모바일" : "데스크톱", () => {
+    test.use({
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      isMobile: mobile,
+      hasTouch: mobile,
+    });
+    test("Garden 태그 선택기의 높이·검색·전체 결과·초기화를 검증한다", async ({ page }) => {
+      await page.goto("/garden#public-notes");
+      const bar = page.locator(".archive-filters");
+      const trigger = bar.getByRole("button", { name: "태그 선택" });
+      const dialog = page.getByRole("dialog", { name: "태그 선택" });
+      const cards = page.locator("#public-note-list .note-open-button");
+      const counts = new Map<string, number>();
+      for (const note of publicNotes) {
+        for (const tag of new Set(note.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+      const [tag, count] = [...counts].sort((a, b) => b[1] - a[1])[0];
+      expect(count).toBeGreaterThan(2);
+      await expect(cards).toHaveCount(2);
+      const barBox = (await bar.boundingBox())!;
+      expect((await page.locator("#public-note-list").boundingBox())!.y - barBox.y)
+        .toBeLessThanOrEqual(72);
+      // 버튼 아래에 팝업을 열 공간이 충분한 위치에서 측정한다.
+      await trigger.evaluate(button => button.scrollIntoView({ block: "center" }));
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      const box = (await dialog.boundingBox())!;
+      const screen = page.viewportSize()!;
+      if (!mobile) {
+        const button = (await trigger.boundingBox())!;
+        expect(Math.abs(box.x - button.x)).toBeLessThan(2);
+        expect(Math.abs(box.y - button.y - button.height - 8)).toBeLessThan(2);
+      } else {
+        expect(Math.abs(screen.height - box.y - box.height)).toBeLessThan(2);
+        expect(box.height).toBeLessThanOrEqual(screen.height * 0.68);
+      }
+      const search = dialog.getByRole("searchbox");
+      await search.fill("no-such-garden-tag");
+      await expect(dialog.getByText("일치하는 태그가 없습니다.")).toBeVisible();
+      await search.fill(`#${tag.toUpperCase()}`);
+      await dialog.getByRole("button", { name: `#${tag} ${count}편`, exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(bar.getByRole("status")).toHaveText(`관련 글 ${count}편`);
+      const expected = publicNotes.filter(note => note.tags.includes(tag)).map(note => note.title);
+      await expect(cards).toHaveText(expected);
+      await expect(page.locator(".archive-toggle")).toBeHidden();
+      await cards.first().click();
+      await page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
+      await expect(cards).toHaveText(expected);
+      await trigger.click();
+      await expect(search).toHaveValue("");
+      await expect(dialog.getByRole("button", { name: `#${tag} ${count}편`, exact: true })).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await bar.getByRole("button", { name: "초기화" }).click();
+      await expect(cards).toHaveCount(2);
+      await expect(bar.getByRole("status")).toHaveText(`전체 ${publicNotes.length}편`);
+      await expect(trigger).toBeFocused();
+    });
+  });
+}
 
 test("Garden 기록을 클릭하면 URL과 전문 모달이 열리고 Esc로 포커스와 함께 닫힌다", async ({ page }) => {
   await page.goto("/garden");

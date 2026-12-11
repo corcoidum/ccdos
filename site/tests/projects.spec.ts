@@ -135,6 +135,12 @@ test("프로젝트 카드, 대표 사례, 제작 과정은 순서대로 놓이�
   await expect(page.getByRole("heading", { name: "Synthetic project One 관련 기록" })).toBeVisible();
   const results = page.locator("#public-note-list");
   await expect(results.getByRole("button")).toHaveText(["Synthetic record linked-new", "Synthetic record linked-old"]);
+  await page.getByRole("button", { name: "태그 선택" }).click();
+  await page.getByRole("button", { name: "#synthetic 2편" }).click();
+  await expect(results.getByRole("button")).toHaveText(["Synthetic record linked-new", "Synthetic record linked-old"]);
+  await page.getByRole("button", { name: "초기화" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "전체 2편" })).toBeVisible();
+  await expect(page).toHaveURL(/project=growing-one/);
   await page.reload();
   await expect(results.getByRole("button")).toHaveCount(2);
   await page.getByRole("link", { name: "프로젝트 필터 해제" }).click();
