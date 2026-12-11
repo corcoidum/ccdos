@@ -12,7 +12,7 @@ export type RelationDirection = "incoming" | "outgoing" | "undirected";
 
 export type PublicGraphNode = {
   id: string;
-  type: "note";
+  type: "note" | "project";
   label: string;
   url: string;
   tags: string[];
@@ -29,8 +29,8 @@ export type PublicGraph = {
   edges: Array<{ source: string; target: string; type: RelationType }>;
 };
 
-export type GraphConnection = {
-  note: PublicNote;
+type GraphConnection<T> = {
+  node: T;
   type: RelationType;
   direction: RelationDirection;
 };
@@ -39,6 +39,7 @@ type KnowledgeMapOptions = {
   graph: PublicGraph;
   notes: PublicNote[];
   onOpenNote: (note: PublicNote, trigger: HTMLElement) => void;
+  createProjectLink: (node: PublicGraphNode, label: string, className: string) => HTMLAnchorElement;
 };
 
 type GraphPosition = {
@@ -125,40 +126,54 @@ function createSvgElement<K extends keyof SVGElementTagNameMap>(
   return document.createElementNS(SVG_NAMESPACE, tag);
 }
 
-export function relationLabel(type: RelationType, direction: RelationDirection): string {
+export function relationLabel(
+  type: RelationType,
+  direction: RelationDirection,
+  sourceKind: PublicGraphNode["type"] = "note",
+  targetKind: PublicGraphNode["type"] = "note",
+): string {
+  if (targetKind === "project" && type === "related_to") {
+    return "관련 프로젝트";
+  }
+  if (targetKind === "project" && type === "demonstrates") {
+    return "이 기록이 보여 주는 프로젝트";
+  }
+  if (sourceKind === "project") {
+    return relationLabels[type][direction].replace("이 기록", "이 프로젝트");
+  }
   return relationLabels[type][direction];
 }
 
-export function connectionsForNote(
+export function connectionsForNode<T extends { id: string }>(
   graph: PublicGraph,
-  notesById: ReadonlyMap<string, PublicNote>,
-  noteId: string,
-): GraphConnection[] {
-  const connections: GraphConnection[] = [];
+  nodesById: ReadonlyMap<string, T>,
+  nodeId: string,
+): GraphConnection<T>[] {
+  const connections: GraphConnection<T>[] = [];
   for (const edge of graph.edges) {
     let targetId: string | null = null;
     let direction: RelationDirection | null = null;
-    if (edge.type === "related_to" && (edge.source === noteId || edge.target === noteId)) {
-      targetId = edge.source === noteId ? edge.target : edge.source;
+    if (edge.type === "related_to" && (edge.source === nodeId || edge.target === nodeId)) {
+      targetId = edge.source === nodeId ? edge.target : edge.source;
       direction = "undirected";
-    } else if (edge.source === noteId) {
+    } else if (edge.source === nodeId) {
       targetId = edge.target;
       direction = "outgoing";
-    } else if (edge.target === noteId) {
+    } else if (edge.target === nodeId) {
       targetId = edge.source;
       direction = "incoming";
     }
-    if (!targetId || !direction || targetId === noteId) {
+    if (!targetId || !direction || targetId === nodeId) {
       continue;
     }
-    const note = notesById.get(targetId);
-    if (note) {
-      connections.push({ note, type: edge.type, direction });
+    const node = nodesById.get(targetId);
+    if (node) {
+      connections.push({ node, type: edge.type, direction });
     }
   }
   return connections.sort(
     (left, right) =>
-      left.note.id.localeCompare(right.note.id) ||
+      left.node.id.localeCompare(right.node.id) ||
       left.type.localeCompare(right.type) ||
       left.direction.localeCompare(right.direction),
   );
@@ -334,19 +349,19 @@ export function createKnowledgeMap({
   graph,
   notes,
   onOpenNote,
+  createProjectLink,
 }: KnowledgeMapOptions): HTMLElement {
   const notesById = new Map(notes.map((note) => [note.id, note]));
   const recordNumbers = publicRecordNumbers(notes);
   const graphNodes = [...graph.nodes]
-    .filter((node) => notesById.has(node.id))
+    .filter((node) => node.type === "project" || notesById.has(node.id))
     .sort(
       (left, right) =>
         (recordNumbers.get(right.id) ?? 0) - (recordNumbers.get(left.id) ?? 0) ||
         left.id.localeCompare(right.id),
     );
   const graphNodeIds = new Set(graphNodes.map((node) => node.id));
-  const recordNumberFor = (node: PublicGraphNode, index: number): number =>
-    recordNumbers.get(node.id) ?? graphNodes.length - index;
+  const graphNodesById = new Map(graphNodes.map((node) => [node.id, node]));
   // 좁은 화면에서는 정사각형 무대에 맞춰 배치해 점이 지나치게 작아지지 않게 한다.
   const view = window.matchMedia("(max-width: 760px)").matches ? NARROW_VIEW : WIDE_VIEW;
   const visibleEdges = graph.edges.filter(
@@ -357,6 +372,12 @@ export function createKnowledgeMap({
   root.dataset.swipeIgnore = "";
 
   const controls = createElement("div", "knowledge-map-controls");
+  const kindField = createElement("label", "knowledge-map-field");
+  kindField.append(createElement("span", undefined, "노드 종류"));
+  const kindSelect = createElement("select", "knowledge-map-select");
+  kindSelect.append(new Option("기록만", "note"), new Option("기록과 프로젝트", "all"));
+  kindField.append(kindSelect);
+
   const valueField = createElement("label", "knowledge-map-field");
   valueField.append(createElement("span", undefined, "Living Value"));
   const valueSelect = createElement("select", "knowledge-map-select");
@@ -379,7 +400,7 @@ export function createKnowledgeMap({
 
   const status = createElement("p", "knowledge-map-status");
   status.setAttribute("aria-live", "polite");
-  controls.append(valueField, relationField, status);
+  controls.append(kindField, valueField, relationField, status);
 
   const mapLayout = createElement("div", "knowledge-map-layout");
   const visualColumn = createElement("div", "knowledge-map-visual-column");
@@ -389,7 +410,7 @@ export function createKnowledgeMap({
   svg.setAttribute("viewBox", `0 0 ${view.width} ${view.height}`);
   svg.style.aspectRatio = `${view.width} / ${view.height}`;
   svg.setAttribute("role", "group");
-  svg.setAttribute("aria-label", "승인된 공개 기록의 관계 지도");
+  svg.setAttribute("aria-label", "공개 지식 지도");
 
   const definitions = createSvgElement("defs");
   const marker = createSvgElement("marker");
@@ -433,8 +454,8 @@ export function createKnowledgeMap({
   });
 
   const nodeElements = new Map<string, SVGGElement>();
-  graphNodes.forEach((node, index) => {
-    const recordNumber = recordNumberFor(node, index);
+  graphNodes.forEach((node) => {
+    const recordNumber = node.type === "note" ? recordNumbers.get(node.id) : undefined;
     const position = layout.nodes.get(node.id);
     if (!position) {
       return;
@@ -448,19 +469,28 @@ export function createKnowledgeMap({
     }
     group.setAttribute("role", "button");
     group.setAttribute("tabindex", "0");
-    group.setAttribute("aria-label", `${recordNumber}. ${node.label}`);
+    group.setAttribute("aria-label", node.type === "project" ? `프로젝트: ${node.label}` : `${recordNumber}. ${node.label}`);
     const halo = createSvgElement("circle");
     halo.classList.add("knowledge-map-node-halo");
     halo.setAttribute("r", String(position.radius + 9));
-    const circle = createSvgElement("circle");
-    circle.classList.add("knowledge-map-node-core");
-    circle.setAttribute("r", String(position.radius));
-    const label = createSvgElement("text");
-    label.classList.add("knowledge-map-node-number");
-    label.setAttribute("text-anchor", "middle");
-    label.setAttribute("dominant-baseline", "central");
-    label.style.fontSize = `${Math.max(10, position.radius * 0.6).toFixed(1)}px`;
-    label.textContent = String(recordNumber).padStart(2, "0");
+    const radius = position.radius;
+    const core = createSvgElement(node.type === "project" ? "polygon" : "circle");
+    core.classList.add("knowledge-map-node-core");
+    if (node.type === "project") {
+      core.setAttribute("points", `0,${-radius} ${radius},0 0,${radius} ${-radius},0`);
+    } else {
+      core.setAttribute("r", String(radius));
+    }
+    group.append(halo, core);
+    if (recordNumber !== undefined) {
+      const label = createSvgElement("text");
+      label.classList.add("knowledge-map-node-number");
+      label.setAttribute("text-anchor", "middle");
+      label.setAttribute("dominant-baseline", "central");
+      label.style.fontSize = `${Math.max(10, radius * 0.6).toFixed(1)}px`;
+      label.textContent = String(recordNumber).padStart(2, "0");
+      group.append(label);
+    }
     // 제목은 가리키거나 선택했을 때, 그리고 확대했을 때만 보인다.
     const title = createSvgElement("text");
     title.classList.add("knowledge-map-node-title");
@@ -468,7 +498,7 @@ export function createKnowledgeMap({
     title.setAttribute("y", String(position.radius + 18));
     title.setAttribute("aria-hidden", "true");
     title.textContent = shortTitle(node.label);
-    group.append(halo, circle, label, title);
+    group.append(title);
     nodeElements.set(node.id, group);
     viewport.append(group);
   });
@@ -530,9 +560,14 @@ export function createKnowledgeMap({
   const indexHeading = createElement("h3", "knowledge-map-index-title", "공개 기록 목록");
   const indexList = createElement("ol", "knowledge-map-index");
   indexList.id = "knowledge-map-index-list";
+  const projectIndex = createElement("section");
+  const projectHeading = createElement("h3", "knowledge-map-index-title", "공개 프로젝트 목록");
+  projectHeading.id = "knowledge-map-project-index-title";
+  projectIndex.setAttribute("aria-labelledby", projectHeading.id);
+  const projectList = createElement("ul", "knowledge-map-index knowledge-map-index--projects");
+  projectIndex.append(projectHeading, projectList);
   const indexButtons = new Map<string, HTMLButtonElement>();
-  graphNodes.forEach((node, index) => {
-    const recordNumber = recordNumberFor(node, index);
+  graphNodes.forEach((node) => {
     const item = createElement("li");
     const button = createElement("button", "knowledge-map-index-button");
     button.type = "button";
@@ -541,12 +576,15 @@ export function createKnowledgeMap({
     if (valueTag) {
       button.dataset.value = valueTag;
     }
-    button.append(
-      createElement("span", "knowledge-map-index-number", String(recordNumber).padStart(2, "0")),
-      createElement("span", "knowledge-map-index-label", node.label),
-    );
+    if (node.type === "project") {
+      button.setAttribute("aria-label", `프로젝트: ${node.label}`);
+    } else {
+      const recordNumber = recordNumbers.get(node.id);
+      button.append(createElement("span", "knowledge-map-index-number", String(recordNumber).padStart(2, "0")));
+    }
+    button.append(createElement("span", "knowledge-map-index-label", node.label));
     item.append(button);
-    indexList.append(item);
+    (node.type === "project" ? projectList : indexList).append(item);
     indexButtons.set(node.id, button);
   });
   const indexFooter = createElement("div", "knowledge-map-index-footer");
@@ -556,7 +594,7 @@ export function createKnowledgeMap({
   indexMoreButton.type = "button";
   indexMoreButton.setAttribute("aria-controls", indexList.id);
   indexFooter.append(indexProgress, indexMoreButton);
-  visualColumn.append(canvas, legend, indexHeading, indexList, indexFooter);
+  visualColumn.append(canvas, legend, indexHeading, indexList, indexFooter, projectIndex);
 
   const details = createElement("aside", "knowledge-map-details");
   details.setAttribute("aria-live", "polite");
@@ -571,17 +609,20 @@ export function createKnowledgeMap({
   let visibleIndexCount = INDEX_PAGE_SIZE;
 
   const visibleNodes = (): PublicGraphNode[] =>
-    graphNodes.filter((node) => activeValue === "all" || node.tags.includes(activeValue));
+    graphNodes.filter(
+      (node) => (kindSelect.value === "all" || node.type === "note") &&
+        (activeValue === "all" || node.tags.includes(activeValue)),
+    );
+
+  const visibleRecords = (): PublicGraphNode[] => visibleNodes().filter((node) => node.type === "note");
 
   const visibleNodeIds = (): Set<string> => new Set(visibleNodes().map((node) => node.id));
 
   const renderDetails = (visibleIds: Set<string>): void => {
-    const note = selectedId ? notesById.get(selectedId) : undefined;
-    const node = selectedId ? graphNodes.find((candidate) => candidate.id === selectedId) : undefined;
-    if (!note || !node) {
+    const node = selectedId ? graphNodesById.get(selectedId) : undefined;
+    if (!node) {
       details.replaceChildren(
-        createElement("p", "eyebrow", "선택된 기록"),
-        createElement("p", "knowledge-map-empty", "현재 필터에 표시할 공개 기록이 없습니다."),
+        createElement("p", "knowledge-map-empty", "현재 필터에 표시할 항목이 없습니다."),
       );
       return;
     }
@@ -590,52 +631,60 @@ export function createKnowledgeMap({
       "knowledge-map-detail-meta",
       `${node.state} · ${new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(node.published_at ?? node.updated))}`,
     );
-    const title = createElement("h3", "knowledge-map-detail-title", note.title);
+    const title = createElement("h3", "knowledge-map-detail-title", node.label);
     const tags = createElement("div", "tag-list");
-    for (const tag of note.tags) {
+    for (const tag of node.tags) {
       tags.append(createElement("span", "tag", `#${tag}`));
     }
-    const openButton = createElement("button", "action-link action-link--primary", "전문 읽기");
-    openButton.type = "button";
-    openButton.addEventListener("click", () => onOpenNote(note, openButton));
+    const openClass = "action-link action-link--primary";
+    const note = notesById.get(node.id);
+    const openAction = node.type === "project"
+      ? createProjectLink(node, "연결된 기록 보기", openClass)
+      : createElement("button", openClass, "전문 읽기");
+    if (openAction instanceof HTMLButtonElement && note) {
+      openAction.type = "button";
+      openAction.addEventListener("click", () => onOpenNote(note, openAction));
+    }
 
     const connectionHeading = createElement("h4", "knowledge-map-connections-title", "직접 연결");
     const connectionList = createElement("ul", "knowledge-map-connections");
-    const connections = connectionsForNote(graph, notesById, note.id).filter(
+    const connections = connectionsForNode(graph, graphNodesById, node.id).filter(
       (connection) =>
-        visibleIds.has(connection.note.id) &&
+        visibleIds.has(connection.node.id) &&
         (activeRelation === "all" || connection.type === activeRelation),
     );
     if (connections.length === 0) {
       connectionList.append(
-        createElement("li", "knowledge-map-empty", "현재 필터에서 직접 연결된 기록이 없습니다."),
+        createElement("li", "knowledge-map-empty", node.type === "project"
+          ? "현재 필터에서 직접 연결된 기록이 없습니다."
+          : "현재 필터에서 직접 연결된 기록이나 프로젝트가 없습니다."),
       );
     } else {
       for (const connection of connections) {
         const item = createElement("li");
         const button = createElement("button", "knowledge-map-connection-button");
         button.type = "button";
-        button.dataset.nodeId = connection.note.id;
+        button.dataset.nodeId = connection.node.id;
         button.append(
           createElement("span", "knowledge-map-connection-direction", directionSymbol(connection.direction)),
-          createElement("span", "knowledge-map-connection-note", connection.note.title),
+          createElement("span", "knowledge-map-connection-note", connection.node.label),
           createElement(
             "span",
             "knowledge-map-connection-type",
-            relationLabel(connection.type, connection.direction),
+            relationLabel(connection.type, connection.direction, node.type, connection.node.type),
           ),
         );
-        button.addEventListener("click", () => selectNode(connection.note.id, true));
+        button.addEventListener("click", () => selectNode(connection.node.id, true));
         item.append(button);
         connectionList.append(item);
       }
     }
     details.replaceChildren(
-      createElement("p", "eyebrow", "선택된 기록"),
+      createElement("p", "eyebrow", node.type === "project" ? "선택된 프로젝트" : "선택된 기록"),
       meta,
       title,
       tags,
-      openButton,
+      openAction,
       connectionHeading,
       connectionList,
     );
@@ -688,13 +737,16 @@ export function createKnowledgeMap({
       selectedId = graphNodes.find((node) => visibleIds.has(node.id))?.id ?? null;
     }
     const visibleEdgeCount = renderHighlight(visibleIds);
-    const filteredNodes = visibleNodes();
+    const filteredNodes = visibleRecords();
+    const projectCount = visibleIds.size - filteredNodes.length;
+    projectIndex.hidden = projectCount === 0;
     const revealedIds = new Set(
       filteredNodes.slice(0, visibleIndexCount).map((node) => node.id),
     );
     for (const [nodeId, button] of indexButtons) {
       const visible = visibleIds.has(nodeId);
-      button.closest("li")!.hidden = !visible || !revealedIds.has(nodeId);
+      const isRecord = graphNodesById.get(nodeId)?.type === "note";
+      button.closest("li")!.hidden = !visible || (isRecord && !revealedIds.has(nodeId));
       button.classList.toggle("is-selected", nodeId === selectedId);
       button.setAttribute("aria-pressed", String(nodeId === selectedId));
     }
@@ -715,7 +767,8 @@ export function createKnowledgeMap({
         `공개 기록 ${nextCount}개 더 보기, ${remainingCount}개 남음`,
       );
     }
-    status.textContent = `승인된 공개 기록 ${visibleIds.size}개 · 표시 관계 ${visibleEdgeCount}개`;
+    const projectStatus = kindSelect.value === "all" ? ` · 공개 프로젝트 ${projectCount}개` : "";
+    status.textContent = `승인된 공개 기록 ${filteredNodes.length}개${projectStatus} · 표시 관계 ${visibleEdgeCount}개`;
     renderDetails(visibleIds);
   };
 
@@ -744,7 +797,7 @@ export function createKnowledgeMap({
     button.addEventListener("click", () => selectNode(nodeId, true));
   }
   indexMoreButton.addEventListener("click", (event) => {
-    const firstNewNode = visibleNodes()[visibleIndexCount];
+    const firstNewNode = visibleRecords()[visibleIndexCount];
     const moveFocusToNewItem = event.detail === 0;
     visibleIndexCount += INDEX_PAGE_SIZE;
     renderState();
@@ -757,6 +810,7 @@ export function createKnowledgeMap({
     visibleIndexCount = INDEX_PAGE_SIZE;
     renderState();
   });
+  kindSelect.addEventListener("change", renderState);
   relationSelect.addEventListener("change", () => {
     activeRelation = relationSelect.value as "all" | RelationType;
     renderState();

@@ -11,10 +11,11 @@ import {
   type PublicGlossary,
 } from "./glossary";
 import {
-  connectionsForNote,
+  connectionsForNode,
   createKnowledgeMap,
   relationLabel,
   type PublicGraph,
+  type PublicGraphNode,
 } from "./graph-view";
 import {
   phaseDefinitions,
@@ -122,6 +123,7 @@ type ViewTransitionDocument = Document & {
 
 const publicContent = content as PublicContent;
 const publicGraph = graph as PublicGraph;
+const publicGraphNodesById = new Map(publicGraph.nodes.map((node) => [node.id, node]));
 const publicProjects = projectsArtifact as { generated: string | null; projects: PublicProject[] };
 const projectsById = new Map(publicProjects.projects.map((project) => [project.id, project]));
 const publicNotesById = new Map(publicContent.notes.map((note) => [note.id, note]));
@@ -411,6 +413,10 @@ function createRouteLink(route: Route, label: string, className: string, suffix 
     navigate(route, undefined, suffix);
   });
   return link;
+}
+
+function createProjectGraphLink(node: PublicGraphNode, label: string, className: string): HTMLAnchorElement {
+  return createRouteLink("/garden", label, className, node.url.slice("/garden".length));
 }
 
 function createActionLink(action: HeroAction): HTMLAnchorElement {
@@ -1091,7 +1097,7 @@ function createNoteConnectionsSection(
   note: PublicNote,
   selectNote: (target: PublicNote) => void,
 ): HTMLElement | null {
-  const connections = connectionsForNote(publicGraph, publicNotesById, note.id);
+  const connections = connectionsForNode(publicGraph, publicGraphNodesById, note.id);
   if (connections.length === 0) {
     return null;
   }
@@ -1100,25 +1106,32 @@ function createNoteConnectionsSection(
   const headingId = `note-relations-title-${note.id}`;
   section.setAttribute("aria-labelledby", headingId);
   const eyebrow = createElement("p", "eyebrow note-relations-eyebrow", "지식의 연결");
-  const heading = createElement("h3", "note-relations-title", "이어지는 기록");
+  const hasProject = connections.some(({ node }) => node.type === "project");
+  const heading = createElement("h3", "note-relations-title", hasProject ? "이어지는 기록과 프로젝트" : "이어지는 기록");
   heading.id = headingId;
   const list = createElement("ul", "note-relations-list");
 
-  for (const connection of connections) {
+  for (const { node, type, direction } of connections) {
     const item = createElement("li", "note-relation-item");
-    const button = createElement("button", "note-relation-button");
-    button.type = "button";
-    button.dataset.noteId = connection.note.id;
-    button.append(
-      createElement("span", "note-relation-title", connection.note.title),
+    const target = publicNotesById.get(node.id);
+    const title = node.type === "project" ? `프로젝트: ${node.label}` : node.label;
+    const opener = node.type === "project"
+      ? createProjectGraphLink(node, "", "note-relation-button")
+      : createElement("button", "note-relation-button");
+    if (opener instanceof HTMLButtonElement && target) {
+      opener.type = "button";
+      opener.dataset.noteId = node.id;
+      opener.addEventListener("click", () => selectNote(target));
+    }
+    opener.append(
+      createElement("span", "note-relation-title", title),
       createElement(
         "span",
         "note-relation-type",
-        relationLabel(connection.type, connection.direction),
+        relationLabel(type, direction, "note", node.type),
       ),
     );
-    button.addEventListener("click", () => selectNote(connection.note));
-    item.append(button);
+    item.append(opener);
     list.append(item);
   }
 
@@ -2065,7 +2078,7 @@ function renderGraph(): HTMLElement {
       kicker: "PUBLIC KNOWLEDGE MAP",
       title: "사람이 검토한 연결을\n읽기 전용 지도로 봅니다.",
       description:
-        "승인된 공개 기록과 사람이 선언한 관계만 표시합니다. 자동 추론이나 비공개 지식은 이 지도에 들어오지 않습니다.",
+        "승인된 공개 기록과 프로젝트를 사람이 선언한 관계로 탐색합니다.",
       scene: "graph",
       imageAlt: "빛나는 점들이 선으로 이어진 연결망을 그린 Map 장식. 마우스를 올리면 선이 밝아지고 빛이 선을 따라 흐른다.",
       actions: [
@@ -2089,6 +2102,7 @@ function renderGraph(): HTMLElement {
       graph: publicGraph,
       notes: publicContent.notes,
       onOpenNote: (note, trigger) => openNoteModal(note, trigger),
+      createProjectLink: createProjectGraphLink,
     }),
   );
   page.append(mapSection);

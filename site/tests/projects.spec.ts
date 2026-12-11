@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
+import type { PublicGraph } from "../src/graph-view";
 
 const updated = "2026-07-10T00:00:00Z";
 const generated = "2026-07-16T00:00:00Z";
@@ -32,6 +33,42 @@ const projects = [
   })),
 ];
 
+const projectId = "growing-one";
+const projectPath = "/garden?project=growing-one#public-notes";
+const graph: PublicGraph = {
+  version: 3,
+  nodes: [
+    {
+      id: projectId,
+      type: "project",
+      label: "Synthetic graph project",
+      url: projectPath,
+      tags: ["synthetic"],
+      state: "approved",
+      updated,
+      published_at: null,
+      backlinks: [{ source: "linked-new", type: "demonstrates" }],
+      related_notes: ["linked-new", "linked-old"],
+    },
+    ...records.map((record) => ({
+      id: record.id,
+      type: "note" as const,
+      label: record.title,
+      url: `/garden?note=${record.id}`,
+      tags: record.tags,
+      state: "approved" as const,
+      updated,
+      published_at: null,
+      backlinks: record.id === "linked-old" ? [{ source: projectId, type: "related_to" as const }] : [],
+      related_notes: [],
+    })).sort((left, right) => left.id.localeCompare(right.id)),
+  ],
+  edges: [
+    { source: projectId, target: "linked-old", type: "related_to" },
+    { source: "linked-new", target: projectId, type: "demonstrates" },
+  ],
+};
+
 test.use({ reducedMotion: "reduce" });
 
 let server: ViteDevServer;
@@ -42,6 +79,7 @@ test.beforeAll(async () => {
   const fixtures = new Map<string, unknown>([
     ["index", { version: 2, notes: records, glossary: [] }],
     ["projects", { version: 1, generated, projects }],
+    ["graph", graph],
   ]);
   const prefix = "\0project-fixture:";
   server = await createServer({
@@ -52,7 +90,7 @@ test.beforeAll(async () => {
       name: "synthetic-project-data",
       enforce: "pre",
       resolveId(id) {
-        const name = id.match(/^\.\.\/\.\.\/content\/public\/(index|projects)\.json$/)?.[1];
+        const name = id.match(/^\.\.\/\.\.\/content\/public\/(index|projects|graph)\.json$/)?.[1];
         return name ? prefix + name : null;
       },
       load(id) {
@@ -123,4 +161,62 @@ test("NOW는 기준일과 진행 중인 프로젝트 및 최신 기록을 각각
   await now.getByRole("link", { name: "Synthetic record recent" }).click();
   await expect(page).toHaveURL(/\/garden\?note=recent$/);
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("지도의 프로젝트는 종류 필터, 도형, 별도 목록으로 구분되고 연결 기록을 연다", async ({ page }) => {
+  await page.goto(new URL("/graph", origin).href);
+  const filter = page.getByRole("combobox", { name: "노드 종류" });
+  const map = page.getByRole("group", { name: "공개 지식 지도" });
+  const project = map.getByRole("button", { name: "프로젝트: Synthetic graph project", exact: true });
+  const projectList = page.getByRole("region", { name: "공개 프로젝트 목록" });
+  await expect(filter).toHaveValue("note");
+  await expect(project).toBeHidden();
+  await expect(projectList).toBeHidden();
+  await expect(map.locator(".knowledge-map-edge:not(.is-hidden)")).toHaveCount(0);
+
+  await filter.selectOption("all");
+  await expect(project).toBeVisible();
+  await expect(project.locator("polygon.knowledge-map-node-core")).toBeVisible();
+  await expect(project.locator(".knowledge-map-node-number")).toHaveCount(0);
+  await expect(map.locator("circle.knowledge-map-node-core")).toHaveCount(records.length);
+  await expect(map.locator(".knowledge-map-edge:not(.is-hidden)")).toHaveCount(2);
+  await expect(map.locator('[data-source="linked-new"][data-target="growing-one"]')).toHaveAttribute("marker-end", /arrow/);
+
+  const listed = projectList.getByRole("button", { name: "프로젝트: Synthetic graph project", exact: true });
+  await expect(listed).toBeVisible();
+  await expect(listed.locator(".knowledge-map-index-number")).toHaveCount(0);
+  await expect(page.locator("#knowledge-map-index-list").getByText("Synthetic graph project")).toHaveCount(0);
+  await listed.click();
+  const detail = page.locator(".knowledge-map-details");
+  await expect(detail.getByRole("heading", { name: "Synthetic graph project" })).toBeVisible();
+  await expect(detail.locator(".knowledge-map-connection-note")).toHaveText([
+    "Synthetic record linked-new", "Synthetic record linked-old",
+  ]);
+  await filter.selectOption("note");
+  await expect(project).toBeHidden();
+  await expect(detail.getByRole("heading", { name: "Synthetic graph project" })).toHaveCount(0);
+
+  await filter.selectOption("all");
+  await project.press("Enter");
+  const open = detail.getByRole("link", { name: "연결된 기록 보기" });
+  await expect(open).toHaveAttribute("href", projectPath);
+  await open.click();
+  await expect(page).toHaveURL(new URL(projectPath, origin).href);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Synthetic project One 관련 기록" })).toBeVisible();
+});
+
+test("기록 모달에서 두 방향으로 연결된 프로젝트를 열 수 있다", async ({ page }) => {
+  for (const id of ["linked-new", "linked-old"]) {
+    await page.goto(new URL(`/garden?note=${id}`, origin).href);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "이어지는 기록과 프로젝트" })).toBeVisible();
+    const link = dialog.getByRole("link", { name: /프로젝트: Synthetic graph project/ });
+    await expect(link).toHaveAttribute("href", projectPath);
+    await link.click();
+    await expect(page).toHaveURL(new URL(projectPath, origin).href);
+    await expect(dialog).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByRole("dialog", { name: `Synthetic record ${id}` })).toBeVisible();
+  }
 });

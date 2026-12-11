@@ -13,7 +13,7 @@ import {
   withProviderRetry,
 } from "../src/answer-policy";
 import {
-  connectionsForNote,
+  connectionsForNode,
   relationLabel,
   type PublicGraph,
   type PublicGraphNode,
@@ -33,7 +33,13 @@ const publicNotes = (
   JSON.parse(readFileSync(indexPath, "utf8")) as { notes: PublicNote[] }
 ).notes;
 const graphPath = fileURLToPath(new URL("../../content/public/graph.json", import.meta.url));
-const publicGraph = JSON.parse(readFileSync(graphPath, "utf8")) as PublicGraph;
+const graphArtifact = JSON.parse(readFileSync(graphPath, "utf8")) as PublicGraph;
+const recordIds = new Set(graphArtifact.nodes.filter((node) => node.type === "note").map((node) => node.id));
+const publicGraph: PublicGraph = {
+  ...graphArtifact,
+  nodes: graphArtifact.nodes.filter((node) => recordIds.has(node.id)),
+  edges: graphArtifact.edges.filter((edge) => recordIds.has(edge.source) && recordIds.has(edge.target)),
+};
 const glossaryPath = fileURLToPath(new URL("../../content/public/glossary.json", import.meta.url));
 const publicGlossary = JSON.parse(readFileSync(glossaryPath, "utf8")) as PublicGlossary;
 // 승인된 용어가 있을 때만 화면 회귀를 돌린다. 규칙 자체는 아래 순수 함수 test가 항상 검증한다.
@@ -66,16 +72,16 @@ if (!firstPublicNote) {
 
 const connectedGraphFixture = publicGraph.nodes
   .map((source) => {
-    const connection = connectionsForNote(publicGraph, publicNotesById, source.id)[0];
+    const connection = connectionsForNode(publicGraph, publicNotesById, source.id)[0];
     const sourceNote = publicNotesById.get(source.id);
-    const targetNote = connection?.note;
+    const targetNote = connection?.node;
     return connection && sourceNote && targetNote ? { source, sourceNote, targetNote, connection } : null;
   })
   .find((fixture) => fixture !== null);
 const isolatedGraphFixture = publicGraph.nodes.find(
   (node) =>
     publicNotesById.has(node.id) &&
-    connectionsForNote(publicGraph, publicNotesById, node.id).length === 0,
+    !graphArtifact.edges.some(({ source, target }) => source === node.id || target === node.id),
 );
 
 // 로컬 .dev.vars에 실제 키가 있으면 아래 계약 테스트가 유료 provider를 호출하므로 건너뛴다. CI에는 키가 없어 항상 실행된다.
@@ -557,7 +563,7 @@ test("공통 graph model은 방향과 같은 node 사이의 복수 관계를 보
   const notes = [note("branch", "이어진 기록"), note("base", "기반 기록"), note("peer", "관련 기록")];
   const notesById = new Map(notes.map((entry) => [entry.id, entry]));
   const syntheticGraph: PublicGraph = {
-    version: 2,
+    version: 3,
     nodes: notes.map((entry) => graphNode(entry.id, entry.title)),
     edges: [
       { source: "branch", target: "base", type: "builds_on" },
@@ -566,13 +572,13 @@ test("공통 graph model은 방향과 같은 node 사이의 복수 관계를 보
     ],
   };
 
-  const outgoing = connectionsForNote(syntheticGraph, notesById, "branch");
-  expect(outgoing.filter(({ note: target }) => target.id === "base")).toHaveLength(2);
+  const outgoing = connectionsForNode(syntheticGraph, notesById, "branch");
+  expect(outgoing.filter(({ node: target }) => target.id === "base")).toHaveLength(2);
   expect(outgoing.find(({ type }) => type === "builds_on")?.direction).toBe("outgoing");
   expect(relationLabel("builds_on", "outgoing")).toBe("이 기록의 기반");
-  expect(connectionsForNote(syntheticGraph, notesById, "base")[0].direction).toBe("incoming");
+  expect(connectionsForNode(syntheticGraph, notesById, "base")[0].direction).toBe("incoming");
   expect(relationLabel("builds_on", "incoming")).toBe("이 기록에서 이어짐");
-  expect(connectionsForNote(syntheticGraph, notesById, "peer")[0].direction).toBe("undirected");
+  expect(connectionsForNode(syntheticGraph, notesById, "peer")[0].direction).toBe("undirected");
 });
 
 test("/graph는 승인된 공개 node와 edge를 읽기 전용으로 탐색한다", async ({ page }) => {
@@ -580,7 +586,7 @@ test("/graph는 승인된 공개 node와 edge를 읽기 전용으로 탐색한�
 
   await expect(page).toHaveTitle("읽기 전용 지식 연결 지도 | CORCOIDUM OS");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("사람이 검토한 연결");
-  await expect(page.locator(".knowledge-map-node")).toHaveCount(publicGraph.nodes.length);
+  await expect(page.locator(".knowledge-map-node:not(.is-hidden)")).toHaveCount(publicGraph.nodes.length);
   await expect(page.locator(".knowledge-map-edge:not(.is-hidden)")).toHaveCount(
     publicGraph.edges.length,
   );
@@ -631,7 +637,7 @@ test("Map 목록과 node는 Garden의 최신 기록 순서와 번호를 공유�
 
   await page.goto("/graph");
 
-  const indexButtons = page.locator(".knowledge-map-index-button");
+  const indexButtons = page.locator("#knowledge-map-index-list .knowledge-map-index-button");
   const indexNoteIds = await indexButtons.evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("data-node-id")),
   );
@@ -783,11 +789,11 @@ test("Map은 연결이 많은 기록을 크게 그리고 서로 겹치지 않게
   await page.goto("/graph");
 
   const degrees = new Map<string, number>();
-  for (const edge of publicGraph.edges) {
+  for (const edge of graphArtifact.edges) {
     degrees.set(edge.source, (degrees.get(edge.source) ?? 0) + 1);
     degrees.set(edge.target, (degrees.get(edge.target) ?? 0) + 1);
   }
-  const placed = await page.locator(".knowledge-map-node").evaluateAll((groups) =>
+  const placed = await page.locator(".knowledge-map-node:not(.is-hidden)").evaluateAll((groups) =>
     groups.map((group) => {
       const [x, y] = (group.getAttribute("transform") ?? "")
         .replace(/[^0-9. -]/g, "")
@@ -827,7 +833,7 @@ test("Map은 연결이 많은 기록을 크게 그리고 서로 겹치지 않게
 
   // 같은 graph.json은 다시 열어도 같은 자리에 놓인다.
   await page.reload();
-  const again = await page.locator(".knowledge-map-node").evaluateAll((groups) =>
+  const again = await page.locator(".knowledge-map-node:not(.is-hidden)").evaluateAll((groups) =>
     groups.map((group) => group.getAttribute("transform")),
   );
   expect(again).toEqual(
@@ -1006,7 +1012,7 @@ test("Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로�
   await expect(galaxy).toHaveAttribute("aria-hidden", "true");
   await expect(galaxy).toHaveCSS("pointer-events", "none");
   // 은하수가 켜져도 기록은 그대로 눌러 선택된다.
-  const node = page.locator(".knowledge-map-node").nth(3);
+  const node = page.locator(".knowledge-map-node:not(.is-hidden)").nth(3);
   await node.click();
   await expect(node).toHaveClass(/is-selected/);
 });
@@ -1028,8 +1034,8 @@ test("모바일 Knowledge Map은 제목 목록을 4개씩 펼친다", async ({ p
     expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(44);
   }
-  await expect(page.locator(".knowledge-map-index")).toBeVisible();
-  await expect(page.locator(".knowledge-map-index-button")).toHaveCount(publicGraph.nodes.length);
+  await expect(page.locator("#knowledge-map-index-list")).toBeVisible();
+  await expect(page.locator("#knowledge-map-index-list .knowledge-map-index-button")).toHaveCount(publicGraph.nodes.length);
   await expect(page.locator(".knowledge-map-index li:not([hidden])")).toHaveCount(
     Math.min(4, publicGraph.nodes.length),
   );
@@ -1060,9 +1066,9 @@ test("그래프 연결이 있는 노트는 이어지는 기록에서 같은 모�
   await page.goto(connectedGraphFixture.source.url);
   const dialog = page.getByRole("dialog");
   const relations = dialog.locator(".note-relations");
-  await expect(relations.getByRole("heading", { name: "이어지는 기록" })).toBeVisible();
-  await expect(relations.locator(".note-relation-button")).toHaveCount(
-    connectionsForNote(publicGraph, publicNotesById, connectedGraphFixture.source.id).length,
+  await expect(relations.getByRole("heading", { name: /^이어지는 기록/ })).toBeVisible();
+  await expect(relations.locator("button.note-relation-button")).toHaveCount(
+    connectionsForNode(publicGraph, publicNotesById, connectedGraphFixture.source.id).length,
   );
 
   const relation = relations.locator(`[data-note-id="${connectedGraphFixture.targetNote.id}"]`);
@@ -1843,7 +1849,7 @@ test("용어 기록은 Garden 목록과 지식 지도에 섞이지 않는다", a
 
   for (const term of publicGlossary.terms) {
     expect(listedIds).not.toContain(term.id);
-    expect(publicGraph.nodes.map((node) => node.id)).not.toContain(term.id);
+    expect(graphArtifact.nodes.map((node) => node.id)).not.toContain(term.id);
   }
 });
 
