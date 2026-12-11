@@ -197,6 +197,7 @@ type ViewSize = { width: number; height: number };
 const WIDE_VIEW: ViewSize = { width: 1000, height: 680 };
 const NARROW_VIEW: ViewSize = { width: 680, height: 680 };
 const TITLE_LIMIT = 18;
+const DENSE_NEIGHBOR_COUNT = 8;
 
 /** 연결이 많은 기록일수록 크게 그린다. */
 function nodeRadius(degree: number): number {
@@ -710,6 +711,7 @@ export function createKnowledgeMap({
     const focusId = hovering ? hoveredId : selectedId;
     let visibleEdgeCount = 0;
     const connectedIds = new Set<string>();
+    const selectedNeighbors = new Set<string>();
     for (const line of edgeElements.values()) {
       const source = line.dataset.source ?? "";
       const target = line.dataset.target ?? "";
@@ -726,8 +728,15 @@ export function createKnowledgeMap({
         visibleEdgeCount += 1;
         if (source === focusId) connectedIds.add(target);
         if (target === focusId) connectedIds.add(source);
+        if (source === selectedId) selectedNeighbors.add(target);
+        if (target === selectedId) selectedNeighbors.add(source);
       }
     }
+    // 이웃이 많으면 상세 목록에서 전체 제목을 읽고, 지도에는 직접 확인하는 제목만 띄운다.
+    svg.classList.toggle(
+      "has-many-connections",
+      Math.max(connectedIds.size, selectedNeighbors.size) >= DENSE_NEIGHBOR_COUNT,
+    );
     for (const [nodeId, { group }] of nodeElements) {
       const visible = visibleIds.has(nodeId);
       group.classList.toggle("is-hidden", !visible);

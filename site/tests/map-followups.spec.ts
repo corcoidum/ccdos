@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createServer } from "vite";
 import type { PublicGraph, PublicGraphNode } from "../src/graph-view";
 
@@ -50,7 +50,9 @@ const withProject: PublicGraph = {
   ],
   edges: [
     ...recordsOnly.edges,
-    ...projectRecords.map(({ id }) => ({ source: projectId, target: id, type: "related_to" as const })),
+    ...projectRecords.map(({ id }, index) => index === 0 || index === 4
+      ? { source: id, target: projectId, type: "supports" as const }
+      : { source: projectId, target: id, type: "related_to" as const }),
   ],
 };
 
@@ -125,5 +127,60 @@ test("기록 지도 배치와 크기는 숨은 프로젝트에 영향을 받지 
     expect(await recordGeometry(page)).toEqual(expected);
   } finally {
     await Promise.all([baseline.close(), expanded.close()]);
+  }
+});
+
+function visibleTitleBoxes(titles: Locator) {
+  return titles.evaluateAll((elements) => elements
+    .filter((element) => Number(getComputedStyle(element).opacity) > 0)
+    .map((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }));
+}
+
+test("연결이 많은 프로젝트의 SVG 제목이 겹치지 않고 모바일에서 가로로 넘치지 않는다", async ({ page }) => {
+  const fixture = await startFixture(withProject);
+  const selectProject = async () => {
+    await page.getByRole("combobox", { name: "노드 종류" }).selectOption("all");
+    await page.getByRole("region", { name: "공개 프로젝트 목록" })
+      .getByRole("button", { name: "프로젝트: Synthetic project" }).click();
+  };
+  try {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto(fixture.url);
+    await selectProject();
+    const titles = page.locator(".knowledge-map-node.is-connected .knowledge-map-node-title");
+    const selectedTitle = page.locator(".knowledge-map-node.is-selected .knowledge-map-node-title");
+    const related = page.locator(".knowledge-map-connections .knowledge-map-connection-button");
+    await expect(related).toHaveCount(8);
+    await expect(titles).toHaveCount(8);
+    await expect(selectedTitle).toHaveCSS("opacity", "1");
+    await expect.poll(() => visibleTitleBoxes(titles)).toHaveLength(0);
+
+    const zoom = page.getByRole("button", { name: "지도 확대", exact: true });
+    await zoom.click();
+    await zoom.click();
+    await expect(page.locator(".knowledge-map-svg")).toHaveClass(/is-zoomed/);
+    await expect.poll(() => visibleTitleBoxes(titles)).toHaveLength(0);
+
+    await page.getByRole("button", { name: "지도를 처음 크기로 맞춤" }).click();
+    await page.getByRole("combobox", { name: "Relation type 필터" }).selectOption("supports");
+    await expect.poll(() => visibleTitleBoxes(titles)).toHaveLength(2);
+    const [first, second] = await visibleTitleBoxes(titles);
+    const overlap = first.left < second.right && second.left < first.right &&
+      first.top < second.bottom && second.top < first.bottom;
+    expect(overlap).toBe(false);
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.reload();
+    await selectProject();
+    await expect(related).toHaveCount(8);
+    await expect.poll(() => page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return scrollWidth - clientWidth;
+    })).toBe(0);
+  } finally {
+    await fixture.close();
   }
 });

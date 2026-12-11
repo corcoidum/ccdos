@@ -2116,9 +2116,9 @@ img {
 
 .knowledge-map-node.is-selected .knowledge-map-node-title,
 .knowledge-map-node.is-hovered .knowledge-map-node-title,
-.knowledge-map-node.is-connected .knowledge-map-node-title,
 .knowledge-map-node:focus-visible .knowledge-map-node-title,
-.knowledge-map-svg.is-zoomed .knowledge-map-node:not(.is-muted) .knowledge-map-node-title {
+.knowledge-map-svg:not(.has-many-connections) .knowledge-map-node.is-connected .knowledge-map-node-title,
+.knowledge-map-svg.is-zoomed:not(.has-many-connections) .knowledge-map-node:not(.is-muted) .knowledge-map-node-title {
   opacity: 1;
 }
 
