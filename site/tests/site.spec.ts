@@ -581,6 +581,18 @@ test("공통 graph model은 방향과 같은 node 사이의 복수 관계를 보
   expect(connectionsForNode(syntheticGraph, notesById, "peer")[0].direction).toBe("undirected");
 });
 
+test("프로젝트로 들어오는 관계는 문맥에 맞는 조사를 쓴다", () => {
+  const types = ["demonstrates", "implemented_by", "supports"] as const;
+  const labels = types.map((type) => relationLabel(type, "incoming", "project", "note"));
+
+  expect(labels).toEqual([
+    "이 프로젝트를 보여 주는 사례",
+    "이 프로젝트가 구현한 개념",
+    "이 프로젝트를 뒷받침함",
+  ]);
+  expect(labels.join("\n")).not.toMatch(/프로젝트을|프로젝트이/);
+});
+
 test("/graph는 승인된 공개 node와 edge를 읽기 전용으로 탐색한다", async ({ page }) => {
   await page.goto("/graph");
 

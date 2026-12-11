@@ -96,6 +96,12 @@ const relationLabels: Record<
   },
 };
 
+const projectIncomingRelationLabels: Partial<Record<RelationType, string>> = {
+  demonstrates: "이 프로젝트를 보여 주는 사례",
+  implemented_by: "이 프로젝트가 구현한 개념",
+  supports: "이 프로젝트를 뒷받침함",
+};
+
 const relationFilterLabels: Record<RelationType, string> = {
   related_to: "related_to · 관련",
   builds_on: "builds_on · 발전",
@@ -138,8 +144,8 @@ export function relationLabel(
   if (targetKind === "project" && type === "demonstrates") {
     return "이 기록이 보여 주는 프로젝트";
   }
-  if (sourceKind === "project") {
-    return relationLabels[type][direction].replace("이 기록", "이 프로젝트");
+  if (sourceKind === "project" && direction === "incoming") {
+    return projectIncomingRelationLabels[type] ?? relationLabels[type][direction];
   }
   return relationLabels[type][direction];
 }
