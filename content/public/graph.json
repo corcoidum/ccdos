@@ -541,6 +541,22 @@
       ]
     },
     {
+      "id": "projects-follow-the-same-gate",
+      "type": "note",
+      "label": "프로젝트도 기록과 같은 문을 지나게",
+      "url": "/garden?note=projects-follow-the-same-gate",
+      "tags": [
+        "governance",
+        "knowledge-graph",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-11T09:40:04Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "proving-grounded-answers",
       "type": "note",
       "label": "내 AI 답변 계층이 지어내지 않는다는 걸 어떻게 증명했나",
