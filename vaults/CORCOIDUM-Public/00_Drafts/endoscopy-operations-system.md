@@ -2,7 +2,7 @@
 id: endoscopy-operations-system
 title: ESops OS
 created: 2026-12-11T11:00:00Z
-updated: 2026-12-11T13:11:09Z
+updated: 2026-12-11T13:15:52Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
@@ -15,6 +15,8 @@ tags:
   - project
 relations:
   - target: a-week-after-the-check-came-closer
+    type: related_to
+  - target: before-replacing-the-paper-schedule
     type: related_to
   - target: deciding-what-not-to-store
     type: related_to

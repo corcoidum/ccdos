@@ -2,7 +2,7 @@
 id: coriops-nexus
 title: CoriOps Nexus
 created: 2026-12-11T11:00:00Z
-updated: 2026-12-11T12:54:41Z
+updated: 2026-12-11T13:15:52Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
@@ -19,6 +19,8 @@ relations:
   - target: before-building-the-message-app
     type: related_to
   - target: coriops-nexus-development-review-2026-10-25
+    type: related_to
+  - target: moving-recheck-dates-out-of-memory
     type: related_to
   - target: physician-decides-system-records
     type: related_to
