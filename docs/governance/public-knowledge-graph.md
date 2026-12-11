@@ -2,7 +2,7 @@
 
 ## 목적과 경계
 
-Knowledge Graph Foundation은 승인된 공개 기록 사이에서 사람이 검토한 연결을 정적 데이터로 표현한다. 이번 단계의 목적은 graph UI나 자동 추천이 아니라, 향후 Second Brain 탐색 기능이 신뢰할 수 있는 작고 재현 가능한 계약을 만드는 것이다.
+Knowledge Graph Foundation은 승인된 공개 기록과 프로젝트 사이에서 사람이 검토한 연결을 정적 데이터로 표현한다. 이번 단계의 목적은 graph UI나 자동 추천이 아니라, 향후 Second Brain 탐색 기능이 신뢰할 수 있는 작고 재현 가능한 계약을 만드는 것이다.
 
 포함되는 데이터는 `vaults/CORCOIDUM-Public/`의 `approved` 또는 `published` 노트에서 이미 공개 승인을 받은 ID, 제목, tag, 상태, 시각과 명시적 `relations`뿐이다. 본문은 기존 `index.json`에만 있고 graph에는 복제하지 않는다.
 
@@ -28,7 +28,7 @@ relations:
     type: builds_on
 ```
 
-`target`은 같은 Public Vault에 존재하는 `approved` 또는 `published` 기록이나 프로젝트 ID여야 한다. 지식 지도는 기록 간 관계를 표시한다. 프로젝트가 포함된 관계는 프로젝트 → 기록의 `related_to`와 기록 → 프로젝트의 `demonstrates`, `implemented_by`, `supports`만 허용하며, 프로젝트 카드가 두 방향을 함께 읽는다. [ADR-0012](../adr/0012-project-nodes.md)
+`target`은 같은 Public Vault에 존재하는 `approved` 또는 `published` 기록이나 프로젝트 ID여야 한다. 프로젝트가 포함된 관계는 프로젝트 → 기록의 `related_to`와 기록 → 프로젝트의 `demonstrates`, `implemented_by`, `supports`를 허용한다. 프로젝트 카드와 지식 지도는 두 방향의 선언을 모두 읽는다. [ADR-0012](../adr/0012-project-nodes.md) · [ADR-0013](../adr/0013-project-nodes-in-knowledge-map.md)
 
 | type | 방향과 의미 |
 | --- | --- |
@@ -46,7 +46,7 @@ relations:
 두 탐색 목록은 새 지식이나 새 edge가 아니라, 이미 검증된 선언 edge를 note별로 조회하기 위한 결정론적 projection이다.
 
 - `backlinks`: 현재 note를 `target`으로 가리키는 모든 edge를 `{source, type}`으로 보존한다. 방향과 relation type을 잃지 않는다.
-- `related_notes`: `related_to` edge만 양 끝 note에 서로의 ID를 추가한다. `builds_on`, `supports`, `demonstrates`, `implemented_by`, `uses`는 방향 의미가 있으므로 Related Notes로 자동 승격하지 않는다.
+- `related_notes`: 기록 사이에서는 `related_to`에 한해 서로의 기록 ID를 담는다. 프로젝트 노드에서는 네 가지 허용 관계의 양쪽 방향에 걸쳐 연결된 기록 ID를 모은다.
 
 역 edge는 여전히 `edges`에 생성하지 않는다. builder는 node의 두 목록을 ID와 type으로 정렬하며, validator는 목록이 edge에서 계산한 값과 정확히 같은지 확인한다. 사람이 `backlinks`나 `related_notes`를 frontmatter에 직접 작성하지 않는다.
 
@@ -76,11 +76,11 @@ relations:
 
 ## Graph JSON 계약과 재현성
 
-`schemas/knowledge-graph.schema.json`의 version 2 계약은 다음과 같다.
+`schemas/knowledge-graph.schema.json`의 version 3 계약은 다음과 같다.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "nodes": [
     {
       "id": "search-that-does-not-guess",
@@ -122,7 +122,7 @@ relations:
 }
 ```
 
-node URL은 `/garden?note=<note-id>` 형식의 read-only deep link이며, query의 note ID는 해당 node ID와 정확히 일치해야 한다. node는 ID, tag와 Related Notes는 문자열, backlinks는 `source → type`, edge는 `source → target → type` 순으로 정렬한다. JSON key 삽입 순서도 builder에서 고정한다. 실행 시각은 source 사실이 아니고 매 실행 diff를 만들기 때문에 `generated_at`을 두지 않는다.
+기록 노드의 URL은 `/garden?note=<id>`이고 프로젝트 노드의 URL은 `/garden?project=<id>#public-notes`다. query의 ID는 해당 노드 ID와 정확히 일치해야 한다. node는 ID, tag와 Related Notes는 문자열, backlinks는 `source → type`, edge는 `source → target → type` 순으로 정렬한다. JSON key 삽입 순서도 builder에서 고정한다. 실행 시각은 source 사실이 아니고 매 실행 diff를 만들기 때문에 `generated_at`을 두지 않는다.
 
 ## 검증과 build
 
@@ -145,7 +145,8 @@ graph build는 current public index를 선행 조건으로 확인한다. 같은 
 - incoming, outgoing, undirected connection과 동일 node 사이의 복수 relation type을 버리지 않는다.
 - Desktop SVG는 보조 시각화이며 전체 제목 HTML 목록과 상세 panel을 접근 가능한 canonical UI로 제공한다.
 - 작은 화면에서는 축소된 graph보다 기록 목록을 우선한다.
-- Living Value와 relation type 필터는 화면 표시만 바꾸며 artifact와 source를 변경하지 않는다.
+- 노드 종류 필터는 기록만 기본으로 표시하고, ‘기록과 프로젝트’를 선택하면 두 종류를 함께 보여 준다. Living Value와 relation type 필터도 화면 표시를 제어한다.
+- SVG에서 프로젝트는 마름모로 표시한다. HTML 목록에서 프로젝트는 별도 묶음에 표시하며, 지도와 목록의 접근 가능한 이름은 `프로젝트:`로 시작한다. 기록 상세 모달에서도 연결된 프로젝트를 열 수 있다.
 
 결정 배경은 ADR-0007을 따른다. 이 route에서도 approved/published 경계, 사람 선언 관계, 정적 재현성 원칙은 그대로 유지된다.
 
@@ -157,6 +158,6 @@ graph build는 current public index를 선행 조건으로 확인한다. 같은 
 
 ## 향후 확장
 
-현재 note modal과 `/graph` read-only Knowledge Map은 권위 있는 `edges`를 직접 해석해 방향과 relation type을 보존하고, `backlinks`와 `related_notes` projection은 정적 소비자를 위한 동일 artifact의 파생 조회 계약으로 유지한다. 다음 단계에서만 local graph, `concept`, `project`, `principle`, `tool`, `value`, `phase` registry, knowledge path, graph-assisted retrieval을 검토한다. registry가 도입되더라도 Public 승인 경계와 Markdown 권위 원천을 우회할 수 없다.
+현재 note modal과 `/graph` read-only Knowledge Map은 권위 있는 `edges`를 직접 해석해 방향과 relation type을 보존하고, `backlinks`와 `related_notes` projection은 정적 소비자를 위한 동일 artifact의 파생 조회 계약으로 유지한다. 다음 단계에서만 local graph, `concept`, `principle`, `tool`, `value`, `phase` registry, knowledge path, graph-assisted retrieval을 검토한다. registry가 도입되더라도 Public 승인 경계와 Markdown 권위 원천을 우회할 수 없다.
 
 이 Foundation은 Living Values 콘텐츠를 축적하는 Phase 9의 완료 조건을 변경하지 않는다. Phase 9 기록을 연결하고 탐색하기 위한 횡단 기반 기능이며, 콘텐츠 축적과 사람 검토를 대신하지 않는다.

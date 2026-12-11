@@ -1788,6 +1788,7 @@ img {
   border: 0;
   background: transparent;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   transition:
     color 160ms ease,
@@ -1830,7 +1831,7 @@ img {
 
 .knowledge-map-controls {
   display: grid;
-  grid-template-columns: minmax(180px, 0.7fr) minmax(240px, 1fr) minmax(260px, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(200px, 1fr);
   align-items: end;
   gap: 18px;
   padding: 22px 0;
@@ -2234,6 +2235,10 @@ img {
 
 .knowledge-map-index li:nth-child(even) .knowledge-map-index-button {
   padding-left: 16px;
+}
+
+.knowledge-map-index--projects .knowledge-map-index-button {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .knowledge-map-index-button:hover,

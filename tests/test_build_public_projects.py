@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from automation import build_public_content, build_public_graph, build_public_projects
+from automation import build_public_content, build_public_projects
 from automation.public_content import load_public_notes
 from automation.validate_notes import validate_note
 
@@ -114,8 +114,6 @@ Synthetic body.
         index = build_public_content.build_payload_from_notes(notes)
         self.assertEqual({note["id"] for note in index["notes"]}, {"record-a", "record-b", "record-c"})
         self.assertEqual([note["id"] for note in index["glossary"]], ["term"])
-        graph = build_public_graph.build_payload_from_notes(notes)
-        self.assertEqual(graph["edges"], [{"source": "record-a", "target": "record-b", "type": "related_to"}])
 
     def test_combines_project_side_related_to_with_inbound_record_links(self) -> None:
         self.write_note(
@@ -138,7 +136,6 @@ relations:
         project, another = build_public_projects.build_payload_from_notes(notes)["projects"]
         self.assertEqual(project["related_records"], ["record-a", "record-b", "record-c"])
         self.assertEqual(another["related_records"], [])
-        self.assertEqual(build_public_graph.build_payload_from_notes(notes)["edges"], [])
 
     def test_rejects_relations_that_project_artifacts_do_not_consume(self) -> None:
         project_fields = "note_kind: project\nproject_status: seed\n"
