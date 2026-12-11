@@ -18,6 +18,14 @@
       "published_at": "2026-09-22T09:33:10Z",
       "backlinks": [
         {
+          "source": "coriops-nexus",
+          "type": "related_to"
+        },
+        {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
+        },
+        {
           "source": "physician-decides-system-records",
           "type": "builds_on"
         }
@@ -40,7 +48,12 @@
       "state": "published",
       "updated": "2026-07-22T16:33:24Z",
       "published_at": "2026-07-22T16:46:57Z",
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        }
+      ],
       "related_notes": []
     },
     {
@@ -57,6 +70,10 @@
       "updated": "2026-11-27T15:13:56Z",
       "published_at": null,
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "two-agents-one-approver",
           "type": "builds_on"
@@ -79,7 +96,12 @@
       "state": "approved",
       "updated": "2026-12-10T10:11:31Z",
       "published_at": null,
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        }
+      ],
       "related_notes": []
     },
     {
@@ -98,6 +120,14 @@
       "backlinks": [
         {
           "source": "before-replacing-the-paper-schedule",
+          "type": "related_to"
+        },
+        {
+          "source": "clinic-message-app",
+          "type": "related_to"
+        },
+        {
+          "source": "coriops-nexus",
           "type": "related_to"
         }
       ],
@@ -120,11 +150,88 @@
       "state": "approved",
       "updated": "2026-11-27T15:13:56Z",
       "published_at": null,
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
+        }
+      ],
       "related_notes": [
         "before-building-the-message-app",
         "the-check-was-too-far",
         "when-automation-creates-new-work"
+      ]
+    },
+    {
+      "id": "clinic-message-app",
+      "type": "project",
+      "label": "하루쪽지",
+      "url": "/garden?project=clinic-message-app#public-notes",
+      "tags": [
+        "project"
+      ],
+      "state": "approved",
+      "updated": "2026-12-11T12:54:41Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": [
+        "before-building-the-message-app"
+      ]
+    },
+    {
+      "id": "corcoidum-os",
+      "type": "project",
+      "label": "CORCOIDUM OS",
+      "url": "/garden?project=corcoidum-os#public-notes",
+      "tags": [
+        "project"
+      ],
+      "state": "approved",
+      "updated": "2026-12-11T12:54:41Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": [
+        "an-open-link-must-be-visible",
+        "approval-label-records-the-decision",
+        "approval-record-drawn-under-the-note",
+        "discord-webhook-403-lesson",
+        "empty-garden-is-a-promise",
+        "failed-qa-became-a-test",
+        "from-working-site-to-trustworthy-system",
+        "graceful-fallback-hid-the-outage",
+        "late-restart-operating-system",
+        "leave-the-constellation-uncropped",
+        "merged-work-leaves-its-own-note",
+        "one-link-less-explanation",
+        "only-reviewed-relations-become-graph",
+        "proving-grounded-answers",
+        "safe-automation-case-study",
+        "search-that-does-not-guess",
+        "two-agents-one-approver",
+        "value-of-invisible-work",
+        "when-automation-creates-new-work"
+      ]
+    },
+    {
+      "id": "coriops-nexus",
+      "type": "project",
+      "label": "CoriOps Nexus",
+      "url": "/garden?project=coriops-nexus#public-notes",
+      "tags": [
+        "project"
+      ],
+      "state": "approved",
+      "updated": "2026-12-11T13:15:52Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": [
+        "a-week-after-the-check-came-closer",
+        "before-building-the-message-app",
+        "coriops-nexus-development-review-2026-10-25",
+        "moving-recheck-dates-out-of-memory",
+        "physician-decides-system-records",
+        "the-check-was-too-far",
+        "what-must-not-be-decided-yet"
       ]
     },
     {
@@ -141,7 +248,12 @@
       "state": "approved",
       "updated": "2026-11-27T15:13:56Z",
       "published_at": null,
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "coriops-nexus",
+          "type": "related_to"
+        }
+      ],
       "related_notes": [
         "moving-recheck-dates-out-of-memory"
       ]
@@ -162,6 +274,10 @@
       "backlinks": [
         {
           "source": "before-building-the-message-app",
+          "type": "related_to"
+        },
+        {
+          "source": "endoscopy-operations-system",
           "type": "related_to"
         },
         {
@@ -194,6 +310,10 @@
       "updated": "2026-07-20T02:24:51Z",
       "published_at": "2026-07-20T02:24:55Z",
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "graceful-fallback-hid-the-outage",
           "type": "builds_on"
@@ -251,6 +371,10 @@
           "type": "builds_on"
         },
         {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
+        {
           "source": "only-reviewed-relations-become-graph",
           "type": "builds_on"
         },
@@ -273,6 +397,29 @@
       ]
     },
     {
+      "id": "endoscopy-operations-system",
+      "type": "project",
+      "label": "ESops OS",
+      "url": "/garden?project=endoscopy-operations-system#public-notes",
+      "tags": [
+        "project"
+      ],
+      "state": "approved",
+      "updated": "2026-12-11T13:15:52Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": [
+        "a-week-after-the-check-came-closer",
+        "before-replacing-the-paper-schedule",
+        "deciding-what-not-to-store",
+        "physician-decides-system-records",
+        "testing-the-boundary-before-the-feature",
+        "the-check-was-too-far",
+        "what-comes-with-one-appointment",
+        "what-must-not-be-decided-yet"
+      ]
+    },
+    {
       "id": "failed-qa-became-a-test",
       "type": "note",
       "label": "실패한 검토를 테스트로 바꾸다",
@@ -286,6 +433,10 @@
       "updated": "2026-07-22T00:09:24Z",
       "published_at": "2026-07-22T00:15:52Z",
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "testing-the-boundary-before-the-feature",
           "type": "related_to"
@@ -312,6 +463,10 @@
       "published_at": "2026-07-20T02:24:55Z",
       "backlinks": [
         {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
+        {
           "source": "testing-the-boundary-before-the-feature",
           "type": "related_to"
         }
@@ -334,6 +489,10 @@
       "updated": "2026-07-22T10:46:39Z",
       "published_at": "2026-07-22T10:54:24Z",
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "deciding-what-not-to-store",
           "type": "related_to"
@@ -367,6 +526,10 @@
       "published_at": "2026-07-14T04:52:42Z",
       "backlinks": [
         {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
+        {
           "source": "doubt-into-a-ladder",
           "type": "builds_on"
         }
@@ -386,7 +549,12 @@
       "state": "published",
       "updated": "2026-07-27T11:21:20Z",
       "published_at": "2026-07-27T11:28:18Z",
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        }
+      ],
       "related_notes": []
     },
     {
@@ -403,6 +571,10 @@
       "updated": "2026-12-02T10:14:53Z",
       "published_at": null,
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "two-agents-one-approver",
           "type": "related_to"
@@ -450,6 +622,10 @@
       "published_at": "2026-07-26T14:53:48Z",
       "backlinks": [
         {
+          "source": "coriops-nexus",
+          "type": "related_to"
+        },
+        {
           "source": "coriops-nexus-development-review-2026-10-25",
           "type": "related_to"
         },
@@ -496,6 +672,10 @@
         {
           "source": "an-open-link-must-be-visible",
           "type": "builds_on"
+        },
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
         }
       ],
       "related_notes": []
@@ -513,7 +693,12 @@
       "state": "published",
       "updated": "2026-07-22T00:09:24Z",
       "published_at": "2026-07-22T00:15:52Z",
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        }
+      ],
       "related_notes": []
     },
     {
@@ -532,8 +717,16 @@
       "published_at": "2026-10-01T13:24:00Z",
       "backlinks": [
         {
+          "source": "coriops-nexus",
+          "type": "related_to"
+        },
+        {
           "source": "coriops-nexus-development-review-2026-10-25",
           "type": "builds_on"
+        },
+        {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
         }
       ],
       "related_notes": [
@@ -554,7 +747,12 @@
       "state": "published",
       "updated": "2026-07-28T05:46:21Z",
       "published_at": "2026-07-28T05:51:58Z",
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        }
+      ],
       "related_notes": []
     },
     {
@@ -571,6 +769,10 @@
       "updated": "2026-07-20T02:24:51Z",
       "published_at": "2026-07-20T02:24:55Z",
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "deciding-what-not-to-store",
           "type": "related_to"
@@ -612,6 +814,10 @@
       "published_at": "2026-07-14T09:14:52Z",
       "backlinks": [
         {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
+        {
           "source": "from-working-site-to-trustworthy-system",
           "type": "builds_on"
         },
@@ -642,6 +848,10 @@
       "updated": "2026-08-09T04:45:53Z",
       "published_at": "2026-09-04T11:55:05Z",
       "backlinks": [
+        {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
+        },
         {
           "source": "what-must-not-be-decided-yet",
           "type": "builds_on"
@@ -674,6 +884,14 @@
         {
           "source": "before-replacing-the-paper-schedule",
           "type": "related_to"
+        },
+        {
+          "source": "coriops-nexus",
+          "type": "related_to"
+        },
+        {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
         }
       ],
       "related_notes": [
@@ -694,7 +912,12 @@
       "state": "approved",
       "updated": "2026-12-10T10:09:31Z",
       "published_at": null,
-      "backlinks": [],
+      "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        }
+      ],
       "related_notes": [
         "empty-garden-is-a-promise",
         "merged-work-leaves-its-own-note"
@@ -714,6 +937,10 @@
       "updated": "2026-07-14T09:12:12Z",
       "published_at": "2026-07-14T09:14:52Z",
       "backlinks": [
+        {
+          "source": "corcoidum-os",
+          "type": "related_to"
+        },
         {
           "source": "when-automation-creates-new-work",
           "type": "related_to"
@@ -750,6 +977,10 @@
           "type": "builds_on"
         },
         {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
+        },
+        {
           "source": "physician-decides-system-records",
           "type": "related_to"
         },
@@ -779,8 +1010,16 @@
       "published_at": "2026-09-16T07:24:23Z",
       "backlinks": [
         {
+          "source": "coriops-nexus",
+          "type": "related_to"
+        },
+        {
           "source": "coriops-nexus-development-review-2026-10-25",
           "type": "demonstrates"
+        },
+        {
+          "source": "endoscopy-operations-system",
+          "type": "related_to"
         },
         {
           "source": "physician-decides-system-records",
@@ -816,6 +1055,10 @@
         },
         {
           "source": "before-replacing-the-paper-schedule",
+          "type": "related_to"
+        },
+        {
+          "source": "corcoidum-os",
           "type": "related_to"
         },
         {
@@ -893,6 +1136,141 @@
       "type": "related_to"
     },
     {
+      "source": "clinic-message-app",
+      "target": "before-building-the-message-app",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "an-open-link-must-be-visible",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "approval-label-records-the-decision",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "approval-record-drawn-under-the-note",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "discord-webhook-403-lesson",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "empty-garden-is-a-promise",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "failed-qa-became-a-test",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "from-working-site-to-trustworthy-system",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "graceful-fallback-hid-the-outage",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "late-restart-operating-system",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "leave-the-constellation-uncropped",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "merged-work-leaves-its-own-note",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "one-link-less-explanation",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "only-reviewed-relations-become-graph",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "proving-grounded-answers",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "safe-automation-case-study",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "search-that-does-not-guess",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "two-agents-one-approver",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "value-of-invisible-work",
+      "type": "related_to"
+    },
+    {
+      "source": "corcoidum-os",
+      "target": "when-automation-creates-new-work",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "a-week-after-the-check-came-closer",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "before-building-the-message-app",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "coriops-nexus-development-review-2026-10-25",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "moving-recheck-dates-out-of-memory",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "physician-decides-system-records",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "the-check-was-too-far",
+      "type": "related_to"
+    },
+    {
+      "source": "coriops-nexus",
+      "target": "what-must-not-be-decided-yet",
+      "type": "related_to"
+    },
+    {
       "source": "coriops-nexus-development-review-2026-10-25",
       "target": "moving-recheck-dates-out-of-memory",
       "type": "related_to"
@@ -931,6 +1309,46 @@
       "source": "doubt-into-a-ladder",
       "target": "late-restart-operating-system",
       "type": "builds_on"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "a-week-after-the-check-came-closer",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "before-replacing-the-paper-schedule",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "deciding-what-not-to-store",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "physician-decides-system-records",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "testing-the-boundary-before-the-feature",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "the-check-was-too-far",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "what-comes-with-one-appointment",
+      "type": "related_to"
+    },
+    {
+      "source": "endoscopy-operations-system",
+      "target": "what-must-not-be-decided-yet",
+      "type": "related_to"
     },
     {
       "source": "failed-qa-became-a-test",
