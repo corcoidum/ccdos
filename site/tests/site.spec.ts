@@ -397,7 +397,7 @@ test("같은 페이지 CTA는 hash target으로 이동하고 keyboard focus를 �
   );
 });
 
-test("Garden은 처음 두 기록만 보여 주고 펼치기·필터를 지원한다", async ({ page }) => {
+test("Garden은 처음 두 기록만 보여 주고 펼치기를 지원한다", async ({ page }) => {
   const initialLimit = 2;
   const total = publicNotes.length;
   await page.goto("/garden");
@@ -416,20 +416,197 @@ test("Garden은 처음 두 기록만 보여 주고 펼치기·필터를 지원�
   // 기록 번호는 가장 오래된 기록이 01이고, 최신순 정렬에서 빠짐없이 내려간다.
   const numbers = await page.locator("#public-note-list .note-number").allTextContents();
   expect(numbers.map(Number)).toEqual(publicNotes.map((_, index) => total - index));
+});
 
-  // 실제 데이터에서 가장 드물게 쓰인 태그로 필터 동작을 검증한다.
+// 태그 필터 검증은 3편 이상 연결된 태그 중 가장 많이 쓰인 태그로 한다.
+// 드문 태그만 고르면 여러 편이 다시 접히는 회귀를 놓친다.
+function busiestTag(): { tag: string; notes: PublicNote[] } {
   const tagCounts = new Map<string, number>();
   for (const note of publicNotes) {
     for (const tag of note.tags) {
       tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
     }
   }
-  const [rarestTag, rarestCount] = [...tagCounts.entries()].sort((a, b) => a[1] - b[1])[0];
-  await page.getByRole("button", { name: `#${rarestTag}`, exact: true }).click();
-  await expect(notes).toHaveCount(Math.min(rarestCount, initialLimit));
-  if (rarestCount <= initialLimit) {
-    await expect(toggle).toBeHidden();
+  const [tag] = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  return { tag, notes: publicNotes.filter((note) => note.tags.includes(tag)) };
+}
+
+for (const width of [390, 1440]) {
+  test(`Garden 태그 필터는 닫혀 있을 때 한 줄이고 첫 카드가 72px 안에 온다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // 등장 애니메이션의 translateY를 빼고 최종 배치만 잰다.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // 보이는 항목들이 모두 같은 세로 띠를 공유하면 한 줄이다. 줄바꿈되면 어떤 둘은 겹치지 않는다.
+    await page.addInitScript(() => {
+      (window as unknown as { archiveBarIsOneLine: (bar: Element) => boolean }).archiveBarIsOneLine = (bar) => {
+        const boxes = [...bar.children]
+          .filter((child) => (child as HTMLElement).offsetParent !== null && getComputedStyle(child).position !== "fixed" && getComputedStyle(child).position !== "absolute")
+          .map((child) => child.getBoundingClientRect());
+        return Math.max(...boxes.map((box) => box.top)) < Math.min(...boxes.map((box) => box.bottom));
+      };
+    });
+    await page.goto("/garden");
+    const bar = page.locator(".archive-filter-bar");
+    const trigger = page.getByRole("button", { name: "태그 선택" });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".archive-tag-panel")).toBeHidden();
+    await expect(bar.locator(".archive-filter-count")).toHaveText(`전체 ${publicNotes.length}편`);
+    const layout = await bar.evaluate((element) => {
+      const card = document.querySelector("#public-note-list .note-entry") as HTMLElement;
+      return {
+        oneLine: (window as unknown as { archiveBarIsOneLine: (bar: Element) => boolean }).archiveBarIsOneLine(element),
+        height: element.getBoundingClientRect().height,
+        gap: card.getBoundingClientRect().top - element.getBoundingClientRect().top,
+      };
+    });
+    expect(layout.oneLine, "닫힌 필터 줄은 한 줄이어야 한다").toBe(true);
+    expect(layout.height).toBeLessThanOrEqual(48);
+    expect(layout.gap).toBeLessThanOrEqual(72);
+
+    // 태그를 고른 뒤에도 한 줄을 유지한다.
+    const { tag } = busiestTag();
+    await trigger.click();
+    await page.locator(".archive-tag-option", { hasText: `#${tag}` }).click();
+    await expect(page.getByRole("button", { name: "초기화" })).toBeVisible();
+    expect(
+      await bar.evaluate((element) =>
+        (window as unknown as { archiveBarIsOneLine: (bar: Element) => boolean }).archiveBarIsOneLine(element),
+      ),
+    ).toBe(true);
+    expect(await bar.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(48);
+  });
+}
+
+test("Garden 태그를 고르면 관련 글을 모두 보여 주고, 카드를 열고 닫아도 선택이 남으며, 초기화하면 돌아간다", async ({ page }) => {
+  const initialLimit = 2;
+  const { tag, notes: tagged } = busiestTag();
+  expect(tagged.length, "3편 이상인 태그로 검증한다").toBeGreaterThanOrEqual(3);
+  await page.goto("/garden");
+  const cards = page.locator("#public-note-list .note-entry");
+  const toggle = page.locator(".archive-toggle");
+  const count = page.locator(".archive-filter-count");
+  const trigger = page.locator(".archive-tag-trigger");
+  const panel = page.getByRole("dialog", { name: "기록 태그 선택" });
+
+  await trigger.click();
+  await expect(panel).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const option = panel.locator(".archive-tag-option", { hasText: `#${tag}` });
+  await expect(option.locator(".archive-tag-option-count")).toHaveText(`${tagged.length}편`);
+  await option.click();
+
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveText(new RegExp(`#${tag}`));
+  await expect(count).toHaveText(`관련 글 ${tagged.length}편`);
+  await expect(cards).toHaveCount(tagged.length);
+  await expect(toggle).toBeHidden();
+  const listed = await cards.locator(".note-open-button").evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-note-id")),
+  );
+  expect(listed, "관련 글은 최신순으로 모두 나온다").toEqual(tagged.map((note) => note.id));
+
+  // 카드를 열고 닫아도 선택은 그대로다.
+  const opener = cards.nth(2).locator(".note-open-button");
+  await opener.click();
+  await expect(page.getByRole("dialog", { name: tagged[2].title })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: tagged[2].title })).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(count).toHaveText(`관련 글 ${tagged.length}편`);
+  await expect(cards).toHaveCount(tagged.length);
+
+  // 초기화하면 기본 목록(최신 두 편 + 더 보기)으로 돌아간다.
+  await page.getByRole("button", { name: "초기화" }).click();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveText(/태그 선택/);
+  await expect(count).toHaveText(`전체 ${publicNotes.length}편`);
+  await expect(cards).toHaveCount(Math.min(publicNotes.length, initialLimit));
+  await expect(page.getByRole("button", { name: "초기화" })).toBeHidden();
+  if (publicNotes.length > initialLimit) {
+    await expect(toggle).toHaveText(`기록 ${publicNotes.length - initialLimit}개 더 보기`);
   }
+});
+
+test("Garden 태그 패널은 검색으로 좁히고 Esc로 닫으며 포커스를 태그 버튼에 돌려준다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/garden");
+  const trigger = page.getByRole("button", { name: "태그 선택" });
+  const panel = page.getByRole("dialog", { name: "기록 태그 선택" });
+  const { tag, notes: tagged } = busiestTag();
+
+  await trigger.click();
+  const search = panel.getByRole("searchbox", { name: "태그 검색" });
+  await expect(search).toBeFocused();
+  const options = panel.locator(".archive-tag-option:visible");
+  const optionNames = await options.locator(".archive-tag-option-name").allTextContents();
+  expect(optionNames[0]).toBe("전체");
+  const tagNames = optionNames.slice(1).map((name) => name.slice(1));
+  expect(tagNames).toEqual([...tagNames].sort((a, b) => a.localeCompare(b, "en")));
+  expect(new Set(tagNames)).toEqual(new Set(publicNotes.flatMap((note) => note.tags)));
+
+  await search.fill(`#${tag}`);
+  await expect(options.filter({ hasText: `#${tag}` })).toHaveCount(1);
+  await expect(options.filter({ hasText: "전체" })).toHaveCount(0);
+  await search.fill("zz-없는-태그");
+  await expect(options).toHaveCount(0);
+  await expect(panel.getByText("일치하는 태그가 없습니다.")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator("#public-note-list .note-entry")).toHaveCount(Math.min(publicNotes.length, 2));
+
+  // 다시 열면 검색어가 비워지고, 검색 후 Enter로 첫 결과를 고른다.
+  await trigger.click();
+  await expect(search).toHaveValue("");
+  await search.fill(tag);
+  await search.press("Enter");
+  await expect(panel).toBeHidden();
+  await expect(page.locator("#public-note-list .note-entry")).toHaveCount(tagged.length);
+
+  // 바깥을 누르면 닫힌다.
+  await page.locator(".archive-tag-trigger").click();
+  await expect(panel).toBeVisible();
+  await page.getByRole("heading", { name: "공개된 기록" }).click();
+  await expect(panel).toBeHidden();
+});
+
+test("모바일 태그 패널은 아래에서 열리고 패널을 스크롤해도 뒤의 글 목록이 움직이지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/garden");
+  const trigger = page.getByRole("button", { name: "태그 선택" });
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "기록 태그 선택" });
+  await expect(panel).toBeVisible();
+  // 키보드가 목록을 가리지 않도록 검색창에 자동으로 포커스를 주지 않는다.
+  await expect(panel.getByRole("searchbox", { name: "태그 검색" })).not.toBeFocused();
+
+  const box = await panel.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { bottom: rect.bottom, height: rect.height, viewport: window.innerHeight, position: getComputedStyle(element).position };
+  });
+  expect(box.position).toBe("fixed");
+  expect(Math.abs(box.bottom - box.viewport)).toBeLessThanOrEqual(1);
+  expect(box.height).toBeLessThanOrEqual(box.viewport * 0.67);
+
+  const before = await page.evaluate(() => window.scrollY);
+  const list = panel.locator(".archive-tag-options");
+  const listBox = await list.boundingBox();
+  expect(listBox).not.toBeNull();
+  await page.mouse.move(listBox!.x + listBox!.width / 2, listBox!.y + listBox!.height / 2);
+  for (let index = 0; index < 6; index += 1) {
+    await page.mouse.wheel(0, 600);
+  }
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+
+  // 닫기 버튼으로 닫으면 스크롤 잠금이 풀리고 포커스가 태그 버튼으로 돌아온다.
+  await panel.getByRole("button", { name: "닫기" }).click();
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
 });
 
 test("Garden 기록을 클릭하면 URL과 전문 모달이 열리고 Esc로 포커스와 함께 닫힌다", async ({ page }) => {
