@@ -2,14 +2,14 @@
 id: endoscopy-operations-system
 title: ESops OS
 created: 2026-12-11T11:00:00Z
-updated: 2026-12-11T12:33:34Z
+updated: 2026-12-11T12:54:41Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
 note_kind: project
 project_status: growing
 problem: 종이 스케줄표 대체, 내시경 스케줄 전자적 관리
-boundary: 사내 보안 철저
+boundary: 사내보안 철저
 next_step: 대상자별 내시경 추적 관리
 tags:
   - project

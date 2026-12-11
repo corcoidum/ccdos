@@ -2,14 +2,14 @@
 id: corcoidum-os
 title: CORCOIDUM OS
 created: 2026-12-11T11:00:00Z
-updated: 2026-12-11T12:33:34Z
+updated: 2026-12-11T12:54:41Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
 note_kind: project
 project_status: growing
 problem: 프로젝트 관리 허브
-boundary: 개인정보법 준수
+boundary: 개인정보보호법 준수
 next_step: 나만의 지식 관리 시스템 구축
 tags:
   - project
