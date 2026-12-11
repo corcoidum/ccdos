@@ -801,7 +801,7 @@ test("Map은 연결이 많은 기록을 크게 그리고 서로 겹치지 않게
   await page.goto("/graph");
 
   const degrees = new Map<string, number>();
-  for (const edge of graphArtifact.edges) {
+  for (const edge of publicGraph.edges) {
     degrees.set(edge.source, (degrees.get(edge.source) ?? 0) + 1);
     degrees.set(edge.target, (degrees.get(edge.target) ?? 0) + 1);
   }
