@@ -1,5 +1,85 @@
 {
   "version": 1,
-  "generated": "2026-12-11T09:40:04Z",
-  "projects": []
+  "generated": "2026-12-11T13:15:52Z",
+  "projects": [
+    {
+      "id": "coriops-nexus",
+      "title": "CoriOps Nexus",
+      "project_status": "growing",
+      "updated": "2026-12-11T13:15:52Z",
+      "problem": "원내 검사결과 추적관리 및 운영지침 관리, 환자별 재검 대상 추적관리",
+      "boundary": "사내보안 철저",
+      "next_step": "내과 최적 운영 방안 ERP",
+      "related_records": [
+        "a-week-after-the-check-came-closer",
+        "before-building-the-message-app",
+        "coriops-nexus-development-review-2026-10-25",
+        "moving-recheck-dates-out-of-memory",
+        "physician-decides-system-records",
+        "the-check-was-too-far",
+        "what-must-not-be-decided-yet"
+      ]
+    },
+    {
+      "id": "endoscopy-operations-system",
+      "title": "ESops OS",
+      "project_status": "growing",
+      "updated": "2026-12-11T13:15:52Z",
+      "problem": "종이 스케줄표 대체, 내시경 스케줄 전자적 관리",
+      "boundary": "사내보안 철저",
+      "next_step": "대상자별 내시경 추적 관리",
+      "related_records": [
+        "a-week-after-the-check-came-closer",
+        "before-replacing-the-paper-schedule",
+        "deciding-what-not-to-store",
+        "physician-decides-system-records",
+        "testing-the-boundary-before-the-feature",
+        "the-check-was-too-far",
+        "what-comes-with-one-appointment",
+        "what-must-not-be-decided-yet"
+      ]
+    },
+    {
+      "id": "clinic-message-app",
+      "title": "하루쪽지",
+      "project_status": "growing",
+      "updated": "2026-12-11T12:54:41Z",
+      "problem": "외부 유출 없이 당일처리",
+      "boundary": "사내보안 철저",
+      "next_step": "당일 업무처리 오늘의 할일 미결처리 항목 알림 수시 정리",
+      "related_records": [
+        "before-building-the-message-app"
+      ]
+    },
+    {
+      "id": "corcoidum-os",
+      "title": "CORCOIDUM OS",
+      "project_status": "growing",
+      "updated": "2026-12-11T12:54:41Z",
+      "problem": "프로젝트 관리 허브",
+      "boundary": "개인정보보호법 준수",
+      "next_step": "나만의 지식 관리 시스템 구축",
+      "related_records": [
+        "an-open-link-must-be-visible",
+        "approval-label-records-the-decision",
+        "approval-record-drawn-under-the-note",
+        "discord-webhook-403-lesson",
+        "empty-garden-is-a-promise",
+        "failed-qa-became-a-test",
+        "from-working-site-to-trustworthy-system",
+        "graceful-fallback-hid-the-outage",
+        "late-restart-operating-system",
+        "leave-the-constellation-uncropped",
+        "merged-work-leaves-its-own-note",
+        "one-link-less-explanation",
+        "only-reviewed-relations-become-graph",
+        "proving-grounded-answers",
+        "safe-automation-case-study",
+        "search-that-does-not-guess",
+        "two-agents-one-approver",
+        "value-of-invisible-work",
+        "when-automation-creates-new-work"
+      ]
+    }
+  ]
 }
