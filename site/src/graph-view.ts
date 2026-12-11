@@ -197,7 +197,6 @@ type ViewSize = { width: number; height: number };
 const WIDE_VIEW: ViewSize = { width: 1000, height: 680 };
 const NARROW_VIEW: ViewSize = { width: 680, height: 680 };
 const TITLE_LIMIT = 18;
-const DENSE_NEIGHBOR_COUNT = 8;
 
 /** 연결이 많은 기록일수록 크게 그린다. */
 function nodeRadius(degree: number): number {
@@ -344,6 +343,11 @@ function shortTitle(title: string): string {
   return title.length > TITLE_LIMIT ? `${title.slice(0, TITLE_LIMIT - 1)}…` : title;
 }
 
+function overlaps(first: DOMRectReadOnly, second: DOMRectReadOnly): boolean {
+  return first.left < second.right && second.left < first.right &&
+    first.top < second.bottom && second.top < first.bottom;
+}
+
 function directionSymbol(direction: RelationDirection): string {
   return direction === "incoming" ? "←" : direction === "outgoing" ? "→" : "↔";
 }
@@ -463,7 +467,12 @@ export function createKnowledgeMap({
     viewport.append(line);
   });
 
-  const nodeElements = new Map<string, { group: SVGGElement; updateRadius: (radius: number) => void }>();
+  const nodeElements = new Map<string, {
+    group: SVGGElement;
+    core: SVGGeometryElement;
+    title: SVGTextElement;
+    updateRadius: (radius: number) => void;
+  }>();
   graphNodes.forEach((node) => {
     const recordNumber = node.type === "note" ? recordNumbers.get(node.id) : undefined;
     const group = createSvgElement("g");
@@ -489,7 +498,6 @@ export function createKnowledgeMap({
       label.textContent = String(recordNumber).padStart(2, "0");
       group.append(label);
     }
-    // 제목은 가리키거나 선택했을 때, 그리고 확대했을 때만 보인다.
     const title = createSvgElement("text");
     title.classList.add("knowledge-map-node-title");
     title.setAttribute("text-anchor", "middle");
@@ -498,6 +506,8 @@ export function createKnowledgeMap({
     group.append(title);
     nodeElements.set(node.id, {
       group,
+      core,
+      title,
       updateRadius(radius) {
         halo.setAttribute("r", String(radius + 9));
         if (node.type === "project") {
@@ -623,6 +633,57 @@ export function createKnowledgeMap({
   let hoveredId: string | null = null;
   let visibleIndexCount = INDEX_PAGE_SIZE;
 
+  const placeTitles = (): void => {
+    const zoomed = svg.classList.contains("is-zoomed");
+    const anchor = nodeElements.get(selectedId ?? "")?.core.getBoundingClientRect();
+    const candidates: Array<{
+      id: string;
+      title: SVGTextElement;
+      box: DOMRect;
+      priority: number;
+      distance: number;
+    }> = [];
+    // 제목을 표시하기 전에 화면 좌표를 한 번에 읽는다. opacity 0인 제목도 측정할 수 있다.
+    for (const [id, { group, core, title }] of nodeElements) {
+      if (group.classList.contains("is-hidden")) continue;
+      const isDirect = id === selectedId || id === hoveredId || group === document.activeElement;
+      const isNeighbor = group.classList.contains("is-connected");
+      if (!isDirect && !isNeighbor && (!zoomed || group.classList.contains("is-muted"))) continue;
+      const priority = isDirect ? 0 : isNeighbor ? 1 : 2;
+      let distance = 0;
+      if (priority === 1 && anchor) {
+        const box = core.getBoundingClientRect();
+        distance = Math.hypot(
+          box.x + box.width / 2 - anchor.x - anchor.width / 2,
+          box.y + box.height / 2 - anchor.y - anchor.height / 2,
+        );
+      }
+      candidates.push({ id, title, box: title.getBoundingClientRect(), priority, distance });
+    }
+    candidates.sort((a, b) => a.priority - b.priority || a.distance - b.distance || (a.id < b.id ? -1 : 1));
+
+    const occupied: DOMRect[] = [];
+    const shown = new Set<SVGTextElement>();
+    for (const { title, box, priority } of candidates) {
+      // 선택·가리키기·포커스 제목은 유지하고, 나머지는 이미 배치한 제목과 충돌하면 숨긴다.
+      if (priority > 0 && occupied.some((placed) => overlaps(placed, box))) continue;
+      occupied.push(box);
+      shown.add(title);
+    }
+    for (const { title } of nodeElements.values()) {
+      title.classList.toggle("is-title-visible", shown.has(title));
+    }
+  };
+
+  let titleFrame: number | null = null;
+  const scheduleTitleLayout = (): void => {
+    if (titleFrame !== null) return;
+    titleFrame = requestAnimationFrame(() => {
+      titleFrame = null;
+      if (svg.isConnected) placeTitles();
+    });
+  };
+
   const visibleNodes = (): PublicGraphNode[] =>
     graphNodes.filter(
       (node) => (kindSelect.value === "all" || node.type === "note") &&
@@ -711,7 +772,6 @@ export function createKnowledgeMap({
     const focusId = hovering ? hoveredId : selectedId;
     let visibleEdgeCount = 0;
     const connectedIds = new Set<string>();
-    const selectedNeighbors = new Set<string>();
     for (const line of edgeElements.values()) {
       const source = line.dataset.source ?? "";
       const target = line.dataset.target ?? "";
@@ -728,15 +788,8 @@ export function createKnowledgeMap({
         visibleEdgeCount += 1;
         if (source === focusId) connectedIds.add(target);
         if (target === focusId) connectedIds.add(source);
-        if (source === selectedId) selectedNeighbors.add(target);
-        if (target === selectedId) selectedNeighbors.add(source);
       }
     }
-    // 이웃이 많으면 상세 목록에서 전체 제목을 읽고, 지도에는 직접 확인하는 제목만 띄운다.
-    svg.classList.toggle(
-      "has-many-connections",
-      Math.max(connectedIds.size, selectedNeighbors.size) >= DENSE_NEIGHBOR_COUNT,
-    );
     for (const [nodeId, { group }] of nodeElements) {
       const visible = visibleIds.has(nodeId);
       group.classList.toggle("is-hidden", !visible);
@@ -751,6 +804,7 @@ export function createKnowledgeMap({
       group.setAttribute("aria-hidden", String(!visible));
       group.setAttribute("tabindex", visible ? "0" : "-1");
     }
+    scheduleTitleLayout();
     return visibleEdgeCount;
   };
 
@@ -809,6 +863,7 @@ export function createKnowledgeMap({
   for (const [nodeId, { group }] of nodeElements) {
     group.addEventListener("click", () => selectNode(nodeId));
     group.addEventListener("focus", () => selectNode(nodeId));
+    group.addEventListener("blur", scheduleTitleLayout);
     group.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -853,6 +908,7 @@ export function createKnowledgeMap({
     // 제목 글씨는 확대해도 같은 크기로 읽히도록, 확대 배율만큼 거꾸로 줄인다.
     svg.style.setProperty("--map-zoom", camera.scale.toFixed(3));
     zoomResetButton.disabled = camera.scale === 1 && camera.x === 0 && camera.y === 0;
+    scheduleTitleLayout();
   };
   const viewPoint = (event: { clientX: number; clientY: number }): GraphPosition => {
     const bounds = svg.getBoundingClientRect();
@@ -940,6 +996,7 @@ export function createKnowledgeMap({
     layout.tick(0.12);
     layout.tick(0.12);
     placeElements();
+    scheduleTitleLayout();
   });
   const clearGesture = (): void => {
     if (gesture?.kind === "node") {
@@ -1073,5 +1130,15 @@ export function createKnowledgeMap({
 
   applyCamera();
   renderState();
+  const titleResizeObserver = new ResizeObserver(() => {
+    if (!svg.isConnected) {
+      titleResizeObserver.disconnect();
+      return;
+    }
+    scheduleTitleLayout();
+  });
+  titleResizeObserver.observe(svg);
+  titleResizeObserver.observe(document.documentElement);
+  void document.fonts.ready.then(scheduleTitleLayout);
   return root;
 }

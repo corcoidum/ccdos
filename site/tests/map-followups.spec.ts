@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createServer } from "vite";
 import type { PublicGraph, PublicGraphNode } from "../src/graph-view";
 
+const graphArtifact = JSON.parse(readFileSync(new URL("../../content/public/graph.json", import.meta.url), "utf8")) as PublicGraph;
 const updated = "2026-07-10T00:00:00Z";
 const records = Array.from({ length: 9 }, (_, index) => ({
   id: `record-${String(index + 1).padStart(2, "0")}`,
@@ -102,6 +104,68 @@ function recordGeometry(page: Page) {
 
 test.use({ reducedMotion: "reduce" });
 
+test.describe("실데이터 지도 제목", () => {
+  test.use({ viewport: { width: 1366, height: 900 }, isMobile: false, hasTouch: false });
+
+  for (const kind of ["note", "all"] as const) {
+    for (const zoomed of [false, true]) {
+      const mode = kind === "note" ? "기록만" : "기록과 프로젝트";
+      const zoom = zoomed ? "확대 2회" : "확대 전";
+      test(`${mode} · ${zoom} · 모든 노드에서 보이는 제목이 겹치지 않는다`, async ({ page }) => {
+        await page.goto("/graph");
+        await page.getByRole("combobox", { name: "노드 종류" }).selectOption(kind);
+        const nodes = page.locator(".knowledge-map-node:not(.is-hidden)");
+        await expect(nodes).toHaveCount(graphArtifact.nodes.filter((node) => kind === "all" || node.type === kind).length);
+        if (zoomed) {
+          const zoomIn = page.getByRole("button", { name: "지도 확대", exact: true });
+          await zoomIn.click();
+          await zoomIn.click();
+          await expect(page.locator(".knowledge-map-svg")).toHaveClass(/is-zoomed/);
+        }
+        await page.evaluate(async () => { await document.fonts.ready; });
+
+        const { forward, backward } = await nodes.evaluateAll(async (groups) => {
+          const inspectSelection = async (group: Element) => {
+            // 확대 영역 밖의 노드도 같은 선택 경로로 검증한다. 마우스 가리키기는 별도로 검증한다.
+            group.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            const labels = groups.flatMap((node) => {
+              const title = node.querySelector(".knowledge-map-node-title");
+              if (!title || Number(getComputedStyle(title).opacity) <= 0) return [];
+              return [{ id: node.getAttribute("data-node-id"), box: title.getBoundingClientRect() }];
+            });
+            const collisions = [];
+            for (const [index, first] of labels.entries()) {
+              for (const second of labels.slice(index + 1)) {
+                if (first.box.left < second.box.right && second.box.left < first.box.right &&
+                    first.box.top < second.box.bottom && second.box.top < first.box.bottom) {
+                  collisions.push([first.id, second.id]);
+                }
+              }
+            }
+            return {
+              id: group.getAttribute("data-node-id"),
+              labels: labels.map(({ id }) => id),
+              collisions,
+            };
+          };
+          const forward = [];
+          const backward = [];
+          for (const group of groups) forward.push(await inspectSelection(group));
+          for (const group of [...groups].reverse()) backward.push(await inspectSelection(group));
+          return { forward, backward: backward.reverse() };
+        });
+
+        const overlaps = forward.filter(({ collisions }) => collisions.length > 0);
+        console.log(`실데이터 겹침 · ${mode} · ${zoom} · ${overlaps.length}/${forward.length}`);
+        expect(overlaps).toEqual([]);
+        for (const result of forward) expect(result.labels).toContain(result.id);
+        expect(backward).toEqual(forward);
+      });
+    }
+  }
+});
+
 test("기록 지도 배치와 크기는 숨은 프로젝트에 영향을 받지 않고 재현된다", async ({ page }) => {
   const baseline = await startFixture(recordsOnly);
   const expanded = await startFixture(withProject);
@@ -139,6 +203,17 @@ function visibleTitleBoxes(titles: Locator) {
     }));
 }
 
+async function expectTitleBoxesDoNotOverlap(titles: Locator) {
+  const boxes = await visibleTitleBoxes(titles);
+  for (const [index, first] of boxes.entries()) {
+    for (const second of boxes.slice(index + 1)) {
+      const overlap = first.left < second.right && second.left < first.right &&
+        first.top < second.bottom && second.top < first.bottom;
+      expect(overlap).toBe(false);
+    }
+  }
+}
+
 test("연결이 많은 프로젝트의 SVG 제목이 겹치지 않고 모바일에서 가로로 넘치지 않는다", async ({ page }) => {
   const fixture = await startFixture(withProject);
   const selectProject = async () => {
@@ -150,27 +225,27 @@ test("연결이 많은 프로젝트의 SVG 제목이 겹치지 않고 모바일�
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto(fixture.url);
     await selectProject();
-    const titles = page.locator(".knowledge-map-node.is-connected .knowledge-map-node-title");
+    const titles = page.locator(".knowledge-map-node:not(.is-hidden) .knowledge-map-node-title");
+    const neighborTitles = page.locator(".knowledge-map-node.is-connected .knowledge-map-node-title");
     const selectedTitle = page.locator(".knowledge-map-node.is-selected .knowledge-map-node-title");
     const related = page.locator(".knowledge-map-connections .knowledge-map-connection-button");
     await expect(related).toHaveCount(8);
-    await expect(titles).toHaveCount(8);
+    await expect(neighborTitles).toHaveCount(8);
     await expect(selectedTitle).toHaveCSS("opacity", "1");
-    await expect.poll(() => visibleTitleBoxes(titles)).toHaveLength(0);
+    await expect.poll(async () => (await visibleTitleBoxes(neighborTitles)).length).toBeGreaterThan(0);
+    await expectTitleBoxesDoNotOverlap(titles);
 
     const zoom = page.getByRole("button", { name: "지도 확대", exact: true });
     await zoom.click();
     await zoom.click();
     await expect(page.locator(".knowledge-map-svg")).toHaveClass(/is-zoomed/);
-    await expect.poll(() => visibleTitleBoxes(titles)).toHaveLength(0);
+    await expect.poll(async () => (await visibleTitleBoxes(titles)).length).toBeGreaterThan(1);
+    await expectTitleBoxesDoNotOverlap(titles);
 
     await page.getByRole("button", { name: "지도를 처음 크기로 맞춤" }).click();
     await page.getByRole("combobox", { name: "Relation type 필터" }).selectOption("supports");
-    await expect.poll(() => visibleTitleBoxes(titles)).toHaveLength(2);
-    const [first, second] = await visibleTitleBoxes(titles);
-    const overlap = first.left < second.right && second.left < first.right &&
-      first.top < second.bottom && second.top < first.bottom;
-    expect(overlap).toBe(false);
+    await expect.poll(() => visibleTitleBoxes(neighborTitles)).toHaveLength(2);
+    await expectTitleBoxesDoNotOverlap(titles);
 
     await page.setViewportSize({ width: 375, height: 812 });
     await page.reload();
