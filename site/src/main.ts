@@ -1680,6 +1680,129 @@ function createNoteCard(note: PublicNote, recordNumber: number): HTMLElement {
   return article;
 }
 
+function createArchiveTagPicker(notes: PublicNote[], onSelect: (tag: string | null) => void): HTMLElement {
+  const counts = new Map<string, number>();
+  for (const note of notes) {
+    for (const tag of new Set(note.tags)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+  }
+
+  const bar = createElement("div", "archive-filters");
+  const trigger = createElement("button", "tag-trigger");
+  trigger.type = "button";
+  trigger.setAttribute("aria-haspopup", "dialog");
+  trigger.setAttribute("aria-expanded", "false");
+  const label = createElement("span", undefined, "태그 선택");
+  trigger.append(label);
+  const count = createElement("span", "archive-count", `전체 ${notes.length}편`);
+  count.setAttribute("role", "status");
+  const reset = createElement("button", "tag-reset", "초기화");
+  reset.type = "button";
+  reset.hidden = true;
+
+  const dialog = createElement("dialog", "tag-picker");
+  dialog.id = "archive-tag-picker";
+  dialog.dataset.swipeIgnore = "";
+  trigger.setAttribute("aria-controls", dialog.id);
+  const header = createElement("div", "tag-picker-header");
+  const heading = createElement("h3", undefined, "태그 선택");
+  heading.id = "tag-picker-title";
+  dialog.setAttribute("aria-labelledby", heading.id);
+  const close = createElement("button", "tag-close", "닫기");
+  close.type = "button";
+  close.autofocus = true;
+  header.append(heading, close);
+  const search = createElement("input", "tag-search");
+  search.type = "search";
+  search.placeholder = "태그 검색";
+  search.setAttribute("aria-label", search.placeholder);
+  const list = createElement("div", "tag-options");
+  const empty = createElement("p", "tag-empty", "일치하는 태그가 없습니다.");
+  empty.setAttribute("role", "status");
+  dialog.append(header, search, list);
+  bar.append(trigger, count, reset, dialog);
+
+  let active: string | null = null;
+  function select(tag: string | null): void {
+    active = tag;
+    label.textContent = tag === null ? "태그 선택" : `#${tag}`;
+    trigger.setAttribute("aria-label", tag === null ? "태그 선택" : `태그 선택, #${tag}`);
+    count.textContent = tag === null ? `전체 ${notes.length}편` : `관련 글 ${counts.get(tag)}편`;
+    reset.hidden = tag === null;
+    onSelect(tag);
+    if (dialog.open) dialog.close();
+    trigger.focus({ preventScroll: true });
+  }
+
+  const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b, "ko"));
+  function renderOptions(): void {
+    const query = search.value.trim().replace(/^#/, "").toLowerCase();
+    const matches = tags.filter(tag => tag.toLowerCase().includes(query));
+    const options: (string | null)[] = query ? matches : [null, ...matches];
+    list.replaceChildren(...options.map(tag => {
+      const option = createElement("button", "tag-option");
+      option.type = "button";
+      option.setAttribute("aria-pressed", String(tag === active));
+      option.append(
+        createElement("span", undefined, tag === null ? "전체" : `#${tag}`),
+        createElement("small", undefined, `${tag === null ? notes.length : counts.get(tag)}편`),
+      );
+      option.addEventListener("click", () => select(tag));
+      return option;
+    }));
+    if (!options.length) list.append(empty);
+    list.scrollTop = 0;
+  }
+
+  // 검색 키보드가 화면을 가릴 때도 패널과 목록을 실제 보이는 영역 안에 둔다.
+  const position = (): void => {
+    const viewport = window.visualViewport;
+    const height = viewport?.height ?? window.innerHeight;
+    const top = viewport?.offsetTop ?? 0;
+    const rect = trigger.getBoundingClientRect();
+    const below = top + height - rect.bottom - 16;
+    const above = rect.top - top - 16;
+    const placeAbove = below < 280 && above > below;
+    dialog.style.setProperty("--picker-left", `${rect.left}px`);
+    dialog.style.setProperty("--picker-top", `${placeAbove ? rect.top - 8 : rect.bottom + 8}px`);
+    dialog.style.setProperty("--picker-space", `${Math.max(0, placeAbove ? above : below)}px`);
+    dialog.style.setProperty("--sheet-bottom", `${Math.max(0, window.innerHeight - top - height)}px`);
+    dialog.style.setProperty("--sheet-height", `${height * 0.67}px`);
+    dialog.classList.toggle("tag-picker--above", placeAbove);
+  };
+  trigger.addEventListener("click", () => {
+    search.value = "";
+    renderOptions();
+    dialog.showModal();
+    position();
+    trigger.setAttribute("aria-expanded", "true");
+    window.addEventListener("resize", position);
+    window.visualViewport?.addEventListener("resize", position);
+    window.visualViewport?.addEventListener("scroll", position);
+  });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    window.removeEventListener("resize", position);
+    window.visualViewport?.removeEventListener("resize", position);
+    window.visualViewport?.removeEventListener("scroll", position);
+    trigger.setAttribute("aria-expanded", "false");
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  });
+  dialog.addEventListener("click", event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) {
+      dialog.close();
+    }
+  });
+  close.addEventListener("click", () => dialog.close());
+  reset.addEventListener("click", () => select(null));
+  search.addEventListener("input", renderOptions);
+  return bar;
+}
+
 function createPublicArchive(): HTMLElement {
   const initialLimit = 2;
   const section = createElement("section", "content-section archive-section");
@@ -1728,49 +1851,32 @@ function createPublicArchive(): HTMLElement {
 
   // 기록이 늘어나거나 태그 필터를 걸어도 번호가 바뀌지 않도록, 가장 오래된 기록을 01번으로 고정한다.
   const recordNumbers = publicRecordNumbers(publicContent.notes);
-  const tags = Array.from(new Set(archiveNotes.flatMap((note) => note.tags))).sort();
-  const filters = createElement("div", "archive-filters");
-  filters.setAttribute("role", "group");
-  filters.setAttribute("aria-label", "기록 태그 필터");
   const results = createElement("div", "note-list");
   results.id = "public-note-list";
-  results.setAttribute("aria-live", "polite");
   const toggle = createElement("button", "archive-toggle");
   toggle.type = "button";
   toggle.setAttribute("aria-controls", results.id);
-  let activeTag = "all";
+  let activeTag: string | null = null;
   let expanded = Boolean(project);
 
   const renderResults = (): void => {
-    const filteredNotes =
-      activeTag === "all"
-        ? archiveNotes
-        : archiveNotes.filter((note) => note.tags.includes(activeTag));
-    const visibleNotes = expanded ? filteredNotes : filteredNotes.slice(0, initialLimit);
+    const tag = activeTag;
+    const filteredNotes = tag === null ? archiveNotes : archiveNotes.filter(note => note.tags.includes(tag));
+    const visibleNotes = activeTag !== null || expanded ? filteredNotes : filteredNotes.slice(0, initialLimit);
     results.replaceChildren(
       ...visibleNotes.map((note) => createNoteCard(note, recordNumbers.get(note.id) ?? 0)),
     );
     const remaining = Math.max(filteredNotes.length - initialLimit, 0);
-    toggle.hidden = remaining === 0;
+    toggle.hidden = activeTag !== null || remaining === 0;
     toggle.setAttribute("aria-expanded", String(expanded));
     toggle.textContent = expanded ? "기록 접기" : `기록 ${remaining}개 더 보기`;
-    filters.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.tag === activeTag));
-    });
   };
 
-  for (const tag of ["all", ...tags]) {
-    const label = tag === "all" ? "전체" : `#${tag}`;
-    const button = createElement("button", "filter-button", label);
-    button.type = "button";
-    button.dataset.tag = tag;
-    button.addEventListener("click", () => {
-      activeTag = tag;
-      expanded = false;
-      renderResults();
-    });
-    filters.append(button);
-  }
+  const filters = createArchiveTagPicker(archiveNotes, tag => {
+    activeTag = tag;
+    expanded = Boolean(project);
+    renderResults();
+  });
   toggle.addEventListener("click", () => {
     expanded = !expanded;
     renderResults();
@@ -2610,6 +2716,7 @@ function setupReveals(root: HTMLElement): void {
 let renderedRoute: Route | null = null;
 
 function render({ announce = false, restoreHistory = false }: RenderOptions = {}): void {
+  document.querySelector<HTMLDialogElement>(".tag-picker[open]")?.close();
   closeActiveNoteModal?.({ syncHistory: false });
   closeActivePhaseModal?.({ syncHistory: false });
   livingValuesDrawerCleanup?.();
