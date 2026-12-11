@@ -631,11 +631,12 @@ export function createKnowledgeMap({
   let selectedId: string | null = graphNodes[0]?.id ?? null;
   // 가리키는 동안에는 그 기록의 이웃을 미리 보여 주고, 선택은 바꾸지 않는다.
   let hoveredId: string | null = null;
+  let connectionAnchorId: string | null = selectedId;
   let visibleIndexCount = INDEX_PAGE_SIZE;
 
   const placeTitles = (): void => {
     const zoomed = svg.classList.contains("is-zoomed");
-    const anchor = nodeElements.get(selectedId ?? "")?.core.getBoundingClientRect();
+    const anchor = nodeElements.get(connectionAnchorId ?? "")?.core.getBoundingClientRect();
     const candidates: Array<{
       id: string;
       title: SVGTextElement;
@@ -770,6 +771,8 @@ export function createKnowledgeMap({
     // 가리키는 동안에만 나머지를 흐리게 한다. 선택만 한 상태에서는 지도 전체가 또렷하게 남는다.
     const hovering = hoveredId !== null && visibleIds.has(hoveredId);
     const focusId = hovering ? hoveredId : selectedId;
+    // 관계선과 이웃 제목의 우선순위가 같은 노드를 기준으로 움직인다.
+    connectionAnchorId = focusId;
     let visibleEdgeCount = 0;
     const connectedIds = new Set<string>();
     for (const line of edgeElements.values()) {

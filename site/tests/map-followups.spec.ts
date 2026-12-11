@@ -259,3 +259,58 @@ test("연결이 많은 프로젝트의 SVG 제목이 겹치지 않고 모바일�
     await fixture.close();
   }
 });
+
+test("다른 노드를 가리킬 때 그 노드에 가까운 이웃 제목을 먼저 표시한다", async ({ page }) => {
+  const hoveredId = records[8].id;
+  const leftId = records[2].id;
+  const rightId = records[3].id;
+  const fixture = await startFixture({
+    ...withProject,
+    edges: [
+      ...withProject.edges,
+      { source: hoveredId, target: leftId, type: "supports" },
+      { source: hoveredId, target: rightId, type: "supports" },
+    ],
+  });
+  try {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto(fixture.url);
+    await page.getByRole("combobox", { name: "노드 종류" }).selectOption("all");
+    await page.getByRole("region", { name: "공개 프로젝트 목록" })
+      .getByRole("button", { name: "프로젝트: Synthetic project" }).click();
+    await page.mouse.move(0, 0);
+
+    // 제목 두 개를 겹쳐 두고 프로젝트와 가리킬 기록을 서로 반대편에 놓는다.
+    const otherPositions = Object.fromEntries(records
+      .filter(({ id }) => id !== hoveredId && id !== leftId && id !== rightId)
+      .map(({ id }, index) => [id, `${100 + index * 130} 550`]));
+    await page.locator(".knowledge-map-svg").evaluate((svg, positions) => {
+      for (const [id, position] of Object.entries(positions)) {
+        svg.querySelector(`[data-node-id="${id}"]`)?.setAttribute("transform", `translate(${position})`);
+      }
+    }, {
+      ...otherPositions,
+      [projectId]: "130 180",
+      [hoveredId]: "805 180",
+      [leftId]: "390 400",
+      [rightId]: "415 400",
+    });
+    const node = (id: string) => page.locator(`.knowledge-map-node[data-node-id="${id}"]`);
+    const title = (id: string) => node(id).locator(".knowledge-map-node-title");
+    await node(hoveredId).locator(".knowledge-map-node-core").hover();
+    await expect(node(hoveredId)).toHaveClass(/is-hovered/);
+    await expect(node(projectId)).toHaveClass(/is-selected/);
+    await expect(title(projectId)).toHaveCSS("opacity", "1");
+    await expect(title(hoveredId)).toHaveCSS("opacity", "1");
+    await expect(title(rightId)).toHaveCSS("opacity", "1");
+    await expect(title(leftId)).toHaveCSS("opacity", "0");
+    await expect(page.locator(".knowledge-map-connections .knowledge-map-connection-button")).toHaveCount(8);
+
+    await page.mouse.move(0, 0);
+    await expect(node(hoveredId)).not.toHaveClass(/is-hovered/);
+    await expect(title(leftId)).toHaveCSS("opacity", "1");
+    await expect(title(rightId)).toHaveCSS("opacity", "0");
+  } finally {
+    await fixture.close();
+  }
+});
