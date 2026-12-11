@@ -3,6 +3,7 @@
   "title": "CORCOIDUM OS note frontmatter",
   "description": "Obsidian-compatible common metadata. Validation is implemented without external dependencies in automation/validate_notes.py.",
   "type": "object",
+  "patternProperties": {"^repo[_]url$": false},
   "required": ["id", "title", "created", "updated", "classification", "visibility", "publish_state", "tags"],
   "properties": {
     "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
@@ -13,7 +14,11 @@
     "visibility": {"enum": ["local", "private", "public"]},
     "publish_state": {"enum": ["draft", "review", "approved", "published", "archived"]},
     "tags": {"type": "array", "items": {"type": "string", "minLength": 1}},
-    "note_kind": {"enum": ["glossary"]},
+    "note_kind": {"enum": ["glossary", "project"]},
+    "project_status": {"enum": ["seed", "growing", "paused", "shipped"]},
+    "problem": {"$ref": "#/$defs/project_line"},
+    "boundary": {"$ref": "#/$defs/project_line"},
+    "next_step": {"$ref": "#/$defs/project_line"},
     "aliases": {
       "description": "Glossary notes only. Substring matched against approved note bodies. Korean technical terms are commonly two syllables (폴백), so the floor is 2; wrong matches are caught by reviewing the context snippet in content/public/glossary.json.",
       "type": "array",
@@ -43,6 +48,18 @@
     "reviewed_revision": {"type": "string", "format": "date-time"},
     "published_at": {"type": "string", "format": "date-time"},
     "source_note": {"type": "string", "minLength": 1}
+  },
+  "$defs": {
+    "project_line": {
+      "type": "string",
+      "maxLength": 120,
+      "not": {"pattern": "[\\n\\r\\v\\f\\u001c-\\u001e\\u0085\\u2028\\u2029]"}
+    }
+  },
+  "if": {"required": ["note_kind"], "properties": {"note_kind": {"const": "project"}}},
+  "then": {"required": ["project_status"]},
+  "else": {
+    "properties": {"project_status": false, "problem": false, "boundary": false, "next_step": false}
   },
   "additionalProperties": true
 }

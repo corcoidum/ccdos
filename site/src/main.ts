@@ -1,6 +1,7 @@
 import content from "../../content/public/index.json";
 import glossaryArtifact from "../../content/public/glossary.json";
 import graph from "../../content/public/graph.json";
+import projectsArtifact from "../../content/public/projects.json";
 import {
   glossarySegments,
   isTermSegment,
@@ -34,6 +35,17 @@ type PrimaryRoute = "/os" | "/garden" | "/lab" | "/projects" | "/graph";
 type ValueRoute = "/hope" | "/trust" | "/mercy" | "/love";
 type Route = PrimaryRoute | ValueRoute;
 type ValueTag = "hope" | "trust" | "mercy" | "love";
+
+type PublicProject = {
+  id: string;
+  title: string;
+  project_status: "seed" | "growing" | "paused" | "shipped";
+  updated: string;
+  problem?: string;
+  boundary?: string;
+  next_step?: string;
+  related_records: string[];
+};
 
 type HeroAction = {
   label: string;
@@ -110,6 +122,8 @@ type ViewTransitionDocument = Document & {
 
 const publicContent = content as PublicContent;
 const publicGraph = graph as PublicGraph;
+const publicProjects = projectsArtifact as { generated: string | null; projects: PublicProject[] };
+const projectsById = new Map(publicProjects.projects.map((project) => [project.id, project]));
 const publicNotesById = new Map(publicContent.notes.map((note) => [note.id, note]));
 const publicGlossary = glossaryArtifact as PublicGlossary;
 const glossaryTermsById = new Map(publicGlossary.terms.map((term) => [term.id, term]));
@@ -365,30 +379,36 @@ function renderWithTransition(options: RenderOptions, direction: NavigationDirec
   render(options);
 }
 
-function navigate(route: Route, direction?: NavigationDirection): void {
+function navigate(route: Route, direction?: NavigationDirection, suffix = ""): void {
   const from = currentRoute();
-  if (window.location.pathname === route) {
+  const destination = route + suffix;
+  if (window.location.pathname === route && !suffix) {
+    const hasProjectFilter = route === "/garden" && new URLSearchParams(window.location.search).has("project");
     closeActiveNoteModal?.({ syncHistory: false });
     closeActivePhaseModal?.({ syncHistory: false });
     if (window.location.search || window.location.hash) {
-      window.history.replaceState({}, "", route);
+      window.history.replaceState({}, "", destination);
+    }
+    if (hasProjectFilter) {
+      render({ announce: true });
+      return;
     }
     window.scrollTo({ top: 0, behavior: "auto" });
     return;
   }
-  window.history.pushState({}, "", route);
+  window.history.pushState({}, "", destination);
   renderWithTransition({ announce: true }, direction ?? routeDirection(from, route));
 }
 
-function createRouteLink(route: Route, label: string, className: string): HTMLAnchorElement {
+function createRouteLink(route: Route, label: string, className: string, suffix = ""): HTMLAnchorElement {
   const link = createElement("a", className, label);
-  link.href = route;
+  link.href = route + suffix;
   link.addEventListener("click", (event) => {
     if (!isPlainLeftClick(event)) {
       return;
     }
     event.preventDefault();
-    navigate(route);
+    navigate(route, undefined, suffix);
   });
   return link;
 }
@@ -439,11 +459,13 @@ function formatDate(timestamp: string): string {
   );
 }
 
-function createSectionHeading(eyebrow: string, title: string, description: string): HTMLElement {
+function createSectionHeading(
+  eyebrow: string, title: string, description: string, level: "h2" | "h3" = "h2",
+): HTMLElement {
   const heading = createElement("header", "section-heading");
   heading.append(
     createElement("p", "eyebrow", eyebrow),
-    createElement("h2", undefined, title),
+    createElement(level, undefined, title),
     createElement("p", "section-description", description),
   );
   return heading;
@@ -599,6 +621,55 @@ function createJourneySteps(): HTMLOListElement {
   return list;
 }
 
+function createNowSection(): HTMLElement {
+  const section = createElement("section", "content-section now-section");
+  const heading = createElement("header", "section-heading");
+  const title = createElement("h2", undefined, "NOW");
+  title.id = "now-title";
+  section.setAttribute("aria-labelledby", title.id);
+  heading.append(title);
+  if (publicProjects.generated) {
+    const time = createElement("time", undefined, formatDate(publicProjects.generated));
+    time.dateTime = publicProjects.generated;
+    const date = createElement("p", "section-description", "기준일 ");
+    date.append(time);
+    heading.append(date);
+  }
+
+  const columns = createElement("div", "now-columns");
+  const growing = createElement("div");
+  const projects = publicProjects.projects.filter(({ project_status }) => project_status === "growing").slice(0, 3);
+  growing.append(createElement("h3", undefined, "진행 중인 프로젝트"));
+  if (projects.length) {
+    const list = createElement("ul", "now-list");
+    for (const project of projects) {
+      const item = createElement("li");
+      item.append(createRouteLink("/projects", project.title, "text-link", `#project-${project.id}`));
+      list.append(item);
+    }
+    growing.append(list);
+  } else {
+    growing.append(createElement("p", "section-description", "공개된 진행 중 프로젝트가 없습니다."));
+  }
+
+  const recent = createElement("div");
+  recent.append(createElement("h3", undefined, "최신 공개 기록"));
+  if (publicContent.notes.length) {
+    const list = createElement("ul", "now-list");
+    for (const note of publicContent.notes.slice(0, 3)) {
+      const item = createElement("li");
+      item.append(createRouteLink("/garden", note.title, "text-link", `?note=${note.id}`));
+      list.append(item);
+    }
+    recent.append(list);
+  } else {
+    recent.append(createElement("p", "section-description", "공개된 기록이 없습니다."));
+  }
+  columns.append(growing, recent);
+  section.append(heading, columns);
+  return section;
+}
+
 function renderOs(): HTMLElement {
   const page = createElement("div", "page page--os");
   page.append(
@@ -618,6 +689,7 @@ function renderOs(): HTMLElement {
       note: "안전과 privacy review는 모든 여정의 기반입니다. 필요한 사람에게만, 필요한 만큼.",
       showCredo: true,
     }),
+    createNowSection(),
   );
 
   const journey = createElement("section", "content-section journey-section");
@@ -1600,13 +1672,26 @@ function createPublicArchive(): HTMLElement {
   const section = createElement("section", "content-section archive-section");
   section.id = "public-notes";
   section.tabIndex = -1;
+  const projectId = new URLSearchParams(window.location.search).get("project");
+  const project = projectId ? projectsById.get(projectId) : undefined;
   section.append(
     createSectionHeading(
       "APPROVED PUBLIC RECORDS",
-      "공개된 기록",
-      "승인 증적을 가진 공개 콘텐츠만 표시됩니다. 아직 자라지 않은 생각을 채우기 위해 가짜 기록을 만들지 않습니다.",
+      project ? `${project.title} 관련 기록` : "공개된 기록",
+      project
+        ? `관련 기록 ${project.related_records.length}편`
+        : "승인 증적을 가진 공개 콘텐츠만 표시됩니다. 아직 자라지 않은 생각을 채우기 위해 가짜 기록을 만들지 않습니다.",
     ),
   );
+  if (project) {
+    section.append(createRouteLink("/garden", "프로젝트 필터 해제", "text-link project-filter-clear", "#public-notes"));
+  }
+  const relatedIds = new Set(project?.related_records);
+  const archiveNotes = project ? publicContent.notes.filter((note) => relatedIds.has(note.id)) : publicContent.notes;
+  if (project && archiveNotes.length === 0) {
+    section.append(createElement("p", "section-description", "이 프로젝트에 연결된 공개 기록이 없습니다."));
+    return section;
+  }
 
   if (publicContent.notes.length === 0) {
     const empty = createElement("div", "seed-state");
@@ -1630,7 +1715,7 @@ function createPublicArchive(): HTMLElement {
 
   // 기록이 늘어나거나 태그 필터를 걸어도 번호가 바뀌지 않도록, 가장 오래된 기록을 01번으로 고정한다.
   const recordNumbers = publicRecordNumbers(publicContent.notes);
-  const tags = Array.from(new Set(publicContent.notes.flatMap((note) => note.tags))).sort();
+  const tags = Array.from(new Set(archiveNotes.flatMap((note) => note.tags))).sort();
   const filters = createElement("div", "archive-filters");
   filters.setAttribute("role", "group");
   filters.setAttribute("aria-label", "기록 태그 필터");
@@ -1641,13 +1726,13 @@ function createPublicArchive(): HTMLElement {
   toggle.type = "button";
   toggle.setAttribute("aria-controls", results.id);
   let activeTag = "all";
-  let expanded = false;
+  let expanded = Boolean(project);
 
   const renderResults = (): void => {
     const filteredNotes =
       activeTag === "all"
-        ? publicContent.notes
-        : publicContent.notes.filter((note) => note.tags.includes(activeTag));
+        ? archiveNotes
+        : archiveNotes.filter((note) => note.tags.includes(activeTag));
     const visibleNotes = expanded ? filteredNotes : filteredNotes.slice(0, initialLimit);
     results.replaceChildren(
       ...visibleNotes.map((note) => createNoteCard(note, recordNumbers.get(note.id) ?? 0)),
@@ -2010,6 +2095,53 @@ function renderGraph(): HTMLElement {
   return page;
 }
 
+function createProjectGrid(): HTMLElement {
+  const section = createElement("section", "content-section project-section");
+  section.id = "public-projects";
+  section.tabIndex = -1;
+  const heading = createElement("header", "section-heading");
+  const title = createElement("h2", undefined, "공개 프로젝트");
+  title.id = "public-projects-title";
+  section.setAttribute("aria-labelledby", title.id);
+  heading.append(title);
+  section.append(heading);
+  if (!publicProjects.projects.length) {
+    section.append(createElement("p", "section-description", "공개된 프로젝트가 없습니다."));
+    return section;
+  }
+
+  const grid = createElement("div", "project-grid");
+  for (const project of publicProjects.projects) {
+    const card = createElement("article", "project-card");
+    card.id = `project-${project.id}`;
+    card.tabIndex = -1;
+    const status = createElement("span", "project-status", project.project_status);
+    status.dataset.status = project.project_status;
+    const updated = createElement("time", undefined, formatDate(project.updated));
+    updated.dateTime = project.updated;
+    const date = createElement("span", undefined, "마지막 갱신 ");
+    date.append(updated);
+    const meta = createElement("p", "project-meta");
+    meta.append(status, date);
+    card.append(meta, createElement("h3", undefined, project.title));
+    for (const [label, value] of [["문제", project.problem], ["범위", project.boundary], ["다음 단계", project.next_step]]) {
+      if (value) {
+        const line = createElement("p", "project-detail");
+        line.append(createElement("strong", undefined, label), document.createTextNode(` ${value}`));
+        card.append(line);
+      }
+    }
+    const links = createElement("div", "project-links");
+    links.append(createRouteLink(
+      "/garden", `관련 기록 ${project.related_records.length}편`, "text-link", `?project=${project.id}#public-notes`,
+    ));
+    card.append(links);
+    grid.append(card);
+  }
+  section.append(grid);
+  return section;
+}
+
 function renderProjects(): HTMLElement {
   const page = createElement("div", "page page--projects");
   page.append(
@@ -2022,11 +2154,12 @@ function renderProjects(): HTMLElement {
       scene: "projects",
       imageAlt: "흩어져 떠다니는 점들을 그린 Projects 장식. 마우스를 올리면 점들이 제자리를 찾아 계단 모양의 구조로 정렬된다.",
       actions: [
-        { label: "대표 프로젝트 보기", href: "#case-study", style: "primary" },
+        { label: "공개 프로젝트 보기", href: "#public-projects", style: "primary" },
         { label: "Phase 여정 보기", href: "#roadmap", style: "secondary" },
       ],
       note: "공개 가능한 코드·문서·검증 결과만 포트폴리오 증거로 사용합니다.",
     }),
+    createProjectGrid(),
   );
 
   const caseStudy = createElement("section", "content-section case-study");
@@ -2064,6 +2197,13 @@ function renderProjects(): HTMLElement {
   );
   caseStudy.append(story, evidence);
 
+  const buildHistory = createElement("section", "site-build-history");
+  const historyHeading = createElement("header", "content-section section-heading");
+  const historyTitle = createElement("h2", undefined, "이 사이트를 만든 과정");
+  historyTitle.id = "site-build-history-title";
+  historyHeading.append(historyTitle);
+  buildHistory.setAttribute("aria-labelledby", historyTitle.id);
+
   const roadmap = createElement("section", "content-section roadmap-section");
   roadmap.id = "roadmap";
   roadmap.tabIndex = -1;
@@ -2072,6 +2212,7 @@ function renderProjects(): HTMLElement {
       "BUILDING IN PHASES",
       "작게 세우고, 검증하며 확장한 여정",
       "완료한 단계와 아직 결정하지 않은 다음 단계를 같은 언어로 투명하게 보여 줍니다.",
+      "h3",
     ),
   );
   const timeline = createElement("ol", "phase-timeline");
@@ -2095,7 +2236,8 @@ function renderProjects(): HTMLElement {
     timeline.append(item);
   }
   roadmap.append(timeline, createPhaseLegend());
-  page.append(caseStudy, roadmap);
+  buildHistory.append(historyHeading, roadmap);
+  page.append(caseStudy, buildHistory);
   return page;
 }
 

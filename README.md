@@ -36,7 +36,7 @@
 | 사람 승인 | `docs/governance/public-content-review.md` | 재식별 가능성·맥락 판단, checklist 완료 후 `approve` 라벨 | 자동화 |
 | 증적 기록 | `automation/apply_approval.py`, `Approval evidence` 워크플로 | 체크리스트 완료 확인, 라벨을 붙인 사람의 결정을 frontmatter에 기록, 승인 뒤 수정 시 증적 삭제 | 안전 여부 판단 |
 | 증적 무효화 | 검증기 규칙 | 승인 후 수정된 노트의 이전 검토 증적 재사용 차단 | — |
-| 결정론적 빌드 | `automation/build_public_content.py`, `automation/build_public_graph.py`, `automation/build_public_glossary.py` | `approved`·`published`만 `content/public/`의 `index.json`·`graph.json`·`glossary.json`으로 수집, `--check`로 재현성 검증 | 추론·자동 관계 생성 |
+| 결정론적 빌드 | `automation/build_public_*.py` | `approved`·`published` 노드를 `content/public/`의 `index.json`·`graph.json`·`glossary.json`·`projects.json`으로 수집, `--check`로 재현성 검증 | 추론·자동 관계 생성 |
 | 자동 집행 | GitHub Actions | 위 규칙을 통과하지 못하면 배포 차단 | — |
 
 같은 원칙이 답변 계층에도 적용됩니다. `/api/answer`는 승인된 공개 출처만 근거로 전달하고, 비밀값 부재·근거 부재·rate limit·일일 예산 초과·provider 오류·잘못된 인용 중 어느 하나라도 발생하면 **생성 없이 retrieval-only로 폴백**합니다. 지식 그래프도 사람이 frontmatter에 직접 선언한 관계만 edge가 되며, 자동 관계 추론은 하지 않습니다.
@@ -107,6 +107,7 @@ python automation/validate_notes.py
 python automation/build_public_content.py --check
 python automation/build_public_graph.py --check
 python automation/build_public_glossary.py --check
+python automation/build_public_projects.py --check
 
 # 전체 테스트와 lint
 python -m unittest discover -s tests -v
@@ -115,7 +116,7 @@ ruff check
 # 승인된 공개 index만 대상으로 하는 검색 (외부 LLM 호출 없음)
 python rag/search_public_wiki.py "automation"
 
-# 사이트 — typecheck, Playwright 68개, build
+# 사이트 — typecheck, Playwright, build
 cd site && npm ci && npm run typecheck && npm test && npm run build
 npm exec wrangler -- deploy --dry-run
 ```

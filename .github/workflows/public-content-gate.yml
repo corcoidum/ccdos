@@ -40,6 +40,8 @@ jobs:
         run: python automation/build_public_graph.py --check
       - name: Require current approved public glossary
         run: python automation/build_public_glossary.py --check
+      - name: Require current approved public projects
+        run: python automation/build_public_projects.py --check
       - name: Run automation tests
         run: python -m unittest discover -s tests -v
       - name: Gate on grounding eval pass rate
