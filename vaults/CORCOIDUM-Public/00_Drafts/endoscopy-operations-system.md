@@ -2,7 +2,7 @@
 id: endoscopy-operations-system
 title: ESops OS
 created: 2026-12-11T11:00:00Z
-updated: 2026-12-11T12:54:41Z
+updated: 2026-12-11T13:11:09Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
@@ -16,9 +16,15 @@ tags:
 relations:
   - target: a-week-after-the-check-came-closer
     type: related_to
+  - target: deciding-what-not-to-store
+    type: related_to
   - target: physician-decides-system-records
     type: related_to
+  - target: testing-the-boundary-before-the-feature
+    type: related_to
   - target: the-check-was-too-far
+    type: related_to
+  - target: what-comes-with-one-appointment
     type: related_to
   - target: what-must-not-be-decided-yet
     type: related_to
