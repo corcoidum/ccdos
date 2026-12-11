@@ -692,7 +692,7 @@ img {
 }
 
 .action-link:active,
-.filter-button:active,
+.archive-tag-trigger:active,
 .portal-row:active {
   transform: translateY(1px);
   transition-duration: 60ms;
@@ -1412,27 +1412,267 @@ img {
   line-height: 1.85;
 }
 
-.archive-filters {
+/* 공개 기록 태그 필터: 닫혀 있을 때는 한 줄, 고를 때만 목록이 열린다. */
+.archive-filter-bar {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 36px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-width: 0;
+  margin-bottom: 20px;
 }
 
-.filter-button {
-  min-height: 44px;
-  padding: 8px 4px;
+.archive-tag-trigger {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ivory-strong);
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+}
+
+.archive-tag-trigger:hover,
+.archive-tag-trigger[aria-expanded="true"] {
+  border-color: var(--gold-soft);
+  background: var(--night-raised);
+}
+
+.archive-tag-trigger[data-active="true"] {
+  border-color: var(--gold-soft);
+  color: var(--gold-soft);
+}
+
+.archive-tag-trigger-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-tag-trigger-caret {
+  flex: none;
+  color: var(--muted);
+  font-size: 1.05em;
+  line-height: 1;
+  transition: transform 160ms ease;
+}
+
+.archive-tag-trigger[aria-expanded="true"] .archive-tag-trigger-caret {
+  transform: rotate(180deg);
+}
+
+.archive-filter-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.archive-filter-reset {
+  flex: none;
+  min-height: 48px;
+  padding: 0 4px;
   border: 0;
   border-bottom: 1px solid transparent;
-  color: var(--muted);
+  color: var(--muted-strong);
+  font: inherit;
+  font-size: 0.92rem;
   background: transparent;
   cursor: pointer;
 }
 
-.filter-button:hover,
-.filter-button[aria-pressed="true"] {
+.archive-filter-reset:hover {
+  color: var(--coral-bright);
+}
+
+.archive-filter-reset[hidden],
+.archive-tag-panel[hidden],
+.archive-tag-backdrop[hidden] {
+  display: none;
+}
+
+.archive-tag-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  width: min(380px, 100%);
+  max-height: min(440px, 70vh);
+  flex-direction: column;
+  padding: 16px 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--night-raised);
+  box-shadow: 0 24px 60px rgba(2, 18, 17, 0.6);
+}
+
+.archive-tag-panel:focus {
+  outline: none;
+}
+
+.archive-tag-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+}
+
+.archive-tag-panel-title {
+  margin: 0;
   color: var(--ivory-strong);
-  border-bottom-color: var(--gold-soft);
+  font-family: var(--serif);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* 데스크톱 팝업은 바깥 클릭·Esc로 닫으므로 닫기 버튼을 모바일 패널에만 보여 준다. */
+.archive-tag-panel-close {
+  display: none;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  color: var(--muted-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.archive-tag-search {
+  margin: 10px 18px 8px;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  color: var(--ivory);
+  font: inherit;
+  background: transparent;
+}
+
+.archive-tag-search::placeholder {
+  color: var(--muted);
+}
+
+.archive-tag-search:focus {
+  outline: none;
+  border-bottom-color: var(--coral-bright);
+}
+
+.archive-tag-options {
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.archive-tag-options li[hidden] {
+  display: none;
+}
+
+.archive-tag-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ivory);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.archive-tag-option:hover,
+.archive-tag-option:focus-visible {
+  background: var(--surface-hover);
+}
+
+.archive-tag-option[aria-pressed="true"] {
+  color: var(--gold-soft);
+}
+
+.archive-tag-option-name {
+  overflow-wrap: anywhere;
+}
+
+.archive-tag-option-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-tag-empty {
+  margin: 8px 18px 12px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 640px) {
+  .archive-filter-bar {
+    gap: 10px;
+  }
+
+  .archive-tag-trigger {
+    padding: 0 14px;
+  }
+
+  .archive-filter-count,
+  .archive-filter-reset {
+    font-size: 0.86rem;
+  }
+
+  .archive-tag-backdrop {
+    position: fixed;
+    z-index: 60;
+    inset: 0;
+    background: rgba(2, 18, 17, 0.62);
+  }
+
+  /* 모바일은 아래에서 올라오는 패널. 검색 키보드가 올라오면 보이는 영역 바로 위에 붙는다. */
+  .archive-tag-panel {
+    position: fixed;
+    z-index: 61;
+    top: auto;
+    right: 0;
+    bottom: var(--archive-sheet-bottom, 0px);
+    left: 0;
+    width: auto;
+    max-height: min(66dvh, calc(var(--archive-sheet-viewport, 100dvh) - 24px));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    overscroll-behavior: contain;
+  }
+
+  .archive-tag-panel-close {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .archive-tag-option {
+    min-height: 48px;
+  }
 }
 
 .note-list {
@@ -3630,8 +3870,7 @@ img {
   }
 
   .nav-link,
-  .footer-link,
-  .filter-button {
+  .footer-link {
     min-height: 48px;
   }
 

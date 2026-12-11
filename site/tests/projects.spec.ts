@@ -5,11 +5,18 @@ import type { PublicGraph } from "../src/graph-view";
 
 const updated = "2026-07-10T00:00:00Z";
 const generated = "2026-07-16T00:00:00Z";
+// 프로젝트 범위 태그 집계를 검증하도록, 프로젝트 밖 기록에만 붙은 태그를 하나 둔다.
+const recordTags: Record<string, string[]> = {
+  recent: ["synthetic", "outside"],
+  "linked-new": ["synthetic", "linked"],
+  "linked-old": ["synthetic", "linked", "older"],
+  old: ["synthetic", "outside"],
+};
 const records = ["recent", "linked-new", "linked-old", "old"].map((id) => ({
   id,
   title: `Synthetic record ${id}`,
   updated,
-  tags: ["synthetic"],
+  tags: recordTags[id],
   state: "approved",
   body: "Synthetic record body.",
 }));
@@ -137,6 +144,18 @@ test("프로젝트 카드, 대표 사례, 제작 과정은 순서대로 놓이�
   await expect(results.getByRole("button")).toHaveText(["Synthetic record linked-new", "Synthetic record linked-old"]);
   await page.reload();
   await expect(results.getByRole("button")).toHaveCount(2);
+
+  // 프로젝트 안에서는 그 프로젝트의 태그와 글만 집계하고, 초기화해도 프로젝트 범위를 유지한다.
+  await page.getByRole("button", { name: "태그 선택" }).click();
+  const tagPanel = page.getByRole("dialog", { name: "기록 태그 선택" });
+  await expect(tagPanel.locator(".archive-tag-option")).toHaveText(["전체2편", "#linked2편", "#older1편", "#synthetic2편"]);
+  await tagPanel.locator(".archive-tag-option", { hasText: "#older" }).click();
+  await expect(results.getByRole("button")).toHaveText(["Synthetic record linked-old"]);
+  await page.getByRole("button", { name: "초기화" }).click();
+  await expect(page).toHaveURL(/\/garden\?project=growing-one#public-notes$/);
+  await expect(page.getByRole("heading", { name: "Synthetic project One 관련 기록" })).toBeVisible();
+  await expect(results.getByRole("button")).toHaveText(["Synthetic record linked-new", "Synthetic record linked-old"]);
+
   await page.getByRole("link", { name: "프로젝트 필터 해제" }).click();
   await expect(page).toHaveURL(/\/garden#public-notes$/);
   await expect(results.getByRole("button", { name: "Synthetic record recent" })).toBeVisible();
