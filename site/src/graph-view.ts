@@ -197,6 +197,7 @@ type ViewSize = { width: number; height: number };
 const WIDE_VIEW: ViewSize = { width: 1000, height: 680 };
 const NARROW_VIEW: ViewSize = { width: 680, height: 680 };
 const TITLE_LIMIT = 18;
+const DENSE_NEIGHBOR_COUNT = 8;
 
 /** 연결이 많은 기록일수록 크게 그린다. */
 function nodeRadius(degree: number): number {
@@ -370,10 +371,16 @@ export function createKnowledgeMap({
   const graphNodesById = new Map(graphNodes.map((node) => [node.id, node]));
   // 좁은 화면에서는 정사각형 무대에 맞춰 배치해 점이 지나치게 작아지지 않게 한다.
   const view = window.matchMedia("(max-width: 760px)").matches ? NARROW_VIEW : WIDE_VIEW;
-  const visibleEdges = graph.edges.filter(
+  const graphEdges = graph.edges.filter(
     (edge) => graphNodeIds.has(edge.source) && graphNodeIds.has(edge.target),
   );
-  const layout = createLayout(graphNodes, visibleEdges, view);
+  const recordNodes = graphNodes.filter((node) => node.type === "note");
+  const recordIds = new Set(recordNodes.map((node) => node.id));
+  const recordEdges = graphEdges.filter(({ source, target }) => recordIds.has(source) && recordIds.has(target));
+  // 종류별로 배치를 보관해 숨겨진 프로젝트가 기록의 위치나 크기에 영향을 주지 않게 한다.
+  const recordLayout = createLayout(recordNodes, recordEdges, view);
+  let allLayout: GraphLayout | undefined;
+  let layout = recordLayout;
   const root = createElement("div", "knowledge-map-interface");
   root.dataset.swipeIgnore = "";
 
@@ -439,10 +446,7 @@ export function createKnowledgeMap({
   svg.append(definitions, viewport);
 
   const edgeElements = new Map<string, SVGLineElement>();
-  graph.edges.forEach((edge, index) => {
-    if (!layout.nodes.has(edge.source) || !layout.nodes.has(edge.target)) {
-      return;
-    }
+  graphEdges.forEach((edge, index) => {
     const line = createSvgElement("line");
     const key = `${edge.source}:${edge.target}:${edge.type}:${index}`;
     line.classList.add("knowledge-map-edge");
@@ -459,13 +463,9 @@ export function createKnowledgeMap({
     viewport.append(line);
   });
 
-  const nodeElements = new Map<string, SVGGElement>();
+  const nodeElements = new Map<string, { group: SVGGElement; updateRadius: (radius: number) => void }>();
   graphNodes.forEach((node) => {
     const recordNumber = node.type === "note" ? recordNumbers.get(node.id) : undefined;
-    const position = layout.nodes.get(node.id);
-    if (!position) {
-      return;
-    }
     const group = createSvgElement("g");
     group.classList.add("knowledge-map-node");
     group.dataset.nodeId = node.id;
@@ -478,22 +478,14 @@ export function createKnowledgeMap({
     group.setAttribute("aria-label", node.type === "project" ? `프로젝트: ${node.label}` : `${recordNumber}. ${node.label}`);
     const halo = createSvgElement("circle");
     halo.classList.add("knowledge-map-node-halo");
-    halo.setAttribute("r", String(position.radius + 9));
-    const radius = position.radius;
     const core = createSvgElement(node.type === "project" ? "polygon" : "circle");
     core.classList.add("knowledge-map-node-core");
-    if (node.type === "project") {
-      core.setAttribute("points", `0,${-radius} ${radius},0 0,${radius} ${-radius},0`);
-    } else {
-      core.setAttribute("r", String(radius));
-    }
     group.append(halo, core);
-    if (recordNumber !== undefined) {
-      const label = createSvgElement("text");
+    const label = recordNumber === undefined ? null : createSvgElement("text");
+    if (label) {
       label.classList.add("knowledge-map-node-number");
       label.setAttribute("text-anchor", "middle");
       label.setAttribute("dominant-baseline", "central");
-      label.style.fontSize = `${Math.max(10, radius * 0.6).toFixed(1)}px`;
       label.textContent = String(recordNumber).padStart(2, "0");
       group.append(label);
     }
@@ -501,16 +493,27 @@ export function createKnowledgeMap({
     const title = createSvgElement("text");
     title.classList.add("knowledge-map-node-title");
     title.setAttribute("text-anchor", "middle");
-    title.setAttribute("y", String(position.radius + 18));
     title.setAttribute("aria-hidden", "true");
     title.textContent = shortTitle(node.label);
     group.append(title);
-    nodeElements.set(node.id, group);
+    nodeElements.set(node.id, {
+      group,
+      updateRadius(radius) {
+        halo.setAttribute("r", String(radius + 9));
+        if (node.type === "project") {
+          core.setAttribute("points", `0,${-radius} ${radius},0 0,${radius} ${-radius},0`);
+        } else {
+          core.setAttribute("r", String(radius));
+        }
+        if (label) label.style.fontSize = `${Math.max(10, radius * 0.6).toFixed(1)}px`;
+        title.setAttribute("y", String(radius + 18));
+      },
+    });
     viewport.append(group);
   });
 
   const placeElements = (): void => {
-    for (const [nodeId, group] of nodeElements) {
+    for (const [nodeId, { group }] of nodeElements) {
       const position = layout.nodes.get(nodeId);
       if (position) {
         group.setAttribute("transform", `translate(${position.x.toFixed(1)} ${position.y.toFixed(1)})`);
@@ -529,7 +532,13 @@ export function createKnowledgeMap({
       line.setAttribute("y2", coordinates.y2.toFixed(1));
     }
   };
-  placeElements();
+  const placeLayout = (): void => {
+    for (const [nodeId, { radius }] of layout.nodes) {
+      nodeElements.get(nodeId)?.updateRadius(radius);
+    }
+    placeElements();
+  };
+  placeLayout();
 
   const zoomControls = createElement("div", "knowledge-map-zoom");
   zoomControls.setAttribute("role", "group");
@@ -702,6 +711,7 @@ export function createKnowledgeMap({
     const focusId = hovering ? hoveredId : selectedId;
     let visibleEdgeCount = 0;
     const connectedIds = new Set<string>();
+    const selectedNeighbors = new Set<string>();
     for (const line of edgeElements.values()) {
       const source = line.dataset.source ?? "";
       const target = line.dataset.target ?? "";
@@ -718,9 +728,16 @@ export function createKnowledgeMap({
         visibleEdgeCount += 1;
         if (source === focusId) connectedIds.add(target);
         if (target === focusId) connectedIds.add(source);
+        if (source === selectedId) selectedNeighbors.add(target);
+        if (target === selectedId) selectedNeighbors.add(source);
       }
     }
-    for (const [nodeId, group] of nodeElements) {
+    // 이웃이 많으면 상세 목록에서 전체 제목을 읽고, 지도에는 직접 확인하는 제목만 띄운다.
+    svg.classList.toggle(
+      "has-many-connections",
+      Math.max(connectedIds.size, selectedNeighbors.size) >= DENSE_NEIGHBOR_COUNT,
+    );
+    for (const [nodeId, { group }] of nodeElements) {
       const visible = visibleIds.has(nodeId);
       group.classList.toggle("is-hidden", !visible);
       group.classList.toggle("is-selected", nodeId === selectedId);
@@ -785,11 +802,11 @@ export function createKnowledgeMap({
     selectedId = nodeId;
     renderState();
     if (focusMapNode) {
-      nodeElements.get(nodeId)?.focus();
+      nodeElements.get(nodeId)?.group.focus();
     }
   }
 
-  for (const [nodeId, group] of nodeElements) {
+  for (const [nodeId, { group }] of nodeElements) {
     group.addEventListener("click", () => selectNode(nodeId));
     group.addEventListener("focus", () => selectNode(nodeId));
     group.addEventListener("keydown", (event) => {
@@ -816,7 +833,6 @@ export function createKnowledgeMap({
     visibleIndexCount = INDEX_PAGE_SIZE;
     renderState();
   });
-  kindSelect.addEventListener("change", renderState);
   relationSelect.addEventListener("change", () => {
     activeRelation = relationSelect.value as "all" | RelationType;
     renderState();
@@ -925,17 +941,17 @@ export function createKnowledgeMap({
     layout.tick(0.12);
     placeElements();
   });
-  const endGesture = (event: PointerEvent): void => {
-    if (!gesture || gesture.pointerId !== event.pointerId) {
-      return;
-    }
-    if (gesture.kind === "node") {
+  const clearGesture = (): void => {
+    if (gesture?.kind === "node") {
       gesture.node.pinned = false;
       gesture.node.vx = 0;
       gesture.node.vy = 0;
     }
     gesture = null;
     svg.classList.remove("is-panning", "is-dragging");
+  };
+  const endGesture = (event: PointerEvent): void => {
+    if (gesture?.pointerId === event.pointerId) clearGesture();
   };
   svg.addEventListener("pointerup", endGesture);
   svg.addEventListener("pointercancel", endGesture);
@@ -957,11 +973,7 @@ export function createKnowledgeMap({
     const { center, distance } = touchCenter(touches);
     pinch = { distance, center, origin: { x: camera.x, y: camera.y }, scale: camera.scale };
     // 한 손가락으로 시작한 이동·끌기는 두 손가락이 되는 순간 접는다.
-    if (gesture?.kind === "node") {
-      gesture.node.pinned = false;
-    }
-    gesture = null;
-    svg.classList.remove("is-panning", "is-dragging");
+    clearGesture();
     svg.classList.add("is-pinching");
     // 한 번 해 보면 안내는 더 필요 없다.
     canvas.classList.add("has-pinched");
@@ -1010,7 +1022,17 @@ export function createKnowledgeMap({
   svg.addEventListener("touchend", endTouch);
   svg.addEventListener("touchcancel", endTouch);
 
-  for (const [nodeId, group] of nodeElements) {
+  kindSelect.addEventListener("change", () => {
+    clearGesture();
+    hoveredId = null;
+    layout = kindSelect.value === "all"
+      ? (allLayout ??= createLayout(graphNodes, graphEdges, view))
+      : recordLayout;
+    placeLayout();
+    renderState();
+  });
+
+  for (const [nodeId, { group }] of nodeElements) {
     group.addEventListener("pointerenter", (event) => {
       if (event.pointerType !== "mouse" || gesture) {
         return;

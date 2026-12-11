@@ -145,7 +145,8 @@ graph build는 current public index를 선행 조건으로 확인한다. 같은 
 - incoming, outgoing, undirected connection과 동일 node 사이의 복수 relation type을 버리지 않는다.
 - Desktop SVG는 보조 시각화이며 전체 제목 HTML 목록과 상세 panel을 접근 가능한 canonical UI로 제공한다.
 - 작은 화면에서는 축소된 graph보다 기록 목록을 우선한다.
-- 노드 종류 필터는 기록만 기본으로 표시하고, ‘기록과 프로젝트’를 선택하면 두 종류를 함께 보여 준다. Living Value와 relation type 필터도 화면 표시를 제어한다.
+- 노드 종류 필터는 기록만 기본으로 표시하고, ‘기록과 프로젝트’를 선택하면 두 종류를 함께 보여 준다.
+- 노드 종류, Living Value, relation type 필터는 화면 표시만 바꾸며 산출물(`graph.json`)과 Markdown source를 변경하지 않는다.
 - SVG에서 프로젝트는 마름모로 표시한다. HTML 목록에서 프로젝트는 별도 묶음에 표시하며, 지도와 목록의 접근 가능한 이름은 `프로젝트:`로 시작한다. 기록 상세 모달에서도 연결된 프로젝트를 열 수 있다.
 
 결정 배경은 ADR-0007을 따른다. 이 route에서도 approved/published 경계, 사람 선언 관계, 정적 재현성 원칙은 그대로 유지된다.

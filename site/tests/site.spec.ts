@@ -598,6 +598,9 @@ test("/graph는 승인된 공개 node와 edge를 읽기 전용으로 탐색한�
 
   await expect(page).toHaveTitle("읽기 전용 지식 연결 지도 | CORCOIDUM OS");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("사람이 검토한 연결");
+  await expect(page.locator(".hero").getByText(
+    /승인된 공개 기록과 프로젝트.*자동 추론이나 비공개 지식은 이 지도에 들어오지 않습니다\./,
+  )).toBeVisible();
   await expect(page.locator(".knowledge-map-node:not(.is-hidden)")).toHaveCount(publicGraph.nodes.length);
   await expect(page.locator(".knowledge-map-edge:not(.is-hidden)")).toHaveCount(
     publicGraph.edges.length,
@@ -801,7 +804,7 @@ test("Map은 연결이 많은 기록을 크게 그리고 서로 겹치지 않게
   await page.goto("/graph");
 
   const degrees = new Map<string, number>();
-  for (const edge of graphArtifact.edges) {
+  for (const edge of publicGraph.edges) {
     degrees.set(edge.source, (degrees.get(edge.source) ?? 0) + 1);
     degrees.set(edge.target, (degrees.get(edge.target) ?? 0) + 1);
   }

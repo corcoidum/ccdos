@@ -2078,7 +2078,7 @@ function renderGraph(): HTMLElement {
       kicker: "PUBLIC KNOWLEDGE MAP",
       title: "사람이 검토한 연결을\n읽기 전용 지도로 봅니다.",
       description:
-        "승인된 공개 기록과 프로젝트를 사람이 선언한 관계로 탐색합니다.",
+        "승인된 공개 기록과 프로젝트를 사람이 선언한 관계로 탐색합니다. 자동 추론이나 비공개 지식은 이 지도에 들어오지 않습니다.",
       scene: "graph",
       imageAlt: "빛나는 점들이 선으로 이어진 연결망을 그린 Map 장식. 마우스를 올리면 선이 밝아지고 빛이 선을 따라 흐른다.",
       actions: [
