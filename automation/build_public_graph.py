@@ -1,4 +1,4 @@
-"""Build a deterministic note-to-note graph from approved public Markdown."""
+"""Build a deterministic graph of approved public records and projects."""
 
 from __future__ import annotations
 
@@ -10,13 +10,29 @@ from pathlib import Path
 try:
     from automation import build_public_content
     from automation.public_content import ParsedNote, load_public_notes, project_notes, record_notes
-    from automation.validate_notes import ID_PATTERN, PUBLISHABLE_STATES, RELATION_TYPES, is_utc_timestamp
+    from automation.validate_notes import (
+        ID_PATTERN,
+        PROJECT_KIND,
+        PROJECT_TO_RECORD_RELATION_TYPE,
+        PUBLISHABLE_STATES,
+        RECORD_TO_PROJECT_RELATION_TYPES,
+        RELATION_TYPES,
+        is_utc_timestamp,
+    )
 except ModuleNotFoundError:  # Direct execution: python automation/build_public_graph.py
     import build_public_content
     from public_content import ParsedNote, load_public_notes, project_notes, record_notes
-    from validate_notes import ID_PATTERN, PUBLISHABLE_STATES, RELATION_TYPES, is_utc_timestamp
+    from validate_notes import (
+        ID_PATTERN,
+        PROJECT_KIND,
+        PROJECT_TO_RECORD_RELATION_TYPE,
+        PUBLISHABLE_STATES,
+        RECORD_TO_PROJECT_RELATION_TYPES,
+        RELATION_TYPES,
+        is_utc_timestamp,
+    )
 
-GRAPH_VERSION = 2
+GRAPH_VERSION = 3
 MAX_RELATIONS_WARNING = 12
 NODE_FIELDS = {
     "id",
@@ -34,21 +50,46 @@ EDGE_FIELDS = {"source", "target", "type"}
 BACKLINK_FIELDS = {"source", "type"}
 
 
+def node_url(node_id: str, node_type: str) -> str:
+    if node_type == "project":
+        return f"/garden?project={node_id}#public-notes"
+    return f"/garden?note={node_id}"
+
+
+def add_related_notes(
+    related_by_id: dict[str, set[str]], node_types: dict[str, str], source: str, target: str, relation_type: str,
+) -> None:
+    # 프로젝트 쪽에는 양쪽에서 선언한 기록을 모으고, 기록 간에는 기존 related_to만 유지한다.
+    if node_types[target] == "note" and (node_types[source] == "project" or relation_type == "related_to"):
+        related_by_id[source].add(target)
+    if node_types[source] == "note" and (node_types[target] == "project" or relation_type == "related_to"):
+        related_by_id[target].add(source)
+
+
 def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
     """Create stable graph nodes and human-declared directed edges."""
     nodes: list[dict[str, object]] = []
     edges: list[dict[str, str]] = []
-    approved_notes = record_notes(notes)
-    project_ids = {note.metadata["id"] for note in project_notes(notes)}
+    approved_notes = [*record_notes(notes), *project_notes(notes)]
+    unpublished_project_ids = {
+        note.metadata["id"]
+        for note in notes
+        if note.metadata.get("note_kind") == PROJECT_KIND and note.metadata.get("publish_state") not in PUBLISHABLE_STATES
+    }
+    node_types = {
+        str(note.metadata["id"]): "project" if note.metadata.get("note_kind") == PROJECT_KIND else "note"
+        for note in approved_notes
+    }
     for note in approved_notes:
         metadata = note.metadata
         note_id = str(metadata["id"])
+        node_type = node_types[note_id]
         nodes.append(
             {
                 "id": note_id,
-                "type": "note",
+                "type": node_type,
                 "label": metadata["title"],
-                "url": f"/garden?note={note_id}",
+                "url": node_url(note_id, node_type),
                 "tags": sorted(str(tag) for tag in metadata["tags"]),
                 "state": metadata["publish_state"],
                 "updated": metadata["updated"],
@@ -58,8 +99,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
             }
         )
         for relation in metadata.get("relations", []):
-            # 기록에서 프로젝트로 향하는 관계는 projects.json에서 사용한다.
-            if relation["target"] in project_ids:
+            if relation["target"] in unpublished_project_ids:
                 continue
             edges.append(
                 {
@@ -80,9 +120,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
         raise ValueError("relations point outside the public graph: " + ", ".join(unknown))
     for edge in edges:
         backlinks_by_id[edge["target"]].append({"source": edge["source"], "type": edge["type"]})
-        if edge["type"] == "related_to":
-            related_by_id[edge["source"]].add(edge["target"])
-            related_by_id[edge["target"]].add(edge["source"])
+        add_related_notes(related_by_id, node_types, edge["source"], edge["target"], edge["type"])
     for node in nodes:
         node_id = str(node["id"])
         node["backlinks"] = sorted(
@@ -92,7 +130,7 @@ def build_payload_from_notes(notes: list[ParsedNote]) -> dict[str, object]:
         node["related_notes"] = sorted(related_by_id[node_id])
 
     payload: dict[str, object] = {"version": GRAPH_VERSION, "nodes": nodes, "edges": edges}
-    validate_graph_payload(payload, {str(note.metadata["id"]) for note in approved_notes})
+    validate_graph_payload(payload, node_types)
     return payload
 
 
@@ -100,7 +138,7 @@ def build_payload(source: Path) -> dict[str, object]:
     return build_payload_from_notes(load_public_notes(source))
 
 
-def validate_graph_payload(payload: object, expected_node_ids: set[str] | None = None) -> None:
+def validate_graph_payload(payload: object, expected_node_types: dict[str, str] | None = None) -> None:
     """Validate the generated artifact without adding a JSON Schema dependency."""
     if not isinstance(payload, dict) or set(payload) != {"version", "nodes", "edges"}:
         raise ValueError("graph root must contain only version, nodes, and edges")
@@ -111,7 +149,7 @@ def validate_graph_payload(payload: object, expected_node_ids: set[str] | None =
     if not isinstance(nodes, list) or not isinstance(edges, list):
         raise ValueError("graph nodes and edges must be arrays")
 
-    node_ids: set[str] = set()
+    node_types: dict[str, str] = {}
     backlinks_by_id: dict[str, list[tuple[str, str]]] = {}
     related_by_id: dict[str, list[str]] = {}
     previous_node_id: str | None = None
@@ -121,14 +159,17 @@ def validate_graph_payload(payload: object, expected_node_ids: set[str] | None =
         node_id = node["id"]
         if not isinstance(node_id, str) or not ID_PATTERN.fullmatch(node_id):
             raise ValueError(f"node[{index}] has an invalid id")
-        if node_id in node_ids:
+        if node_id in node_types:
             raise ValueError(f"duplicate graph node id: {node_id}")
         if previous_node_id is not None and node_id < previous_node_id:
             raise ValueError("graph nodes must be sorted by id")
-        if node["type"] != "note" or not isinstance(node["label"], str) or not node["label"].strip():
-            raise ValueError(f"node[{index}] must be a labeled note")
-        if node["url"] != f"/garden?note={node_id}":
-            raise ValueError(f"node[{index}] url must match its public note id")
+        node_type = node["type"]
+        if node_type not in ("note", "project"):
+            raise ValueError(f"node[{index}] type must be note or project")
+        if not isinstance(node["label"], str) or not node["label"].strip():
+            raise ValueError(f"node[{index}] must have a non-empty label")
+        if node["url"] != node_url(node_id, node_type):
+            raise ValueError(f"node[{index}] url must match its public {node_type} id")
         tags = node["tags"]
         if not isinstance(tags, list) or not tags or any(not isinstance(tag, str) or not tag for tag in tags):
             raise ValueError(f"node[{index}] tags must be a non-empty string array")
@@ -162,17 +203,18 @@ def validate_graph_payload(payload: object, expected_node_ids: set[str] | None =
 
         backlinks_by_id[node_id] = backlink_keys
         related_by_id[node_id] = related_notes
-        node_ids.add(node_id)
+        node_types[node_id] = node_type
         previous_node_id = node_id
 
-    if expected_node_ids is not None and node_ids != expected_node_ids:
-        raise ValueError("graph node ids do not match the approved public source")
+    if expected_node_types is not None and node_types != expected_node_types:
+        raise ValueError("graph node ids or types do not match the approved public source")
 
+    node_ids = node_types.keys()
     for node_id, backlinks in backlinks_by_id.items():
         if any(source not in node_ids or source == node_id or relation_type not in RELATION_TYPES for source, relation_type in backlinks):
             raise ValueError(f"node id={node_id} has an invalid backlink reference")
     for node_id, related_notes in related_by_id.items():
-        if any(related_id not in node_ids or related_id == node_id for related_id in related_notes):
+        if any(node_types.get(related_id) != "note" or related_id == node_id for related_id in related_notes):
             raise ValueError(f"node id={node_id} has an invalid related note reference")
 
     seen_edges: set[tuple[str, str, str]] = set()
@@ -196,10 +238,13 @@ def validate_graph_payload(payload: object, expected_node_ids: set[str] | None =
             raise ValueError(f"edge[{index}] must not reference its source")
         if relation_type not in RELATION_TYPES:
             raise ValueError(f"edge[{index}] has an unsupported relation type")
+        if node_types[source] == "project":
+            if node_types[target] != "note" or relation_type != PROJECT_TO_RECORD_RELATION_TYPE:
+                raise ValueError(f"edge[{index}] from a project must be related_to a note")
+        elif node_types[target] == "project" and relation_type not in RECORD_TO_PROJECT_RELATION_TYPES:
+            raise ValueError(f"edge[{index}] to a project must be demonstrates, implemented_by, or supports")
         expected_backlinks[target].append((source, relation_type))
-        if relation_type == "related_to":
-            expected_related[source].add(target)
-            expected_related[target].add(source)
+        add_related_notes(expected_related, node_types, source, target, relation_type)
         seen_edges.add(edge_key)
         previous_edge = edge_key
 
@@ -207,7 +252,7 @@ def validate_graph_payload(payload: object, expected_node_ids: set[str] | None =
         if backlinks_by_id[node_id] != sorted(expected_backlinks[node_id]):
             raise ValueError(f"node id={node_id} backlinks do not match graph edges")
         if related_by_id[node_id] != sorted(expected_related[node_id]):
-            raise ValueError(f"node id={node_id} related_notes do not match related_to edges")
+            raise ValueError(f"node id={node_id} related_notes do not match graph edges")
 
 
 def collect_graph_warnings(notes: list[ParsedNote]) -> list[str]:
@@ -239,14 +284,14 @@ def public_index_is_current(notes: list[ParsedNote], index_path: Path) -> bool:
     return build_public_content.output_matches(index_path, expected)
 
 
-def validate_existing_graph(output: Path, expected_node_ids: set[str]) -> None:
+def validate_existing_graph(output: Path, expected_node_types: dict[str, str]) -> None:
     if not output.is_file():
         raise ValueError("generated public graph is missing")
     try:
         payload = json.loads(output.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ValueError("generated public graph is not valid JSON") from error
-    validate_graph_payload(payload, expected_node_ids)
+    validate_graph_payload(payload, expected_node_types)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -264,9 +309,9 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"public content gate failed: approved-content index is missing or stale: {args.index}")
         payload = build_payload_from_notes(notes)
         rendered = render_payload(payload)
-        expected_node_ids = {str(node["id"]) for node in payload["nodes"]}
         if args.check:
-            validate_existing_graph(args.output, expected_node_ids)
+            expected_node_types = {node["id"]: node["type"] for node in payload["nodes"]}
+            validate_existing_graph(args.output, expected_node_types)
     except (OSError, UnicodeError, ValueError) as error:
         print(f"FAIL: {error}")
         return 1
