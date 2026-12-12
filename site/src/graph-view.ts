@@ -335,6 +335,27 @@ function overlaps(first: DOMRectReadOnly, second: DOMRectReadOnly): boolean {
     first.top < second.bottom && second.top < first.bottom;
 }
 
+// 아래와 위를 먼저 살피고, 선택한 제목은 좌우의 빈자리까지 찾는다.
+function titleSlot(node: DOMRect, { width, height }: DOMRect, obstacles: DOMRect[], direct: boolean): DOMRect | undefined {
+  const x = node.x + node.width / 2 - width / 2;
+  const y = node.y + node.height / 2 - height / 2;
+  const free = (box: DOMRect) => !obstacles.some((other) => overlaps(other, box));
+  for (const shift of direct ? [0, -0.2, 0.2, -0.4, 0.4, -0.5, 0.5] : [0]) {
+    for (const top of [node.bottom + 3, node.top - height - 3]) {
+      const box = new DOMRect(x + width * shift, top, width, height);
+      if (free(box)) return box;
+    }
+  }
+  if (direct) {
+    for (const shift of [0, -0.5, 0.5, -1, 1]) {
+      for (const left of [node.right + 3, node.left - width - 3]) {
+        const box = new DOMRect(left, y + height * shift, width, height);
+        if (free(box)) return box;
+      }
+    }
+  }
+}
+
 function directionSymbol(direction: RelationDirection): string {
   return direction === "incoming" ? "←" : direction === "outgoing" ? "→" : "↔";
 }
@@ -464,6 +485,7 @@ export function createKnowledgeMap({
   const nodeElements = new Map<string, {
     group: SVGGElement;
     core: SVGGeometryElement;
+    label: SVGTextElement | null;
     title: SVGTextElement;
     updateRadius: (radius: number) => void;
   }>();
@@ -501,6 +523,7 @@ export function createKnowledgeMap({
     nodeElements.set(node.id, {
       group,
       core,
+      label,
       title,
       updateRadius(radius) {
         halo.setAttribute("r", String(radius + 9));
@@ -513,7 +536,6 @@ export function createKnowledgeMap({
           const size = view === NARROW_VIEW ? Math.max(14, radius * 0.8) : Math.max(10, radius * 0.6);
           label.style.fontSize = `${size.toFixed(1)}px`;
         }
-        title.setAttribute("y", String(radius + 18));
       },
     });
     viewport.append(group);
@@ -647,41 +669,44 @@ export function createKnowledgeMap({
   const placeTitles = (): void => {
     const zoomed = svg.classList.contains("is-zoomed");
     const compact = svg.clientWidth < 480 && !zoomed;
-    const anchor = nodeElements.get(connectionAnchorId ?? "")?.core.getBoundingClientRect();
+    const anchor = nodeElements.get(connectionAnchorId ?? "")?.group.transform.baseVal.getItem(0).matrix;
+    const obstacles: DOMRect[] = [];
     const candidates: Array<{
       id: string;
       title: SVGTextElement;
       box: DOMRect;
+      node: DOMRect;
       priority: number;
       distance: number;
     }> = [];
-    // 제목을 표시하기 전에 화면 좌표를 한 번에 읽는다. opacity 0인 제목도 측정할 수 있다.
-    for (const [id, { group, core, title }] of nodeElements) {
+    // 지도 좌표로 측정하면 확대 배율과 직전 제목 위치에 영향을 받지 않는다.
+    for (const [id, { group, core, label, title }] of nodeElements) {
       if (group.classList.contains("is-hidden")) continue;
+      const { e: x, f: y } = group.transform.baseVal.getItem(0).matrix;
+      const marker = (label ?? core).getBBox();
+      obstacles.push(new DOMRect(x + marker.x - 2, y + marker.y - 2, marker.width + 4, marker.height + 4));
       const isDirect = id === selectedId || id === hoveredId || group === document.activeElement;
       // 작은 지도에서는 번호를 가리지 않도록 선택한 제목은 아래 상세에 두고 확대하면 지도에도 표시한다.
       if (compact && id !== hoveredId) continue;
       const isNeighbor = group.classList.contains("is-connected");
       if (!isDirect && !isNeighbor && (!zoomed || group.classList.contains("is-muted"))) continue;
       const priority = isDirect ? 0 : isNeighbor ? 1 : 2;
-      let distance = 0;
-      if (priority === 1 && anchor) {
-        const box = core.getBoundingClientRect();
-        distance = Math.hypot(
-          box.x + box.width / 2 - anchor.x - anchor.width / 2,
-          box.y + box.height / 2 - anchor.y - anchor.height / 2,
-        );
-      }
-      candidates.push({ id, title, box: title.getBoundingClientRect(), priority, distance });
+      const distance = priority === 1 && anchor ? Math.hypot(x - anchor.e, y - anchor.f) : 0;
+      const bounds = core.getBBox();
+      const node = new DOMRect(x + bounds.x, y + bounds.y, bounds.width, bounds.height);
+      const text = title.getBBox();
+      const box = new DOMRect(x + text.x, y + text.y, text.width, text.height);
+      candidates.push({ id, title, box, node, priority, distance });
     }
     candidates.sort((a, b) => a.priority - b.priority || a.distance - b.distance || (a.id < b.id ? -1 : 1));
 
     const occupied: DOMRect[] = [];
     const shown = new Set<SVGTextElement>();
-    for (const { title, box, priority } of candidates) {
-      // 선택·가리키기·포커스 제목은 유지하고, 나머지는 이미 배치한 제목과 충돌하면 숨긴다.
-      if (priority > 0 && occupied.some((placed) => overlaps(placed, box))) continue;
-      occupied.push(box);
+    for (const { title, box, node, priority } of candidates) {
+      const slot = titleSlot(node, box, obstacles, priority === 0);
+      if (!slot || occupied.some((placed) => overlaps(placed, slot))) continue;
+      occupied.push(slot);
+      title.setAttribute("transform", `translate(${slot.x - box.x} ${slot.y - box.y})`);
       shown.add(title);
     }
     for (const { title } of nodeElements.values()) {

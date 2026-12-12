@@ -2127,6 +2127,7 @@ img {
   stroke: var(--night-deep);
   stroke-width: 4px;
   paint-order: stroke;
+  transition: none;
   font-size: calc(13px / var(--map-zoom, 1));
   font-weight: 600;
   opacity: 0;
