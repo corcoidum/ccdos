@@ -1,3 +1,4 @@
+import { createElement } from "./dom";
 import { publicRecordNumbers, type PublicNote } from "./search";
 
 export type RelationType =
@@ -38,6 +39,7 @@ type GraphConnection<T> = {
 type KnowledgeMapOptions = {
   graph: PublicGraph;
   notes: PublicNote[];
+  restoreHistory: boolean;
   onOpenNote: (note: PublicNote, trigger: HTMLElement) => void;
   createProjectLink: (node: PublicGraphNode, label: string, className: string) => HTMLAnchorElement;
 };
@@ -103,28 +105,13 @@ const projectIncomingRelationLabels: Partial<Record<RelationType, string>> = {
 };
 
 const relationFilterLabels: Record<RelationType, string> = {
-  related_to: "related_to · 관련",
-  builds_on: "builds_on · 발전",
-  supports: "supports · 뒷받침",
-  demonstrates: "demonstrates · 사례",
-  implemented_by: "implemented_by · 구현",
-  uses: "uses · 사용",
+  related_to: "관련",
+  builds_on: "발전",
+  supports: "뒷받침",
+  demonstrates: "사례",
+  implemented_by: "구현",
+  uses: "사용",
 };
-
-function createElement<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) {
-    element.className = className;
-  }
-  if (text !== undefined) {
-    element.textContent = text;
-  }
-  return element;
-}
 
 function createSvgElement<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -348,6 +335,27 @@ function overlaps(first: DOMRectReadOnly, second: DOMRectReadOnly): boolean {
     first.top < second.bottom && second.top < first.bottom;
 }
 
+// 아래와 위를 먼저 살피고, 선택한 제목은 좌우의 빈자리까지 찾는다.
+function titleSlot(node: DOMRect, { width, height }: DOMRect, obstacles: DOMRect[], direct: boolean): DOMRect | undefined {
+  const x = node.x + node.width / 2 - width / 2;
+  const y = node.y + node.height / 2 - height / 2;
+  const free = (box: DOMRect) => !obstacles.some((other) => overlaps(other, box));
+  for (const shift of direct ? [0, -0.2, 0.2, -0.4, 0.4, -0.5, 0.5] : [0]) {
+    for (const top of [node.bottom + 3, node.top - height - 3]) {
+      const box = new DOMRect(x + width * shift, top, width, height);
+      if (free(box)) return box;
+    }
+  }
+  if (direct) {
+    for (const shift of [0, -0.5, 0.5, -1, 1]) {
+      for (const left of [node.right + 3, node.left - width - 3]) {
+        const box = new DOMRect(left, y + height * shift, width, height);
+        if (free(box)) return box;
+      }
+    }
+  }
+}
+
 function directionSymbol(direction: RelationDirection): string {
   return direction === "incoming" ? "←" : direction === "outgoing" ? "→" : "↔";
 }
@@ -359,6 +367,7 @@ function valueTagFor(tags: readonly string[]): ValueTag | null {
 export function createKnowledgeMap({
   graph,
   notes,
+  restoreHistory,
   onOpenNote,
   createProjectLink,
 }: KnowledgeMapOptions): HTMLElement {
@@ -388,15 +397,17 @@ export function createKnowledgeMap({
   const root = createElement("div", "knowledge-map-interface");
   root.dataset.swipeIgnore = "";
 
+  const heading = createElement("h1", undefined, "Map");
+  heading.id = "page-title";
+  heading.tabIndex = -1;
   const controls = createElement("div", "knowledge-map-controls");
   const kindField = createElement("label", "knowledge-map-field");
-  kindField.append(createElement("span", undefined, "노드 종류"));
   const kindSelect = createElement("select", "knowledge-map-select");
-  kindSelect.append(new Option("기록만", "note"), new Option("기록과 프로젝트", "all"));
+  kindSelect.setAttribute("aria-label", "노드 종류");
+  kindSelect.append(new Option("기록만", "note"), new Option("기록+프로젝트", "all"));
   kindField.append(kindSelect);
 
   const valueField = createElement("label", "knowledge-map-field");
-  valueField.append(createElement("span", undefined, "Living Value"));
   const valueSelect = createElement("select", "knowledge-map-select");
   valueSelect.setAttribute("aria-label", "Living Value 필터");
   valueSelect.append(new Option("모든 가치", "all"));
@@ -406,7 +417,6 @@ export function createKnowledgeMap({
   valueField.append(valueSelect);
 
   const relationField = createElement("label", "knowledge-map-field");
-  relationField.append(createElement("span", undefined, "Relation"));
   const relationSelect = createElement("select", "knowledge-map-select");
   relationSelect.setAttribute("aria-label", "Relation type 필터");
   relationSelect.append(new Option("모든 관계", "all"));
@@ -417,7 +427,12 @@ export function createKnowledgeMap({
 
   const status = createElement("p", "knowledge-map-status");
   status.setAttribute("aria-live", "polite");
-  controls.append(kindField, valueField, relationField, status);
+  const reset = createElement("button", "map-filter-reset", "초기화");
+  reset.type = "button";
+  reset.setAttribute("aria-label", "지도 필터 초기화");
+  const fields = createElement("div", "map-filters");
+  fields.append(kindField, valueField, relationField);
+  controls.append(heading, status, fields, reset);
 
   const mapLayout = createElement("div", "knowledge-map-layout");
   const visualColumn = createElement("div", "knowledge-map-visual-column");
@@ -470,6 +485,7 @@ export function createKnowledgeMap({
   const nodeElements = new Map<string, {
     group: SVGGElement;
     core: SVGGeometryElement;
+    label: SVGTextElement | null;
     title: SVGTextElement;
     updateRadius: (radius: number) => void;
   }>();
@@ -507,6 +523,7 @@ export function createKnowledgeMap({
     nodeElements.set(node.id, {
       group,
       core,
+      label,
       title,
       updateRadius(radius) {
         halo.setAttribute("r", String(radius + 9));
@@ -515,8 +532,10 @@ export function createKnowledgeMap({
         } else {
           core.setAttribute("r", String(radius));
         }
-        if (label) label.style.fontSize = `${Math.max(10, radius * 0.6).toFixed(1)}px`;
-        title.setAttribute("y", String(radius + 18));
+        if (label) {
+          const size = view === NARROW_VIEW ? Math.max(14, radius * 0.8) : Math.max(10, radius * 0.6);
+          label.style.fontSize = `${size.toFixed(1)}px`;
+        }
       },
     });
     viewport.append(group);
@@ -566,27 +585,34 @@ export function createKnowledgeMap({
   // 지도 뒤의 은하수. 장식이라 화면 낭독기에는 숨긴다.
   const galaxyHost = createElement("div", "knowledge-map-galaxy");
   galaxyHost.setAttribute("aria-hidden", "true");
-  const touchHint = createElement("p", "knowledge-map-touch-hint", "두 손가락으로 벌리거나 오므려 확대·축소하고, 두 손가락으로 끌어 옮깁니다.");
+  const touchHint = createElement("p", "knowledge-map-touch-hint", "두 손가락으로 확대·이동");
   touchHint.setAttribute("aria-hidden", "true");
-  const wheelHint = createElement("p", "knowledge-map-wheel-hint", "마우스 휠로 확대·축소하고, 끌어서 옮깁니다.");
+  const wheelHint = createElement("p", "knowledge-map-wheel-hint", "휠로 확대하고 드래그로 이동하세요.");
   wheelHint.setAttribute("aria-hidden", "true");
   canvas.append(galaxyHost, svg, zoomControls, touchHint, wheelHint);
 
   const legend = createElement("ul", "knowledge-map-legend");
   for (const [className, label] of [
-    ["is-directed", "화살표 · 선언된 방향 관계"],
-    ["is-undirected", "점선 · related_to 양방향 해석"],
+    ["is-directed", "연결 방향"],
+    ["is-undirected", "양방향 연결"],
   ]) {
     const item = createElement("li");
     item.append(createElement("span", `knowledge-map-legend-line ${className}`), document.createTextNode(label));
     legend.append(item);
   }
 
-  const indexHeading = createElement("h3", "knowledge-map-index-title", "공개 기록 목록");
+  const guide = createElement("details", "map-guide");
+  guide.append(
+    createElement("summary", undefined, "지도 읽는 법"),
+    createElement("p", undefined, "사람이 직접 연결한 공개 기록과 프로젝트만 표시하는 읽기 전용 지도입니다. 자동으로 관계를 추론하지 않습니다."),
+    createElement("p", undefined, "원은 기록, 마름모는 프로젝트입니다. 숫자는 Garden의 기록 번호이며 화살표는 연결 방향, 점선은 양방향 관계를 뜻합니다."),
+    createElement("p", undefined, "점이나 목록에서 항목을 고르면 원문과 직접 연결된 항목을 확인할 수 있습니다. 관계 필터는 연결선만 바꾸며 연결이 없는 기록도 남습니다."),
+  );
+  const indexHeading = createElement("h2", "knowledge-map-index-title", "공개 기록 목록");
   const indexList = createElement("ol", "knowledge-map-index");
   indexList.id = "knowledge-map-index-list";
   const projectIndex = createElement("section");
-  const projectHeading = createElement("h3", "knowledge-map-index-title", "공개 프로젝트 목록");
+  const projectHeading = createElement("h2", "knowledge-map-index-title", "공개 프로젝트 목록");
   projectHeading.id = "knowledge-map-project-index-title";
   projectIndex.setAttribute("aria-labelledby", projectHeading.id);
   const projectList = createElement("ul", "knowledge-map-index knowledge-map-index--projects");
@@ -619,16 +645,22 @@ export function createKnowledgeMap({
   indexMoreButton.type = "button";
   indexMoreButton.setAttribute("aria-controls", indexList.id);
   indexFooter.append(indexProgress, indexMoreButton);
-  visualColumn.append(canvas, legend, indexHeading, indexList, indexFooter, projectIndex);
+  const keys = createElement("div", "map-keys");
+  keys.append(legend, guide);
+  visualColumn.append(canvas, keys);
+  const directory = createElement("div", "map-directory");
+  directory.append(indexHeading, indexList, indexFooter, projectIndex);
 
   const details = createElement("aside", "knowledge-map-details");
   details.setAttribute("aria-live", "polite");
-  mapLayout.append(visualColumn, details);
+  details.setAttribute("aria-label", "선택한 항목");
+  mapLayout.append(visualColumn, details, directory);
   root.append(controls, mapLayout);
 
-  let activeValue = "all";
-  let activeRelation: "all" | RelationType = "all";
-  let selectedId: string | null = graphNodes[0]?.id ?? null;
+  // 처음부터 이웃 기록을 따라갈 수 있도록 연결된 기록 중 가장 최근 글을 고른다.
+  const connectedRecords = new Set(recordEdges.flatMap(({ source, target }) => [source, target]));
+  let selectedId: string | null = recordNodes.find(({ id }) => connectedRecords.has(id))?.id
+    ?? recordNodes[0]?.id ?? null;
   // 가리키는 동안에는 그 기록의 이웃을 미리 보여 주고, 선택은 바꾸지 않는다.
   let hoveredId: string | null = null;
   let connectionAnchorId: string | null = selectedId;
@@ -636,39 +668,45 @@ export function createKnowledgeMap({
 
   const placeTitles = (): void => {
     const zoomed = svg.classList.contains("is-zoomed");
-    const anchor = nodeElements.get(connectionAnchorId ?? "")?.core.getBoundingClientRect();
+    const compact = svg.clientWidth < 480 && !zoomed;
+    const anchor = nodeElements.get(connectionAnchorId ?? "")?.group.transform.baseVal.getItem(0).matrix;
+    const obstacles: DOMRect[] = [];
     const candidates: Array<{
       id: string;
       title: SVGTextElement;
       box: DOMRect;
+      node: DOMRect;
       priority: number;
       distance: number;
     }> = [];
-    // 제목을 표시하기 전에 화면 좌표를 한 번에 읽는다. opacity 0인 제목도 측정할 수 있다.
-    for (const [id, { group, core, title }] of nodeElements) {
+    // 지도 좌표로 측정하면 확대 배율과 직전 제목 위치에 영향을 받지 않는다.
+    for (const [id, { group, core, label, title }] of nodeElements) {
       if (group.classList.contains("is-hidden")) continue;
+      const { e: x, f: y } = group.transform.baseVal.getItem(0).matrix;
+      const marker = (label ?? core).getBBox();
+      obstacles.push(new DOMRect(x + marker.x - 2, y + marker.y - 2, marker.width + 4, marker.height + 4));
       const isDirect = id === selectedId || id === hoveredId || group === document.activeElement;
+      // 작은 지도에서는 번호를 가리지 않도록 선택한 제목은 아래 상세에 두고 확대하면 지도에도 표시한다.
+      if (compact && id !== hoveredId) continue;
       const isNeighbor = group.classList.contains("is-connected");
       if (!isDirect && !isNeighbor && (!zoomed || group.classList.contains("is-muted"))) continue;
       const priority = isDirect ? 0 : isNeighbor ? 1 : 2;
-      let distance = 0;
-      if (priority === 1 && anchor) {
-        const box = core.getBoundingClientRect();
-        distance = Math.hypot(
-          box.x + box.width / 2 - anchor.x - anchor.width / 2,
-          box.y + box.height / 2 - anchor.y - anchor.height / 2,
-        );
-      }
-      candidates.push({ id, title, box: title.getBoundingClientRect(), priority, distance });
+      const distance = priority === 1 && anchor ? Math.hypot(x - anchor.e, y - anchor.f) : 0;
+      const bounds = core.getBBox();
+      const node = new DOMRect(x + bounds.x, y + bounds.y, bounds.width, bounds.height);
+      const text = title.getBBox();
+      const box = new DOMRect(x + text.x, y + text.y, text.width, text.height);
+      candidates.push({ id, title, box, node, priority, distance });
     }
     candidates.sort((a, b) => a.priority - b.priority || a.distance - b.distance || (a.id < b.id ? -1 : 1));
 
     const occupied: DOMRect[] = [];
     const shown = new Set<SVGTextElement>();
-    for (const { title, box, priority } of candidates) {
-      // 선택·가리키기·포커스 제목은 유지하고, 나머지는 이미 배치한 제목과 충돌하면 숨긴다.
-      if (priority > 0 && occupied.some((placed) => overlaps(placed, box))) continue;
-      occupied.push(box);
+    for (const { title, box, node, priority } of candidates) {
+      const slot = titleSlot(node, box, obstacles, priority === 0);
+      if (!slot || occupied.some((placed) => overlaps(placed, slot))) continue;
+      occupied.push(slot);
+      title.setAttribute("transform", `translate(${slot.x - box.x} ${slot.y - box.y})`);
       shown.add(title);
     }
     for (const { title } of nodeElements.values()) {
@@ -688,7 +726,7 @@ export function createKnowledgeMap({
   const visibleNodes = (): PublicGraphNode[] =>
     graphNodes.filter(
       (node) => (kindSelect.value === "all" || node.type === "note") &&
-        (activeValue === "all" || node.tags.includes(activeValue)),
+        (valueSelect.value === "all" || node.tags.includes(valueSelect.value)),
     );
 
   const visibleRecords = (): PublicGraphNode[] => visibleNodes().filter((node) => node.type === "note");
@@ -706,9 +744,13 @@ export function createKnowledgeMap({
     const meta = createElement(
       "p",
       "knowledge-map-detail-meta",
-      `${node.state} · ${new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(node.published_at ?? node.updated))}`,
+      (node.published_at ?? node.updated).slice(0, 10).replaceAll("-", "."),
     );
-    const title = createElement("h3", "knowledge-map-detail-title", node.label);
+    const title = createElement("h2", "knowledge-map-detail-title", node.label);
+    const label = node.type === "project"
+      ? "선택한 프로젝트"
+      : `선택한 기록 ${String(recordNumbers.get(node.id)).padStart(2, "0")}`;
+    meta.prepend(createElement("strong", undefined, label));
     const tags = createElement("div", "tag-list");
     for (const tag of node.tags) {
       tags.append(createElement("span", "tag", `#${tag}`));
@@ -723,12 +765,12 @@ export function createKnowledgeMap({
       openAction.addEventListener("click", () => onOpenNote(note, openAction));
     }
 
-    const connectionHeading = createElement("h4", "knowledge-map-connections-title", "직접 연결");
+    const connectionHeading = createElement("h3", "knowledge-map-connections-title", "직접 연결");
     const connectionList = createElement("ul", "knowledge-map-connections");
     const connections = connectionsForNode(graph, graphNodesById, node.id).filter(
       (connection) =>
         visibleIds.has(connection.node.id) &&
-        (activeRelation === "all" || connection.type === activeRelation),
+        (relationSelect.value === "all" || connection.type === relationSelect.value),
     );
     if (connections.length === 0) {
       connectionList.append(
@@ -757,7 +799,6 @@ export function createKnowledgeMap({
       }
     }
     details.replaceChildren(
-      createElement("p", "eyebrow", node.type === "project" ? "선택된 프로젝트" : "선택된 기록"),
       meta,
       title,
       tags,
@@ -782,7 +823,7 @@ export function createKnowledgeMap({
       const visible =
         visibleIds.has(source) &&
         visibleIds.has(target) &&
-        (activeRelation === "all" || type === activeRelation);
+        (relationSelect.value === "all" || type === relationSelect.value);
       const active = visible && (source === focusId || target === focusId);
       line.classList.toggle("is-hidden", !visible);
       line.classList.toggle("is-active", active);
@@ -847,19 +888,36 @@ export function createKnowledgeMap({
         `공개 기록 ${nextCount}개 더 보기, ${remainingCount}개 남음`,
       );
     }
-    const projectStatus = kindSelect.value === "all" ? ` · 공개 프로젝트 ${projectCount}개` : "";
-    status.textContent = `승인된 공개 기록 ${filteredNodes.length}개${projectStatus} · 표시 관계 ${visibleEdgeCount}개`;
+    const projectStatus = kindSelect.value === "all" ? ` · 프로젝트 ${projectCount}개` : "";
+    status.textContent = `기록 ${filteredNodes.length}편${projectStatus} · 연결 ${visibleEdgeCount}개`;
+    reset.hidden = kindSelect.value === "note" && valueSelect.value === "all" && relationSelect.value === "all";
     renderDetails(visibleIds);
+  };
+
+  // 각 방문 항목에만 지도의 선택과 필터, 펼친 범위를 기억한다.
+  const remember = (): void => {
+    const map = {
+      kind: kindSelect.value, value: valueSelect.value, relation: relationSelect.value,
+      selectedId, visibleIndexCount,
+    };
+    history.replaceState({ ...history.state, map }, "");
   };
 
   function selectNode(nodeId: string, focusMapNode = false): void {
     if (!visibleNodeIds().has(nodeId)) {
       return;
     }
-    selectedId = nodeId;
-    renderState();
+    if (selectedId !== nodeId) {
+      selectedId = nodeId;
+      renderState();
+      remember();
+    } else {
+      scheduleTitleLayout();
+    }
     if (focusMapNode) {
-      nodeElements.get(nodeId)?.group.focus();
+      nodeElements.get(nodeId)?.group.focus({ preventScroll: true });
+      // 목록에서 선택하면 지도와 첫 상세 행을 함께 볼 수 있는 위치로 돌아간다.
+      canvas.scrollIntoView({ block: "start" });
     }
   }
 
@@ -882,19 +940,16 @@ export function createKnowledgeMap({
     const moveFocusToNewItem = event.detail === 0;
     visibleIndexCount += INDEX_PAGE_SIZE;
     renderState();
+    remember();
     if (moveFocusToNewItem && firstNewNode) {
       indexButtons.get(firstNewNode.id)?.focus({ preventScroll: true });
     }
   });
   valueSelect.addEventListener("change", () => {
-    activeValue = valueSelect.value;
     visibleIndexCount = INDEX_PAGE_SIZE;
     renderState();
   });
-  relationSelect.addEventListener("change", () => {
-    activeRelation = relationSelect.value as "all" | RelationType;
-    renderState();
-  });
+  relationSelect.addEventListener("change", renderState);
 
   // ---- 확대·이동·끌기 ----
   const MIN_ZOOM = 0.6;
@@ -1082,7 +1137,7 @@ export function createKnowledgeMap({
   svg.addEventListener("touchend", endTouch);
   svg.addEventListener("touchcancel", endTouch);
 
-  kindSelect.addEventListener("change", () => {
+  const applyKind = (): void => {
     clearGesture();
     hoveredId = null;
     layout = kindSelect.value === "all"
@@ -1090,6 +1145,17 @@ export function createKnowledgeMap({
       : recordLayout;
     placeLayout();
     renderState();
+  };
+  kindSelect.addEventListener("change", applyKind);
+  fields.addEventListener("change", remember);
+  reset.addEventListener("click", () => {
+    kindSelect.value = "note";
+    valueSelect.value = "all";
+    relationSelect.value = "all";
+    visibleIndexCount = INDEX_PAGE_SIZE;
+    applyKind();
+    remember();
+    kindSelect.focus({ preventScroll: true });
   });
 
   for (const [nodeId, { group }] of nodeElements) {
@@ -1132,7 +1198,25 @@ export function createKnowledgeMap({
     });
 
   applyCamera();
-  renderState();
+  // 새로고침과 직접 진입은 기본 지도를 보여 주고, 뒤로가기와 앞으로가기만 복원한다.
+  const saved = restoreHistory ? history.state?.map : undefined;
+  if (saved) {
+    for (const [field, option] of [
+      [kindSelect, saved.kind],
+      [valueSelect, saved.value],
+      [relationSelect, saved.relation],
+    ] as const) {
+      if (Array.from(field.options).some(({ value }) => value === option)) field.value = option;
+    }
+    if (Number.isInteger(saved.visibleIndexCount) && saved.visibleIndexCount >= INDEX_PAGE_SIZE) {
+      visibleIndexCount = saved.visibleIndexCount;
+    }
+    if (graphNodesById.has(saved.selectedId)) selectedId = saved.selectedId;
+    applyKind();
+  } else {
+    renderState();
+    if (history.state?.map) remember();
+  }
   const titleResizeObserver = new ResizeObserver(() => {
     if (!svg.isConnected) {
       titleResizeObserver.disconnect();
