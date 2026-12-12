@@ -608,16 +608,6 @@ img {
   text-transform: uppercase;
 }
 
-.hero-credo {
-  max-width: 620px;
-  margin: 0 0 22px;
-  color: var(--ivory);
-  font-family: var(--latin-serif);
-  font-size: clamp(1.05rem, 1.55vw, 1.4rem);
-  font-style: italic;
-  line-height: 1.5;
-}
-
 .hero h1 {
   max-width: 780px;
   margin: 0;
@@ -731,15 +721,6 @@ img {
   aspect-ratio: 3 / 2;
 }
 
-/* OS desktop은 메시지와 지도를 한 화면에서 함께 읽는 원래의 균형을 유지한다. */
-.hero--os .hero-inner {
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-}
-
-.hero--os h1 {
-  font-size: clamp(2.35rem, 3vw, 3.15rem);
-}
-
 /* 3D 장식 hero: 테두리 상자 없이 배경에 녹아들고, 무대 비율은 그림과 같은 3:2를 쓴다. */
 .hero-visual.hero-visual--scene {
   overflow: visible;
@@ -779,25 +760,6 @@ img {
 
 .hero-stage.is-live .hero-stage-poster {
   opacity: 0;
-}
-
-.orbit-ring {
-  fill: none;
-  stroke-width: 1;
-  opacity: 0.4;
-}
-
-.orbit-ring--hope { stroke: var(--orbit-hope); }
-.orbit-ring--trust { stroke: var(--orbit-trust); }
-.orbit-ring--mercy { stroke: var(--orbit-mercy); }
-.orbit-ring--love { stroke: var(--orbit-love); }
-.orbit-moon--hope { fill: var(--orbit-hope); }
-.orbit-moon--trust { fill: var(--orbit-trust); }
-.orbit-moon--mercy { fill: var(--orbit-mercy); }
-.orbit-moon--love { fill: var(--orbit-love); }
-
-.orbit-spark {
-  fill: var(--ivory);
 }
 
 /* 장면마다 별가루에 섞이는 대표 색. */
@@ -961,37 +923,17 @@ img {
   text-wrap: pretty;
 }
 
-.now-section .section-heading {
-  align-items: center;
-}
-
-.now-columns,
 .project-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: clamp(16px, 3vw, 32px);
 }
 
-.now-columns > div {
-  border-top: 1px solid var(--line-strong);
-  padding-top: 16px;
-}
-
-.now-columns h3,
 .project-card h3 {
   margin: 0;
   color: var(--ivory-strong);
   font-family: var(--serif);
   font-size: 1.35rem;
-}
-
-.now-list {
-  margin: 12px 0 0;
-  padding-left: 1.15em;
-}
-
-.now-list li + li {
-  margin-top: 8px;
 }
 
 #public-projects,
@@ -1062,29 +1004,6 @@ img {
   padding-bottom: 0;
 }
 
-.journey-section {
-  display: block;
-  padding-top: clamp(72px, 8vw, 112px);
-  padding-bottom: clamp(72px, 8vw, 112px);
-  background: transparent;
-}
-
-.journey-section .section-heading {
-  display: grid;
-  width: 100%;
-  margin-bottom: 44px;
-}
-
-.journey-section .section-heading h2 {
-  font-size: clamp(2rem, 3vw, 3.15rem);
-}
-
-.journey-section .section-description {
-  margin-top: 0;
-  font-size: 1rem;
-  line-height: 1.9;
-}
-
 .journey-steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1152,8 +1071,7 @@ img {
   --value-accent: var(--value-hope);
   display: flex;
   flex-direction: column;
-  min-height: 260px;
-  padding: 28px 24px 30px;
+  padding: 24px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -1212,18 +1130,11 @@ img {
   line-height: 1.45;
 }
 
-.value-description {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.8;
-}
-
 .value-action {
   display: inline-block;
   align-self: flex-start;
   margin-top: auto;
-  padding-top: 24px;
+  padding-top: 6px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--line-strong);
   color: var(--gold-soft);
@@ -1283,14 +1194,6 @@ img {
   margin: 0;
   color: var(--muted);
   line-height: 1.85;
-}
-
-.dur-note {
-  margin: 28px 0 0;
-  color: var(--muted-strong);
-  font-family: var(--serif);
-  font-size: 1rem;
-  line-height: 1.7;
 }
 
 .portal-list {
@@ -3353,25 +3256,6 @@ img {
     font-size: clamp(2.4rem, 3.6vw, 3.15rem);
   }
 
-  .journey-section {
-    display: block;
-  }
-
-  .journey-section .section-heading {
-    display: grid;
-    grid-template-columns: minmax(280px, 0.85fr) minmax(320px, 1.15fr);
-    width: min(100%, var(--content));
-    margin-bottom: 42px;
-  }
-
-  .journey-section .section-heading .eyebrow {
-    grid-column: 1 / -1;
-  }
-
-  .journey-section .section-description {
-    margin-top: 0;
-  }
-
   .journey-steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -3412,10 +3296,6 @@ img {
     gap: 40px;
   }
 
-  .hero--os .hero-inner {
-    grid-template-columns: 1fr;
-  }
-
   .hero-copy {
     min-height: 0;
     max-width: 760px;
@@ -3442,14 +3322,6 @@ img {
 
   .section-heading .eyebrow {
     grid-column: auto;
-  }
-
-  .journey-section .section-heading {
-    display: block;
-  }
-
-  .journey-section .section-description {
-    margin-top: 18px;
   }
 
   .portal-row {
@@ -3616,11 +3488,6 @@ img {
     gap: 32px;
   }
 
-  .hero-credo {
-    margin-bottom: 24px;
-    font-size: 0.94rem;
-  }
-
   .hero h1 {
     font-size: clamp(2.1rem, 8.7vw, 2.55rem);
     line-height: 1.2;
@@ -3654,10 +3521,6 @@ img {
 
   .content-section {
     padding: 82px 0;
-  }
-
-  .journey-section {
-    width: var(--shell-width);
   }
 
   .section-heading {

@@ -30,14 +30,17 @@ import {
   searchPublicNotes,
   tokenize,
 } from "./search";
+import { createElement, createSectionHeading, formatDate } from "./dom";
+import { renderHome } from "./pages/home";
 import "./style.css";
+import "./styles/home.css";
 
 type PrimaryRoute = "/os" | "/garden" | "/lab" | "/projects" | "/graph";
 type ValueRoute = "/hope" | "/trust" | "/mercy" | "/love";
 type Route = PrimaryRoute | ValueRoute;
 type ValueTag = "hope" | "trust" | "mercy" | "love";
 
-type PublicProject = {
+export type PublicProject = {
   id: string;
   title: string;
   project_status: "seed" | "growing" | "paused" | "shipped";
@@ -58,15 +61,14 @@ type HeroScene = "orbit" | "garden" | "lab" | "projects" | "graph" | ValueTag;
 
 type HeroConfig = {
   routeName: string;
-  kicker: string;
+  kicker?: string;
   title: string;
   description: string;
   // hero 오른쪽의 마우스 반응형 3D 장식과, 그것을 글로 설명하는 대체 텍스트.
   scene: HeroScene;
   imageAlt: string;
   actions: HeroAction[];
-  note: string;
-  showCredo?: boolean;
+  note?: string;
 };
 
 type RouteDefinition = {
@@ -75,7 +77,7 @@ type RouteDefinition = {
   title: string;
 };
 
-type ValueSpaceConfig = {
+export type ValueSpaceConfig = {
   path: ValueRoute;
   tag: ValueTag;
   name: string;
@@ -204,21 +206,6 @@ if (!app) {
 }
 
 const appRoot: HTMLDivElement = app;
-
-function createElement<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) {
-    element.className = className;
-  }
-  if (text !== undefined) {
-    element.textContent = text;
-  }
-  return element;
-}
 
 function currentRoute(): Route {
   const normalizedPath = window.location.pathname.replace(/\/$/, "") || "/os";
@@ -407,6 +394,8 @@ function navigate(route: Route, direction?: NavigationDirection, suffix = ""): v
   renderWithTransition({ announce: true }, direction ?? routeDirection(from, route));
 }
 
+export type RouteLink = typeof createRouteLink;
+
 function createRouteLink(route: Route, label: string, className: string, suffix = ""): HTMLAnchorElement {
   const link = createElement("a", className, label);
   link.href = route + suffix;
@@ -464,57 +453,15 @@ function createExternalLink(href: string, label: string, className: string): HTM
   return link;
 }
 
-function formatDate(timestamp: string): string {
-  return new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "UTC" }).format(
-    new Date(timestamp),
-  );
-}
-
-function createSectionHeading(
-  eyebrow: string, title: string, description: string, level: "h2" | "h3" = "h2",
-): HTMLElement {
-  const heading = createElement("header", "section-heading");
-  heading.append(
-    createElement("p", "eyebrow", eyebrow),
-    createElement(level, undefined, title),
-    createElement("p", "section-description", description),
-  );
-  return heading;
-}
-
 const SVG_NS = "http://www.w3.org/2000/svg";
-const orbitValues: ReadonlyArray<{ key: ValueTag; name: string; meaning: string; radius: number; angle: number }> = [
-  { key: "hope", name: "H.OPE", meaning: "성장", radius: 110, angle: 0.4 },
-  { key: "trust", name: "T.RUST", meaning: "명확한 사고", radius: 157, angle: 2.2 },
-  { key: "mercy", name: "M.ERCY", meaning: "위로", radius: 203, angle: 3.9 },
-  { key: "love", name: "L.OVE", meaning: "일상", radius: 250, angle: 5.3 },
+const orbitValues: ReadonlyArray<{ key: ValueTag; name: string; meaning: string }> = [
+  { key: "hope", name: "H.OPE", meaning: "성장" },
+  { key: "trust", name: "T.RUST", meaning: "명확한 사고" },
+  { key: "mercy", name: "M.ERCY", meaning: "위로" },
+  { key: "love", name: "L.OVE", meaning: "일상" },
 ];
 let heroSceneCleanup: (() => void) | null = null;
 let heroSceneToken = 0;
-
-function createOrbitPoster(poster: SVGSVGElement): void {
-  const flatten = 0.47;
-  for (const value of orbitValues) {
-    const ring = document.createElementNS(SVG_NS, "ellipse");
-    ring.setAttribute("class", `orbit-ring orbit-ring--${value.key}`);
-    ring.setAttribute("cx", "300");
-    ring.setAttribute("cy", "200");
-    ring.setAttribute("rx", String(value.radius));
-    ring.setAttribute("ry", (value.radius * flatten).toFixed(1));
-    const moon = document.createElementNS(SVG_NS, "circle");
-    moon.setAttribute("class", `orbit-moon orbit-moon--${value.key}`);
-    moon.setAttribute("cx", (300 + Math.cos(value.angle) * value.radius).toFixed(1));
-    moon.setAttribute("cy", (200 - Math.sin(value.angle) * value.radius * flatten).toFixed(1));
-    moon.setAttribute("r", "5");
-    poster.append(ring, moon);
-  }
-  const spark = document.createElementNS(SVG_NS, "circle");
-  spark.setAttribute("class", "orbit-spark");
-  spark.setAttribute("cx", "300");
-  spark.setAttribute("cy", "200");
-  spark.setAttribute("r", "7");
-  poster.append(spark);
-}
 
 /** 3D를 쓸 수 없을 때 남는 정적 별가루. 자리는 수식으로 정해 언제나 같은 모양이다. */
 function createDustPoster(poster: SVGSVGElement): void {
@@ -538,15 +485,13 @@ function createHeroStage(scene: HeroScene, description: string): HTMLElement {
   stage.dataset.swipeIgnore = "";
 
   // 3D가 준비되기 전, 그리고 WebGL을 쓸 수 없는 기기에서 보이는 정적 그림.
-  const poster = document.createElementNS(SVG_NS, "svg");
-  poster.setAttribute("class", "hero-stage-poster");
-  poster.setAttribute("viewBox", "0 0 600 400");
-  poster.setAttribute("aria-hidden", "true");
-  stage.append(poster);
-
   let labels: Record<ValueTag, HTMLElement> | undefined;
   if (scene === "orbit") {
-    createOrbitPoster(poster);
+    const poster = createElement("img", "hero-stage-poster");
+    poster.alt = "";
+    poster.fetchPriority = "high";
+    poster.src = "/assets/home/orbit.webp";
+    stage.append(poster);
     labels = {} as Record<ValueTag, HTMLElement>;
     for (const value of orbitValues) {
       const label = createElement("span", `orbit-label orbit-label--${value.key}`, value.name);
@@ -556,11 +501,16 @@ function createHeroStage(scene: HeroScene, description: string): HTMLElement {
       stage.append(label);
     }
   } else {
+    const poster = document.createElementNS(SVG_NS, "svg");
+    poster.setAttribute("class", "hero-stage-poster");
+    poster.setAttribute("viewBox", "0 0 600 400");
+    poster.setAttribute("aria-hidden", "true");
+    stage.append(poster);
     createDustPoster(poster);
+    const hint = createElement("p", "hero-stage-hint", "마우스를 올려 보세요");
+    hint.setAttribute("aria-hidden", "true");
+    stage.append(hint);
   }
-  const hint = createElement("p", "hero-stage-hint", "마우스를 올려 보세요");
-  hint.setAttribute("aria-hidden", "true");
-  stage.append(hint);
 
   // 3D 코드는 화면이 그려진 뒤에 따로 불러온다. 그 사이 route가 바뀌면 붙이지 않는다.
   const token = ++heroSceneToken;
@@ -581,16 +531,7 @@ function createHero(config: HeroConfig): HTMLElement {
   const hero = createElement("section", `hero hero--${config.routeName}`);
   const inner = createElement("div", "hero-inner");
   const copy = createElement("div", "hero-copy");
-  copy.append(createElement("p", "eyebrow", config.kicker));
-  if (config.showCredo) {
-    copy.append(
-      createElement(
-        "p",
-        "hero-credo",
-        "Where hearts and codes coexist, the future of technology is human.",
-      ),
-    );
-  }
+  if (config.kicker) copy.append(createElement("p", "eyebrow", config.kicker));
   const title = createElement("h1", undefined, config.title);
   title.id = "page-title";
   title.tabIndex = -1;
@@ -598,7 +539,8 @@ function createHero(config: HeroConfig): HTMLElement {
 
   const actions = createElement("div", "hero-actions");
   config.actions.forEach((action) => actions.append(createActionLink(action)));
-  copy.append(actions, createElement("p", "hero-note", config.note));
+  copy.append(actions);
+  if (config.note) copy.append(createElement("p", "hero-note", config.note));
 
   const visual = createElement("figure", "hero-visual");
   const frame = createElement("div", "hero-frame");
@@ -611,163 +553,24 @@ function createHero(config: HeroConfig): HTMLElement {
   return hero;
 }
 
-function createJourneySteps(): HTMLOListElement {
-  const steps = [
-    ["01", "관찰", "사람과 현장의 맥락을 먼저 듣고, 줄여야 할 마찰을 발견합니다."],
-    ["02", "지식", "검토와 학습을 통해 다시 사용할 수 있는 언어로 정리합니다."],
-    ["03", "실험", "작은 가설을 세우고 합성 데이터로 빠르게 검증합니다."],
-    ["04", "검토", "보안과 윤리, 사람에게 미칠 영향을 다시 확인합니다."],
-    ["05", "공개", "가치와 근거가 확인된 결과만 책임 있게 연결합니다."],
-  ] as const;
-  const list = createElement("ol", "journey-steps");
-  for (const [index, title, description] of steps) {
-    const item = createElement("li", "journey-step");
-    item.append(
-      createElement("span", "step-index", index),
-      createElement("h3", undefined, title),
-      createElement("p", undefined, description),
-    );
-    list.append(item);
-  }
-  return list;
-}
-
-function createNowSection(): HTMLElement {
-  const section = createElement("section", "content-section now-section");
-  const heading = createElement("header", "section-heading");
-  const title = createElement("h2", undefined, "NOW");
-  title.id = "now-title";
-  section.setAttribute("aria-labelledby", title.id);
-  heading.append(title);
-  if (publicProjects.generated) {
-    const time = createElement("time", undefined, formatDate(publicProjects.generated));
-    time.dateTime = publicProjects.generated;
-    const date = createElement("p", "section-description", "기준일 ");
-    date.append(time);
-    heading.append(date);
-  }
-
-  const columns = createElement("div", "now-columns");
-  const growing = createElement("div");
-  const projects = publicProjects.projects.filter(({ project_status }) => project_status === "growing").slice(0, 3);
-  growing.append(createElement("h3", undefined, "진행 중인 프로젝트"));
-  if (projects.length) {
-    const list = createElement("ul", "now-list");
-    for (const project of projects) {
-      const item = createElement("li");
-      item.append(createRouteLink("/projects", project.title, "text-link", `#project-${project.id}`));
-      list.append(item);
-    }
-    growing.append(list);
-  } else {
-    growing.append(createElement("p", "section-description", "공개된 진행 중 프로젝트가 없습니다."));
-  }
-
-  const recent = createElement("div");
-  recent.append(createElement("h3", undefined, "최신 공개 기록"));
-  if (publicContent.notes.length) {
-    const list = createElement("ul", "now-list");
-    for (const note of publicContent.notes.slice(0, 3)) {
-      const item = createElement("li");
-      item.append(createRouteLink("/garden", note.title, "text-link", `?note=${note.id}`));
-      list.append(item);
-    }
-    recent.append(list);
-  } else {
-    recent.append(createElement("p", "section-description", "공개된 기록이 없습니다."));
-  }
-  columns.append(growing, recent);
-  section.append(heading, columns);
-  return section;
-}
-
 function renderOs(): HTMLElement {
-  const page = createElement("div", "page page--os");
-  page.append(
-    createHero({
+  return renderHome({
+    hero: createHero({
       routeName: "os",
-      kicker: "CORCOIDUM OS · CREDO",
-      title: "사람의 마음을 잃지 않은\n기술로, 복잡한 삶과 일을\n더 나은 흐름으로 바꾼다.",
-      description:
-        "늦게 다시 시작하더라도 배움을 멈추지 않고, 일과 가족, 기술과 인간다움이 함께 살아갈 수 있는 미래를 만듭니다.",
+      title: "의료 현장의 문제를\n직접 기술로 해결합니다.",
+      description: "직접 만든 도구와 검증 과정을 기록합니다.",
       scene: "orbit",
-      imageAlt:
-        "작은 빛을 중심으로 H.OPE, T.RUST, M.ERCY, L.OVE 네 가치가 궤도를 도는 장식. 마우스를 올리면 별가루가 흐르고 가까운 궤도가 밝아진다.",
+      imageAlt: "빛을 중심으로 H.OPE, T.RUST, M.ERCY, L.OVE 네 가치가 도는 궤도. 마우스를 올리거나 터치하면 궤도가 움직입니다.",
       actions: [
-        { label: "OS 여정 시작하기", href: "#journey", style: "primary" },
-        { label: "Projects 보기", href: "/projects", style: "secondary" },
+        { label: "프로젝트 보기", href: "#home-projects", style: "primary" },
+        { label: "기록 읽기", href: "#recent-records", style: "secondary" },
       ],
-      note: "안전과 privacy review는 모든 여정의 기반입니다. 필요한 사람에게만, 필요한 만큼.",
-      showCredo: true,
     }),
-    createNowSection(),
-  );
-
-  const journey = createElement("section", "content-section journey-section");
-  journey.id = "journey";
-  journey.tabIndex = -1;
-  journey.append(
-    createSectionHeading(
-      "HOW THE SYSTEM FLOWS",
-      "나의 시스템은 이렇게 흐릅니다.",
-      "관찰에서 시작해 지식으로 쌓고, 작게 실험한 뒤 사람의 검토를 거쳐 세상과 연결합니다.",
-    ),
-    createJourneySteps(),
-  );
-
-  const values = createElement("section", "content-section values-section");
-  values.id = "values";
-  values.tabIndex = -1;
-  values.append(
-    createSectionHeading(
-      "FOUR HUMAN PROMISES",
-      "내가 지키려는 네 가지 약속",
-      "기술의 속도보다 어떤 삶을 지키려는지 먼저 묻는 CORCOIDUM의 기준입니다.",
-    ),
-  );
-  const valueList = createElement("div", "value-list");
-  for (const value of valueSpaces) {
-    const item = createRouteLink(value.path, "", "value-item value-item-link");
-    item.dataset.value = value.tag;
-    item.setAttribute("aria-label", `${value.name} 가치 공간: ${value.meaning}`);
-    item.append(
-      createElement("p", "value-name", value.name),
-      createElement("h3", undefined, value.meaning),
-      createElement("p", "value-description", value.description),
-      createElement("span", "value-action", "가치 공간 보기"),
-    );
-    valueList.append(item);
-  }
-  values.append(valueList, createElement("p", "dur-note", "Ditch · Upgrade · Repeat — 버리고, 개선하고, 계절처럼 다시 시작합니다."));
-
-  const portals = createElement("section", "content-section portal-section");
-  portals.append(
-    createSectionHeading(
-      "EXPLORE THE LIVING OS",
-      "생각에서 실험으로, 실험에서 증거로",
-      "세 공간은 서로 분리된 메뉴가 아니라 한 사람의 배움이 자라는 연속된 여정입니다.",
-    ),
-  );
-  const portalList = createElement("div", "portal-list");
-  for (const [index, route, title, description] of [
-    ["01", "/garden", "Garden", "사람의 검토를 통과한 생각과 기록이 자라는 곳"],
-    ["02", "/lab", "Lab", "작은 가설을 만들고 실패와 배움을 정직하게 남기는 곳"],
-    ["03", "/projects", "Projects", "검증된 결과와 구현의 증거를 세상과 연결하는 곳"],
-  ] as const) {
-    const link = createRouteLink(route, "", "portal-row");
-    link.setAttribute("aria-label", `${title}: ${description}`);
-    link.append(
-      createElement("span", "portal-index", index),
-      createElement("strong", undefined, title),
-      createElement("span", "portal-description", description),
-      createElement("span", "portal-action", "들어가기"),
-    );
-    portalList.append(link);
-  }
-  portals.append(portalList);
-
-  page.append(journey, values, portals);
-  return page;
+    projects: publicProjects,
+    notes: publicContent.notes,
+    valueSpaces,
+    createRouteLink,
+  });
 }
 
 function renderValueSpace(value: ValueSpaceConfig): HTMLElement {
@@ -2788,7 +2591,6 @@ const REVEAL_SELECTORS = [
   ".note-entry",
   ".seed-state",
   ".evidence-links",
-  ".dur-note",
   ".knowledge-map-interface",
 ].join(", ");
 
