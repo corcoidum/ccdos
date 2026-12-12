@@ -212,6 +212,8 @@ const orbitScene: SceneDefinition = {
     const spark = glowSprite(context, ivory, 0.5);
     context.world.add(halo, spark.sprite);
     const projected = new Vector3();
+    const poster = context.stage.querySelector<HTMLElement>(".hero-stage-poster");
+    let previousOpacity = -1;
 
     return (frame) => {
       system.rotation.z = -0.18 + frame.time * 0.02;
@@ -226,6 +228,20 @@ const orbitScene: SceneDefinition = {
       halo.scale.setScalar(2.6 + pulse * 1.3 + frame.wake * 0.3);
       haloMaterial.opacity = 0.6 + pulse * 0.4;
       spark.sprite.scale.setScalar(0.5 + pulse * 0.2);
+
+      // 별가루와 중심의 빛은 계속 움직이고, 조작할 때만 삽화에서 3D 궤도로 이어진다.
+      const orbitOpacity = frame.reduceMotion ? Number(frame.inside) : Math.min(1, Math.round(frame.wake * 200) / 100);
+      if (orbitOpacity !== previousOpacity) {
+        previousOpacity = orbitOpacity;
+        if (poster) poster.style.opacity = String(1 - orbitOpacity);
+        system.visible = orbitOpacity > 0;
+        if (!system.visible) {
+          for (const { label } of orbits) {
+            if (label) label.style.opacity = "0";
+          }
+        }
+      }
+      if (!system.visible) return;
 
       let nearest: (typeof orbits)[number] | null = null;
       let nearestDistance = 96;
@@ -251,7 +267,9 @@ const orbitScene: SceneDefinition = {
       }
       for (const orbit of orbits) {
         orbit.glow += ((orbit === nearest ? 1 : 0) - orbit.glow) * Math.min(1, frame.delta * 4);
-        orbit.ringMaterial.opacity = 0.12 + frame.wake * 0.14 + orbit.glow * 0.45;
+        orbit.ringMaterial.opacity = (0.25 + frame.wake * 0.2 + orbit.glow * 0.45) * orbitOpacity;
+        orbit.moon.material.opacity = orbitOpacity;
+        orbit.trail.material.opacity = orbitOpacity;
         orbit.moon.scale.setScalar(0.4 + frame.wake * 0.08 + orbit.glow * 0.26);
         if (!orbit.label) continue;
         // 이름표가 무대 밖으로 잘리지 않도록 가장자리에서 안쪽으로 붙인다.
@@ -259,7 +277,7 @@ const orbitScene: SceneDefinition = {
         const labelY = Math.min(Math.max(orbit.y, 40), frame.height - 8);
         orbit.label.style.transform = `translate(${labelX.toFixed(1)}px, ${labelY.toFixed(1)}px) translate(-50%, -150%)`;
         orbit.label.classList.toggle("is-near", orbit.glow > 0.5);
-        orbit.label.style.opacity = orbit.glow > 0.5 ? "" : (0.3 + frame.wake * 0.35).toFixed(2);
+        orbit.label.style.opacity = (orbitOpacity * (orbit.glow > 0.5 ? 1 : 0.7 + frame.wake * 0.2)).toFixed(2);
       }
     };
   },
@@ -919,6 +937,7 @@ export function mountHeroScene(
     frame.inside = false;
     frame.pointerPixels.x = -9999;
     frame.pointerPixels.y = -9999;
+    if (reduceMotion) step(0.016);
   };
   const controller = new AbortController();
   const { signal } = controller;
@@ -937,9 +956,9 @@ export function mountHeroScene(
   );
   stage.addEventListener(
     "pointerleave",
-    () => {
+    (event) => {
+      if (kind === "orbit" && event.pointerType === "touch" && touchTimer) return;
       leave();
-      if (reduceMotion) step(0.016);
     },
     { signal },
   );
@@ -953,7 +972,10 @@ export function mountHeroScene(
         pointer.set(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -(((event.clientY - bounds.top) / bounds.height) * 2 - 1));
         frame.inside = true;
         window.clearTimeout(touchTimer);
-        touchTimer = window.setTimeout(leave, 2400);
+        touchTimer = window.setTimeout(() => {
+          touchTimer = 0;
+          leave();
+        }, 2400);
       }
       if (reduceMotion) step(0.016);
     },

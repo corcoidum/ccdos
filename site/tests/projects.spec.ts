@@ -169,8 +169,13 @@ test("NOW는 기준일과 진행 중인 프로젝트 및 최신 기록을 각각
   await expect(now).toBeVisible();
   expect(await now.evaluate((section) => section.previousElementSibling?.classList.contains("hero"))).toBe(true);
   await expect(now.locator("time")).toHaveAttribute("datetime", generated);
-  await expect(now.getByRole("link")).toHaveText([
+  const preview = now.getByRole("region", { name: "진행 중인 프로젝트" });
+  await expect(preview.getByRole("heading", { level: 3 })).toHaveText([
     "Synthetic project One", "Synthetic project Two", "Synthetic project Three",
+  ]);
+  await expect(preview.getByText("관련 기록 0편")).toHaveCount(2);
+  await expect(preview.getByRole("link", { name: /관련 기록 0편/ })).toHaveCount(0);
+  await expect(now.getByRole("region", { name: "최근 기록" }).getByRole("link")).toHaveText([
     "Synthetic record recent", "Synthetic record linked-new", "Synthetic record linked-old",
   ]);
   await now.getByRole("link", { name: "Synthetic project Two" }).click();
@@ -180,6 +185,47 @@ test("NOW는 기준일과 진행 중인 프로젝트 및 최신 기록을 각각
   await now.getByRole("link", { name: "Synthetic record recent" }).click();
   await expect(page).toHaveURL(/\/garden\?note=recent$/);
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("홈은 PC에서 프로젝트 세 개를 한 줄로, 모바일에서 한 열로 배치한다", async ({ page }) => {
+  await page.goto(new URL("/os", origin).href);
+  for (const width of [1294, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const cards = await page.locator(".home-project").evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().toJSON()),
+    );
+    expect(cards).toHaveLength(3);
+    for (let index = 1; index < cards.length; index += 1) {
+      if (width >= 1024) {
+        expect(cards[index].top).toBe(cards[0].top);
+        expect(cards[index].left).toBeGreaterThan(cards[index - 1].right);
+      } else {
+        expect(cards[index].left).toBe(cards[0].left);
+        expect(cards[index].top).toBeGreaterThan(cards[index - 1].bottom);
+      }
+    }
+    expect(cards[0].top).toBeLessThan(844);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("홈에서 프로젝트와 최근 기록으로 이동하고 관련 기록만 골라 읽을 수 있다", async ({ page }) => {
+  await page.goto(new URL("/os", origin).href);
+  await page.getByRole("link", { name: "기록 읽기" }).click();
+  await expect(page.locator("#recent-records")).toBeFocused();
+  await expect(page).toHaveURL(/\/os#recent-records$/);
+  await page.getByRole("link", { name: "프로젝트 보기", exact: true }).click();
+  await expect(page.locator("#home-projects")).toBeFocused();
+  await expect(page).toHaveURL(/\/os#home-projects$/);
+  await page.getByRole("link", { name: "Synthetic project One 관련 기록 2편" }).click();
+  await expect(page).toHaveURL(/\/garden\?project=growing-one#public-notes$/);
+  await expect(page.locator("#public-note-list").getByRole("button")).toHaveText([
+    "Synthetic record linked-new", "Synthetic record linked-old",
+  ]);
+  await page.goBack();
+  await page.getByRole("link", { name: "전체 프로젝트" }).click();
+  await expect(page).toHaveURL(/\/projects#public-projects$/);
+  await expect(page.locator("#public-projects")).toBeFocused();
 });
 
 test("지도의 프로젝트는 종류 필터, 도형, 별도 목록으로 구분되고 연결 기록을 연다", async ({ page }) => {

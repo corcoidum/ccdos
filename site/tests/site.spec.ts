@@ -108,7 +108,7 @@ test("/love 직접 접속은 가치 히어로와 실제 love 기록을 보여 �
   await expect(page.locator("#value-note-list-love .note-entry")).toHaveCount(loveNotes.length);
 });
 
-test("모든 공간의 hero는 그림 대신 자기 장면의 3:2 무대를 쓴다", async ({ page }) => {
+test("모든 공간의 hero에 장면과 대체 그림이 있고 홈은 2:1, 나머지는 3:2 비율을 쓴다", async ({ page }) => {
   const scenes = [
     { path: "/os", scene: "orbit" },
     { path: "/garden", scene: "garden" },
@@ -127,13 +127,17 @@ test("모든 공간의 hero는 그림 대신 자기 장면의 3:2 무대를 쓴�
     await expect(stage).toHaveAttribute("data-scene", scene);
     await expect(stage).toHaveAttribute("role", "img");
     // 3D를 못 쓰는 기기에서도 남는 정적 그림이 처음부터 DOM에 있다.
-    expect(await stage.locator(".hero-stage-poster > *").count()).toBeGreaterThan(0);
-    await expect(page.locator(".hero-visual img")).toHaveCount(0);
+    if (scene === "orbit") {
+      await expect(stage.locator("img.hero-stage-poster")).toHaveAttribute("src", "/assets/home/orbit.webp");
+    } else {
+      expect(await stage.locator(".hero-stage-poster > *").count()).toBeGreaterThan(0);
+      await expect(page.locator(".hero-visual img")).toHaveCount(0);
+    }
     const shape = await stage.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       return { ratio: bounds.width / bounds.height, touchAction: getComputedStyle(element).touchAction };
     });
-    expect(shape.ratio).toBeCloseTo(1.5, 2);
+    expect(shape.ratio).toBeCloseTo(scene === "orbit" ? 2 : 1.5, 2);
     expect(shape.touchAction).toBe("pan-y");
     descriptions.push((await stage.getAttribute("aria-label")) ?? "");
   }
@@ -1677,32 +1681,41 @@ test("OS desktop hero는 메시지와 궤도 장식을 균형 잡힌 두 열로 
           (geometry.hero.top + geometry.hero.height / 2),
       ),
     ).toBeLessThanOrEqual(1);
-    expect(geometry.frame.width / geometry.frame.height).toBeCloseTo(1.5, 2);
+    expect(geometry.frame.width / geometry.frame.height).toBeCloseTo(2, 2);
     for (const edge of ["top", "left", "width", "height"] as const) {
       expect(Math.abs(geometry.stage[edge] - geometry.frame[edge])).toBeLessThanOrEqual(1);
     }
-    expect(geometry.images).toBe(0);
+    expect(geometry.images).toBe(1);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
   }
 });
 
 test("OS 궤도 장식은 네 가치를 담고 3D 없이도 정적 궤도로 읽힌다", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(target, canvas, args) {
+        return args[0].startsWith("webgl") ? null : Reflect.apply(target, canvas, args);
+      },
+    });
+  });
   await page.goto("/os");
   const stage = page.locator(".hero--os .hero-stage");
   await expect(stage).toHaveAttribute("role", "img");
   await expect(stage).toHaveAttribute("aria-label", /H\.OPE.*T\.RUST.*M\.ERCY.*L\.OVE/);
-  // 정적 poster는 3D 로딩 여부와 무관하게 DOM에 있고, 네 궤도와 중심의 작은 빛을 그린다.
-  await expect(stage.locator(".hero-stage-poster .orbit-ring")).toHaveCount(4);
-  await expect(stage.locator(".hero-stage-poster .orbit-moon")).toHaveCount(4);
-  await expect(stage.locator(".hero-stage-poster .orbit-spark")).toHaveCount(1);
+  const poster = stage.locator("img.hero-stage-poster");
+  await expect(poster).toHaveCSS("opacity", "1");
+  await expect.poll(() => poster.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(stage.locator("canvas")).toHaveCount(0);
   await expect(stage.locator(".orbit-label")).toHaveText([
     "H.OPE성장",
     "T.RUST명확한 사고",
     "M.ERCY위로",
     "L.OVE일상",
   ]);
+});
 
-  // 다른 화면으로 가면 이전 장식을 정리하고 그 화면의 장식 하나만 남긴다.
+test("다른 화면으로 가면 이전 장식을 정리하고 그 화면의 장식 하나만 남긴다", async ({ page }) => {
+  await page.goto("/os");
   await page.locator(".site-nav").getByRole("link", { name: "Garden" }).click();
   await expect(page.locator(".hero-stage")).toHaveCount(1);
   await expect(page.locator(".hero-stage")).toHaveAttribute("data-scene", "garden");
@@ -1717,7 +1730,7 @@ test("OS 궤도 장식은 네 가치를 담고 3D 없이도 정적 궤도로 읽
   );
 });
 
-test("모바일 OS 궤도 장식은 3:2 무대를 지키고 화면을 넘치지 않는다", async ({ page }) => {
+test("모바일 OS 궤도 장식은 2:1 무대를 지키고 화면을 넘치지 않는다", async ({ page }) => {
   for (const viewport of [
     { width: 430, height: 900 },
     { width: 390, height: 844 },
@@ -1740,7 +1753,7 @@ test("모바일 OS 궤도 장식은 3:2 무대를 지키고 화면을 넘치지 
       };
     });
 
-    expect(geometry.width / geometry.height).toBeCloseTo(1.5, 2);
+    expect(geometry.width / geometry.height).toBeCloseTo(2, 2);
     expect(geometry.left).toBeGreaterThanOrEqual(0);
     expect(geometry.right).toBeLessThanOrEqual(viewport.width);
     // 장식 위에서도 세로 스크롤은 막지 않는다.
