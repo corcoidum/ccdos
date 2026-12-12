@@ -1,15 +1,15 @@
-/* 홈만 프로젝트를 첫 화면에 배치한다. 헤더와 본문은 같은 폭을 사용한다. */
-#app:has(.page--os) {
+/* 홈과 Garden의 헤더와 본문은 같은 폭을 사용한다. */
+#app:has(.page--os, .page--garden) {
   --page-gutter: clamp(20px, 4vw, 56px);
   --shell-width: min(100% - 2 * var(--page-gutter), var(--content));
   --serif: "Noto Serif KR", "Noto Serif CJK KR", "NanumMyeongjo", Batang, "AppleMyungjo", Georgia, serif;
 }
 
-#app:has(.page--os) .brand {
+#app:has(.page--os, .page--garden) .brand {
   font-size: clamp(0.8rem, 1.3vw, 1.1rem);
 }
 
-#app:has(.page--os) .nav-link {
+#app:has(.page--os, .page--garden) .nav-link {
   font-size: clamp(0.95rem, 1.32vw, 1.125rem);
 }
 
@@ -357,11 +357,11 @@
 }
 
 @media (max-width: 680px) {
-  #app:has(.page--os) .header-inner {
+  #app:has(.page--os, .page--garden) .header-inner {
     padding-block: 6px 3px;
   }
 
-  #app:has(.page--os) .nav-link {
+  #app:has(.page--os, .page--garden) .nav-link {
     font-size: min(4.25vw, 1rem);
   }
 

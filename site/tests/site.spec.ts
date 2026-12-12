@@ -94,7 +94,7 @@ test("주요 route가 SPA 안에서 이동한다", async ({ page }) => {
   const navigation = page.getByRole("navigation", { name: "주요 메뉴" });
   await navigation.getByRole("link", { name: "Garden" }).click();
   await expect(page).toHaveURL(/\/garden$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("지식의 정원");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
 });
 
 test("/love 직접 접속은 가치 히어로와 실제 love 기록을 보여 준다", async ({ page }) => {
@@ -108,10 +108,9 @@ test("/love 직접 접속은 가치 히어로와 실제 love 기록을 보여 �
   await expect(page.locator("#value-note-list-love .note-entry")).toHaveCount(loveNotes.length);
 });
 
-test("모든 공간의 hero에 장면과 대체 그림이 있고 홈은 2:1, 나머지는 3:2 비율을 쓴다", async ({ page }) => {
+test("3D hero마다 장면과 대체 그림이 있고 홈은 2:1, 나머지는 3:2 비율을 쓴다", async ({ page }) => {
   const scenes = [
     { path: "/os", scene: "orbit" },
-    { path: "/garden", scene: "garden" },
     { path: "/lab", scene: "lab" },
     { path: "/projects", scene: "projects" },
     { path: "/graph", scene: "graph" },
@@ -401,29 +400,25 @@ test("같은 페이지 CTA는 hash target으로 이동하고 keyboard focus를 �
   );
 });
 
-test("Garden은 처음 두 기록만 보여 주고 펼치기를 지원한다", async ({ page }) => {
-  const initialLimit = 2;
+test("Garden은 여섯 편씩 추가하고 끝까지 같은 기록 번호를 유지한다", async ({ page }) => {
   const total = publicNotes.length;
   await page.goto("/garden");
-  const notes = page.locator("#public-note-list .note-entry");
+  const notes = page.locator("#public-note-list .garden-record");
   const toggle = page.locator(".archive-toggle");
 
-  await expect(notes).toHaveCount(Math.min(total, initialLimit));
-  if (total > initialLimit) {
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toHaveText(`기록 ${total - initialLimit}개 더 보기`);
+  await expect(notes).toHaveCount(Math.min(total, 6));
+  for (let shown = 6; shown < total; shown += 6) {
+    await expect(toggle).toHaveText(`기록 ${Math.min(6, total - shown)}편 더 보기`);
     await toggle.click();
-    await expect(page.getByRole("button", { name: "기록 접기" })).toHaveAttribute("aria-expanded", "true");
+    await expect(notes).toHaveCount(Math.min(total, shown + 6));
+    await expect(notes.nth(shown).locator(".note-open-button")).toBeFocused();
   }
-  await expect(notes).toHaveCount(total);
-
-  // 기록 번호는 가장 오래된 기록이 01이고, 최신순 정렬에서 빠짐없이 내려간다.
-  const numbers = await page.locator("#public-note-list .note-number").allTextContents();
+  await expect(toggle).toBeHidden();
+  const numbers = await notes.locator(".note-number").allTextContents();
   expect(numbers.map(Number)).toEqual(publicNotes.map((_, index) => total - index));
 });
 
-// 태그 필터 검증은 3편 이상 연결된 태그 중 가장 많이 쓰인 태그로 한다.
-// 드문 태그만 고르면 여러 편이 다시 접히는 회귀를 놓친다.
+// 여러 편이 연결된 태그로 더 보기와 모달 복귀를 함께 검증한다.
 function busiestTag(): { tag: string; notes: PublicNote[] } {
   const tagCounts = new Map<string, number>();
   for (const note of publicNotes) {
@@ -436,57 +431,52 @@ function busiestTag(): { tag: string; notes: PublicNote[] } {
 }
 
 for (const width of [390, 1440]) {
-  test(`Garden 태그 필터는 닫혀 있을 때 한 줄이고 첫 카드가 72px 안에 온다 (${width}px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    // 등장 애니메이션의 translateY를 빼고 최종 배치만 잰다.
+  test(`Garden 첫 화면에 프로젝트 바로가기, 태그 선택, 첫 기록이 보인다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    // 보이는 항목들이 모두 같은 세로 띠를 공유하면 한 줄이다. 줄바꿈되면 어떤 둘은 겹치지 않는다.
-    await page.addInitScript(() => {
-      (window as unknown as { archiveBarIsOneLine: (bar: Element) => boolean }).archiveBarIsOneLine = (bar) => {
-        const boxes = [...bar.children]
-          .filter((child) => (child as HTMLElement).offsetParent !== null && getComputedStyle(child).position !== "fixed" && getComputedStyle(child).position !== "absolute")
-          .map((child) => child.getBoundingClientRect());
-        return Math.max(...boxes.map((box) => box.top)) < Math.min(...boxes.map((box) => box.bottom));
-      };
-    });
     await page.goto("/garden");
-    const bar = page.locator(".archive-filter-bar");
-    const trigger = page.getByRole("button", { name: "태그 선택" });
-    await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator(".archive-tag-panel")).toBeHidden();
-    await expect(bar.locator(".archive-filter-count")).toHaveText(`전체 ${publicNotes.length}편`);
-    const layout = await bar.evaluate((element) => {
-      const card = document.querySelector("#public-note-list .note-entry") as HTMLElement;
+    const projects = page.getByRole("navigation", { name: "프로젝트별로 보기" });
+    await expect(projects).toBeInViewport();
+    await expect(page.locator(".garden-record").first()).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("searchbox", { name: "기록과 프로젝트 검색" })).toBeInViewport();
+    await expect.poll(() => page.locator(".garden-art").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(page.locator(".garden-heading h2")).toHaveAccessibleName(width < 820 ? "전체 기록" : "최근 기록");
+    const geometry = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const trigger = rect(".archive-tag-trigger");
+      const heading = rect(".garden-heading");
+      const neighbor = window.innerWidth < 820 ? heading : rect(".garden-search");
       return {
-        oneLine: (window as unknown as { archiveBarIsOneLine: (bar: Element) => boolean }).archiveBarIsOneLine(element),
-        height: element.getBoundingClientRect().height,
-        gap: card.getBoundingClientRect().top - element.getBoundingClientRect().top,
+        height: trigger.height,
+        offset: Math.abs(trigger.top - neighbor.top),
+        gap: rect(".garden-record").top - heading.top,
+        columns: getComputedStyle(document.querySelector(".garden-projects")!).gridTemplateColumns.split(" ").length,
       };
     });
-    expect(layout.oneLine, "닫힌 필터 줄은 한 줄이어야 한다").toBe(true);
-    expect(layout.height).toBeLessThanOrEqual(48);
-    expect(layout.gap).toBeLessThanOrEqual(72);
-
-    // 태그를 고른 뒤에도 한 줄을 유지한다.
-    const { tag } = busiestTag();
-    await trigger.click();
-    await page.locator(".archive-tag-option", { hasText: `#${tag}` }).click();
-    await expect(page.getByRole("button", { name: "초기화" })).toBeVisible();
-    expect(
-      await bar.evaluate((element) =>
-        (window as unknown as { archiveBarIsOneLine: (bar: Element) => boolean }).archiveBarIsOneLine(element),
-      ),
-    ).toBe(true);
-    expect(await bar.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(48);
+    expect(geometry.height).toBeLessThanOrEqual(48);
+    expect(geometry.offset).toBeLessThanOrEqual(1);
+    expect(geometry.gap).toBeLessThanOrEqual(72);
+    expect(geometry.columns).toBe(width < 820 ? 2 : 1);
+    await page.locator("#page-title").focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".garden-search input")).toBeFocused();
+    await projects.getByRole("link").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".archive-tag-trigger")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".garden-record button").first()).toBeFocused();
+    await page.locator(".garden-process summary").click();
+    await expect(page.locator(".garden-process li")).toHaveCount(4);
+    await expect(page.locator(".garden-process ol")).toBeVisible();
   });
 }
 
-test("Garden 태그를 고르면 관련 글을 모두 보여 주고, 카드를 열고 닫아도 선택이 남으며, 초기화하면 돌아간다", async ({ page }) => {
-  const initialLimit = 2;
+test("Garden 태그 선택과 펼친 범위는 기록을 닫아도 유지되고 초기화하면 돌아간다", async ({ page }) => {
+  const initialLimit = 6;
   const { tag, notes: tagged } = busiestTag();
   expect(tagged.length, "3편 이상인 태그로 검증한다").toBeGreaterThanOrEqual(3);
   await page.goto("/garden");
-  const cards = page.locator("#public-note-list .note-entry");
+  const cards = page.locator("#public-note-list .garden-record");
   const toggle = page.locator(".archive-toggle");
   const count = page.locator(".archive-filter-count");
   const trigger = page.locator(".archive-tag-trigger");
@@ -502,7 +492,11 @@ test("Garden 태그를 고르면 관련 글을 모두 보여 주고, 카드를 �
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveText(new RegExp(`#${tag}`));
-  await expect(count).toHaveText(`관련 글 ${tagged.length}편`);
+  await expect(count).toHaveText(`${tagged.length}편`);
+  await expect(cards).toHaveCount(Math.min(initialLimit, tagged.length));
+  for (let shown = initialLimit; shown < tagged.length; shown += initialLimit) {
+    await toggle.click();
+  }
   await expect(cards).toHaveCount(tagged.length);
   await expect(toggle).toBeHidden();
   const listed = await cards.locator(".note-open-button").evaluateAll((elements) =>
@@ -517,18 +511,18 @@ test("Garden 태그를 고르면 관련 글을 모두 보여 주고, 카드를 �
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: tagged[2].title })).toHaveCount(0);
   await expect(opener).toBeFocused();
-  await expect(count).toHaveText(`관련 글 ${tagged.length}편`);
+  await expect(count).toHaveText(`${tagged.length}편`);
   await expect(cards).toHaveCount(tagged.length);
 
-  // 초기화하면 기본 목록(최신 두 편 + 더 보기)으로 돌아간다.
+  // 초기화하면 기본 목록(최신 여섯 편 + 더 보기)으로 돌아간다.
   await page.getByRole("button", { name: "초기화" }).click();
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveText(/태그 선택/);
-  await expect(count).toHaveText(`전체 ${publicNotes.length}편`);
+  await expect(count).toHaveText(`${publicNotes.length}편`);
   await expect(cards).toHaveCount(Math.min(publicNotes.length, initialLimit));
   await expect(page.getByRole("button", { name: "초기화" })).toBeHidden();
   if (publicNotes.length > initialLimit) {
-    await expect(toggle).toHaveText(`기록 ${publicNotes.length - initialLimit}개 더 보기`);
+    await expect(toggle).toHaveText(`기록 ${Math.min(initialLimit, publicNotes.length - initialLimit)}편 더 보기`);
   }
 });
 
@@ -559,7 +553,7 @@ test("Garden 태그 패널은 검색으로 좁히고 Esc로 닫으며 포커스�
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(page.locator("#public-note-list .note-entry")).toHaveCount(Math.min(publicNotes.length, 2));
+  await expect(page.locator("#public-note-list .garden-record")).toHaveCount(Math.min(publicNotes.length, 6));
 
   // 다시 열면 검색어가 비워지고, 검색 후 Enter로 첫 결과를 고른다.
   await trigger.click();
@@ -567,12 +561,12 @@ test("Garden 태그 패널은 검색으로 좁히고 Esc로 닫으며 포커스�
   await search.fill(tag);
   await search.press("Enter");
   await expect(panel).toBeHidden();
-  await expect(page.locator("#public-note-list .note-entry")).toHaveCount(tagged.length);
+  await expect(page.locator("#public-note-list .garden-record")).toHaveCount(Math.min(tagged.length, 6));
 
   // 바깥을 누르면 닫힌다.
   await page.locator(".archive-tag-trigger").click();
   await expect(panel).toBeVisible();
-  await page.getByRole("heading", { name: "공개된 기록" }).click();
+  await page.locator("#public-notes h2").click();
   await expect(panel).toBeHidden();
 });
 
@@ -1578,7 +1572,7 @@ test("모든 route가 모바일 viewport에서 전역 수평 overflow를 만들�
   }
 });
 
-test("Hero와 본문은 모든 대표 viewport에서 같은 fluid shell을 사용한다", async ({ page }) => {
+test("상단 영역과 본문은 모든 대표 viewport에서 같은 fluid shell을 사용한다", async ({ page }) => {
   const routes = [...primaryRoutes, ...valueRoutes.map(({ path }) => path)];
   const viewports = [
     { width: 1536, height: 1024 },
@@ -1600,7 +1594,7 @@ test("Hero와 본문은 모든 대표 viewport에서 같은 fluid shell을 사�
         };
         return {
           header: rectOf(".header-inner"),
-          hero: rectOf(".hero-inner"),
+          hero: rectOf(".hero-inner, .garden-layout"),
           content: rectOf(".content-section"),
           viewportWidth: document.documentElement.clientWidth,
           scrollWidth: document.documentElement.scrollWidth,
@@ -1714,14 +1708,11 @@ test("OS 궤도 장식은 네 가치를 담고 3D 없이도 정적 궤도로 읽
   ]);
 });
 
-test("다른 화면으로 가면 이전 장식을 정리하고 그 화면의 장식 하나만 남긴다", async ({ page }) => {
+test("홈에서 Garden으로 이동하면 3D 무대를 정리하고 돌아오면 다시 그린다", async ({ page }) => {
   await page.goto("/os");
   await page.locator(".site-nav").getByRole("link", { name: "Garden" }).click();
-  await expect(page.locator(".hero-stage")).toHaveCount(1);
-  await expect(page.locator(".hero-stage")).toHaveAttribute("data-scene", "garden");
-  await expect(page.locator(".hero-stage canvas")).toHaveCount(
-    await page.locator(".hero-stage.is-live").count(),
-  );
+  await expect(page.locator(".hero-stage")).toHaveCount(0);
+  await expect(page.locator(".garden-art")).toBeVisible();
   await page.locator(".site-nav").getByRole("link", { name: "OS" }).click();
   await expect(page.locator(".hero-stage")).toHaveCount(1);
   await expect(page.locator(".hero-stage")).toHaveAttribute("data-scene", "orbit");
@@ -2213,8 +2204,8 @@ test.describe("데스크톱 포인터", () => {
   };
 
   test("기록 카드 hover 테두리는 열 위치와 무관하게 네 변이 모두 금색이 된다", async ({ page }) => {
-    await page.goto("/garden");
-    const cards = page.locator("#public-note-list .note-entry");
+    await page.goto("/trust");
+    const cards = page.locator("#value-note-list-trust .note-entry");
     expect(await cards.count()).toBeGreaterThan(1);
     const columns = await cards.first().evaluate((element) =>
       getComputedStyle(element.parentElement as HTMLElement).gridTemplateColumns.split(" ").length,

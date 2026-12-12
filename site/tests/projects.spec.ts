@@ -283,7 +283,7 @@ test("기록 모달에서 두 방향으로 연결된 프로젝트를 열 수 있
     await expect(dialog).toHaveCount(0);
     await page.goBack();
     await expect(page.getByRole("dialog", { name: `Synthetic record ${id}` })).toBeVisible();
-    await expect(page.locator("#public-notes h2")).toHaveText("공개된 기록");
+    await expect(page.locator("#public-notes h2 .garden-total")).toHaveText("전체 기록");
     await page.goForward();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("#public-notes h2")).toHaveText("Synthetic project One 관련 기록");
@@ -291,7 +291,7 @@ test("기록 모달에서 두 방향으로 연결된 프로젝트를 열 수 있
     await dialog.getByRole("button", { name: "닫기" }).click();
     await expect(page).toHaveURL(new URL("/garden", origin).href);
     await expect(page.getByRole("link", { name: "프로젝트 필터 해제" })).toHaveCount(0);
-    await expect(page.locator("#public-note-list button")).toHaveText(["Synthetic record recent", "Synthetic record linked-new"]);
+    await expect(page.locator("#public-note-list button")).toHaveText(records.map(({ title }) => title));
   }
 });
 
@@ -308,4 +308,72 @@ test("같은 프로젝트의 기록을 닫으면 선택한 태그와 읽던 위�
   await expect(page.locator("#public-note-list button")).toHaveCount(1);
   await expect(opener).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
+});
+
+test("Garden은 프로젝트명과 기록을 검색하고 뒤로 가면 이전 검색어를 복원한다", async ({ page }) => {
+  await page.goto(new URL("/garden", origin).href);
+  const search = page.getByRole("searchbox", { name: "기록과 프로젝트 검색" });
+  const shortcuts = page.getByRole("navigation", { name: "프로젝트 바로가기" });
+  const list = page.locator("#public-note-list");
+  await search.fill("PROJECT_one");
+  await expect(list.getByRole("button")).toHaveCount(0);
+  await expect(page).toHaveURL(new URL("/garden", origin).href);
+  const match = shortcuts.getByRole("link", { name: "Synthetic project One 관련 기록 2편" });
+  await match.click();
+  await expect(page).toHaveURL(new URL(projectPath, origin).href);
+  await expect(list.getByRole("button")).toHaveCount(2);
+  await expect(search).toHaveValue("");
+  await page.goBack();
+  await expect(search).toHaveValue("PROJECT_one");
+  await expect(match).toBeVisible();
+  await expect(page.locator(".garden-project").nth(1)).toHaveAttribute("href", "/projects#project-two");
+  await search.fill("project two");
+  await expect(shortcuts.getByRole("link")).toHaveAttribute("href", "/projects#project-two");
+  await search.fill("unknown");
+  await expect(shortcuts).toHaveCount(0);
+  await expect(list).toHaveText("조건에 맞는 공개 기록이 없습니다.");
+  await page.getByRole("button", { name: "초기화" }).click();
+  await expect(search).toBeFocused();
+  await expect(list.getByRole("button")).toHaveCount(records.length);
+});
+
+test("Garden의 검색어, 프로젝트, 태그 조건은 함께 적용되고 초기화해도 프로젝트는 유지된다", async ({ page }) => {
+  await page.goto(new URL("/garden", origin).href);
+  await page.locator(".garden-project").first().click();
+  await expect(page).toHaveURL(new URL(projectPath, origin).href);
+  const search = page.getByRole("searchbox", { name: "기록과 프로젝트 검색" });
+  const buttons = page.locator("#public-note-list button");
+  await search.fill("old");
+  await expect(buttons).toHaveText(["Synthetic record linked-old"]);
+  await page.getByRole("button", { name: "태그 선택" }).click();
+  await page.locator('[data-tag="older"]').click();
+  await search.fill("new");
+  await expect(buttons).toHaveCount(0);
+  await search.fill("old");
+  await buttons.click();
+  await expect(page.getByRole("dialog", { name: "Synthetic record linked-old" })).toBeVisible();
+  await page.goBack();
+  await expect(buttons).toBeFocused();
+  await expect(search).toHaveValue("old");
+  await expect(page.locator(".archive-tag-trigger")).toHaveText("#older");
+  await page.getByRole("button", { name: "초기화" }).click();
+  await expect(buttons).toHaveText(["Synthetic record linked-new", "Synthetic record linked-old"]);
+  await expect(page.locator(".garden-project").first()).toHaveAttribute("aria-current", "page");
+});
+
+test("Lab은 프로젝트만 일치하면 바로가기를 제공하고 AI 답변을 요청하지 않는다", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api/answer", (route) => {
+    calls += 1;
+    return route.abort();
+  });
+  await page.goto(new URL("/lab", origin).href);
+  await page.getByRole("searchbox", { name: "공개 기록 검색어" }).fill("projectone");
+  await page.getByRole("button", { name: "근거 검색" }).click();
+  const shortcuts = page.getByRole("navigation", { name: "프로젝트 바로가기" });
+  await expect(shortcuts.getByRole("link")).toHaveAttribute("href", projectPath);
+  await expect(page.locator(".wiki-search-result")).toHaveCount(0);
+  await page.getByRole("button", { name: "AI 답변 생성" }).click();
+  await expect(page.getByText("먼저 근거가 있는 검색어를 입력해 주세요.")).toBeVisible();
+  expect(calls).toBe(0);
 });
