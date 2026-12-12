@@ -1759,6 +1759,45 @@ test("근거 답변 API는 Secret이 없을 때 retrieval-only로 폴백한다",
   expect(payload.sources.length).toBeGreaterThan(0);
 });
 
+test("Lab 검색어 변경과 화면 이동은 대기 중인 답변을 취소하고 최신 결과만 남긴다", async ({ page }) => {
+  await page.goto("/lab");
+  const input = page.getByRole("searchbox", { name: "공개 기록 검색어" });
+  const generate = page.locator(".wiki-search-form button[type=button]");
+  const panel = page.locator(".wiki-answer-panel");
+  // 전송 취소와 응답 도착이 엇갈릴 때를 재현한다. 취소된 요청도 늦게 완료시킬 수 있게 한다.
+  await page.evaluate(() => {
+    const originalFetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (url !== "/api/answer") return originalFetch(url, options);
+      const { query } = JSON.parse(String(options?.body));
+      options?.signal?.addEventListener("abort", () => {
+        document.body.dataset.cancelled = query;
+      });
+      return new Promise<Response>((resolve) => {
+        window.addEventListener(`reply-${query}`, () => {
+          resolve(Response.json({ mode: "generated", answer: query, sources: [] }));
+        }, { once: true });
+      });
+    };
+  });
+  await input.fill("automation");
+  await generate.click();
+  await expect(generate).toBeDisabled();
+  await input.fill("자동화");
+  await expect(page.locator("body")).toHaveAttribute("data-cancelled", "automation");
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await page.evaluate(() => window.dispatchEvent(new Event("reply-automation")));
+  await expect(panel).toBeEmpty();
+  await expect(generate).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("reply-자동화")));
+  await expect(panel.locator(".wiki-answer-copy")).toHaveText("자동화");
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await page.getByRole("navigation", { name: "주요 메뉴" }).getByText("Garden").click();
+  await expect(page.locator("body")).toHaveAttribute("data-cancelled", "자동화");
+});
+
 test("Lab의 AI 답변 버튼도 안전 폴백 상태를 사용자에게 보여 준다", async ({ page }) => {
   test.skip(hasLocalOpenAIKey, "로컬 .dev.vars에 OPENAI_API_KEY가 있어 실제 provider 호출을 피하기 위해 건너뛴다");
   await page.goto("/lab");
