@@ -1005,6 +1005,7 @@ function openNoteModal(
 ): void {
   const previousFocus =
     activeNoteModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
+  const archiveScrollY = previousFocus?.closest("#public-note-list") ? window.scrollY : null;
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
 
@@ -1119,9 +1120,10 @@ function openNoteModal(
     appRoot.removeAttribute("aria-hidden");
     appRoot.inert = false;
     if (restoreFocus) {
-      // 브라우저가 #public-notes로 이동한 다음 실제로 읽던 기록에 포커스를 돌린다.
+      // 뒤로가기가 #public-notes로 이동한 뒤에도 펼친 목록에서 읽던 위치를 유지한다.
       window.requestAnimationFrame(() => {
         if (previousFocus?.isConnected && !appRoot.inert) {
+          if (archiveScrollY !== null) window.scrollTo({ top: archiveScrollY, behavior: "auto" });
           previousFocus.focus({ preventScroll: true });
         }
       });

@@ -418,6 +418,23 @@ test("Garden은 여섯 편씩 추가하고 끝까지 같은 기록 번호를 유
   expect(numbers.map(Number)).toEqual(publicNotes.map((_, index) => total - index));
 });
 
+test("Garden 목록 앵커에서 더 본 기록을 닫으면 열기 직전의 화면 위치까지 복원한다", async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/garden#public-notes");
+    await page.locator(".archive-toggle").click();
+    const opener = page.locator("#public-note-list .note-open-button").nth(6);
+    await opener.evaluate((button) => button.scrollIntoView({ block: "center" }));
+    const before = await page.evaluate(() => window.scrollY);
+    await opener.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goBack();
+    await expect(opener).toBeFocused();
+    await expect(opener).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before);
+  }
+});
+
 // 여러 편이 연결된 태그로 더 보기와 모달 복귀를 함께 검증한다.
 function busiestTag(): { tag: string; notes: PublicNote[] } {
   const tagCounts = new Map<string, number>();
