@@ -1,12 +1,6 @@
 import { createElement } from "../dom";
+import { projectImages } from "./project-images";
 import type { PublicProject, RouteLink } from "../main";
-
-// 홈에만 쓰는 짧은 소개와 삽화. 노출 여부·순서·편수는 공개 산출물이 결정한다.
-const illustrations = new Map([
-  ["coriops-nexus", { caption: "검사 결과와 재검 대상 관리", image: "nexus" }],
-  ["endoscopy-operations-system", { caption: "내시경 일정 관리", image: "calendar" }],
-  ["clinic-message-app", { caption: "원내 업무 전달과 확인", image: "notes" }],
-]);
 
 function createProjectCard(project: PublicProject, link: RouteLink): HTMLLIElement {
   const item = createElement("li", "home-project");
@@ -14,10 +8,10 @@ function createProjectCard(project: PublicProject, link: RouteLink): HTMLLIEleme
   title.append(link("/projects", project.title, "home-project-title", `#project-${project.id}`));
   item.append(title);
 
-  const art = illustrations.get(project.id);
+  const art = projectImages.get(project.id);
   const description = art?.caption ?? project.problem;
   if (description) item.append(createElement("p", "home-project-description", description));
-  if (art) {
+  if (art?.caption) {
     const image = createElement("img", "home-project-art");
     image.alt = "";
     image.src = `/assets/home/${art.image}.webp`;

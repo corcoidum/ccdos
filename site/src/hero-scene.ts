@@ -28,7 +28,7 @@ import {
 } from "three";
 
 export type OrbitKey = "hope" | "trust" | "mercy" | "love";
-export type SceneKind = "orbit" | "garden" | "lab" | "projects" | "graph" | OrbitKey;
+export type SceneKind = "orbit" | "lab" | "projects" | "graph" | OrbitKey;
 
 type Frame = {
   /** 장면의 시간. 잠든 동안에는 8% 속도로만 흐른다. */
@@ -279,87 +279,6 @@ const orbitScene: SceneDefinition = {
         orbit.label.classList.toggle("is-near", orbit.glow > 0.5);
         orbit.label.style.opacity = (orbitOpacity * (orbit.glow > 0.5 ? 1 : 0.7 + frame.wake * 0.2)).toFixed(2);
       }
-    };
-  },
-};
-
-// ───────────────────────── Garden: 씨앗에서 자라는 빛의 가지 ─────────────────────────
-
-const gardenScene: SceneDefinition = {
-  tints: ["--orbit-mercy", "--orbit-hope"],
-  build(context) {
-    const random = seeded(7);
-    type Segment = { start: Vector3; end: Vector3; from: number; to: number; tip: boolean; depth: number };
-    const segments: Segment[] = [];
-    const maxDepth = 6;
-    const grow = (start: Vector3, direction: Vector3, length: number, depth: number, from: number): void => {
-      const end = start.clone().addScaledVector(direction, length);
-      const to = from + length * 0.11;
-      const tip = depth === maxDepth;
-      segments.push({ start, end, from, to, tip, depth });
-      if (tip) return;
-      const children = depth < 2 || random() > 0.72 ? 3 : 2;
-      for (let child = 0; child < children; child += 1) {
-        const spread = 0.42 + random() * 0.5;
-        const turn = (child / children) * Math.PI * 2 + random() * 1.6;
-        const side = new Vector3(Math.cos(turn), 0.18, Math.sin(turn)).normalize();
-        const next = direction.clone().multiplyScalar(Math.cos(spread)).addScaledVector(side, Math.sin(spread)).normalize();
-        // 가지가 위로 뻗도록 조금씩 위쪽으로 당긴다.
-        next.y += 0.12;
-        grow(end, next.normalize(), length * (0.66 + random() * 0.1), depth + 1, to);
-      }
-    };
-    grow(new Vector3(0, -3, 0), new Vector3(0, 1, 0), 1.35, 0, 0);
-    const span = Math.max(...segments.map((segment) => segment.to));
-    for (const segment of segments) {
-      segment.from /= span;
-      segment.to /= span;
-    }
-
-    const tree = new Group();
-    tree.position.y = 1.2;
-    tree.scale.setScalar(1.5);
-    context.world.add(tree);
-    const positions = new Float32Array(segments.length * 6);
-    const lines = glowLines(context, positions, context.color("--orbit-mercy"), 0.5);
-    tree.add(lines.lines);
-    const tips = segments.filter((segment) => segment.tip);
-    const budPositions = new Float32Array(tips.length * 3);
-    const budColors = new Float32Array(tips.length * 3);
-    const buds = glowPoints(context, budPositions, budColors, 0.16);
-    tree.add(buds.points);
-    const seed = glowSprite(context, context.color("--ivory"), 0.5);
-    seed.sprite.position.set(0, -3, 0);
-    tree.add(seed.sprite);
-    const mint = context.color("--orbit-mercy");
-    const gold = context.color("--orbit-hope");
-    tips.forEach((tip, index) => budPositions.set([tip.end.x, tip.end.y, tip.end.z], index * 3));
-
-    return (frame) => {
-      // 평소에는 절반쯤 자란 채 천천히 숨 쉬고, 깨어나면 끝까지 자란다.
-      const idle = 0.66 + (frame.reduceMotion ? 0 : 0.04 * Math.sin(frame.elapsed * 0.4));
-      const growth = Math.min(1, idle + frame.wake * 0.4);
-      segments.forEach((segment, index) => {
-        const progress = Math.min(1, Math.max(0, (growth - segment.from) / Math.max(segment.to - segment.from, 0.0001)));
-        const cell = index * 6;
-        positions[cell] = segment.start.x;
-        positions[cell + 1] = segment.start.y;
-        positions[cell + 2] = segment.start.z;
-        positions[cell + 3] = segment.start.x + (segment.end.x - segment.start.x) * progress;
-        positions[cell + 4] = segment.start.y + (segment.end.y - segment.start.y) * progress;
-        positions[cell + 5] = segment.start.z + (segment.end.z - segment.start.z) * progress;
-      });
-      lines.geometry.attributes.position.needsUpdate = true;
-      lines.material.opacity = 0.42 + frame.wake * 0.25;
-      tips.forEach((tip, index) => {
-        const open = Math.min(1, Math.max(0, (growth - tip.to) / 0.04 + 1));
-        const twinkle = 0.7 + 0.3 * Math.sin(frame.time * 2 + index);
-        setColor(budColors, index, index % 3 === 0 ? gold : mint, growth >= tip.to ? open * twinkle : 0);
-      });
-      buds.geometry.attributes.color.needsUpdate = true;
-      seed.sprite.scale.setScalar(0.5 + frame.beat * 0.4 + frame.wake * 0.1);
-      tree.rotation.y = frame.time * 0.12;
-      tree.rotation.z = Math.sin(frame.time * 0.6) * 0.025;
     };
   },
 };
@@ -843,7 +762,6 @@ const loveScene: SceneDefinition = {
 
 const SCENES: Record<SceneKind, SceneDefinition> = {
   orbit: orbitScene,
-  garden: gardenScene,
   lab: labScene,
   projects: projectsScene,
   graph: graphScene,
