@@ -237,5 +237,29 @@ test("기록 모달에서 두 방향으로 연결된 프로젝트를 열 수 있
     await expect(dialog).toHaveCount(0);
     await page.goBack();
     await expect(page.getByRole("dialog", { name: `Synthetic record ${id}` })).toBeVisible();
+    await expect(page.locator("#public-notes h2")).toHaveText("공개된 기록");
+    await page.goForward();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("#public-notes h2")).toHaveText("Synthetic project One 관련 기록");
+    await page.goBack();
+    await dialog.getByRole("button", { name: "닫기" }).click();
+    await expect(page).toHaveURL(new URL("/garden", origin).href);
+    await expect(page.getByRole("link", { name: "프로젝트 필터 해제" })).toHaveCount(0);
+    await expect(page.locator("#public-note-list button")).toHaveText(["Synthetic record recent", "Synthetic record linked-new"]);
   }
+});
+
+test("같은 프로젝트의 기록을 닫으면 선택한 태그와 읽던 위치가 유지된다", async ({ page }) => {
+  await page.goto(new URL(projectPath, origin).href);
+  await page.getByRole("button", { name: "태그 선택" }).click();
+  await page.locator('[data-tag="older"]').click();
+  const opener = page.getByRole("button", { name: "Synthetic record linked-old" });
+  await opener.scrollIntoViewIfNeeded();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await opener.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#public-note-list button")).toHaveCount(1);
+  await expect(opener).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
 });

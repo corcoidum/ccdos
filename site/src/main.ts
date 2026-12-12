@@ -225,6 +225,11 @@ function currentRoute(): Route {
   return routes.includes(normalizedPath as Route) ? (normalizedPath as Route) : "/os";
 }
 
+function gardenProject(): PublicProject | undefined {
+  const id = new URLSearchParams(window.location.search).get("project");
+  return id ? projectsById.get(id) : undefined;
+}
+
 function hasNoteQuery(): boolean {
   return new URLSearchParams(window.location.search).has("note");
 }
@@ -1210,7 +1215,6 @@ function createNoteTimelineSection(note: PublicNote): HTMLElement | null {
 }
 
 let activeNoteModalId: string | null = null;
-let noteHistoryBackPending = false;
 let closeActiveNoteModal: ((options?: NoteModalCloseOptions) => void) | null = null;
 let showActiveNoteModal: ((note: PublicNote, historyMode: NoteModalHistoryMode) => void) | null = null;
 let activeNoteModalReturnFocus: HTMLElement | null = null;
@@ -1313,8 +1317,8 @@ function openNoteModal(
   }
 
   const closeOrReturn = (): void => {
-    if (noteTrail.length > 0) {
-      // popstate가 syncNoteModalFromLocation을 거쳐 이전 기록을 같은 모달에 다시 그린다.
+    if (noteTrail.length > 0 || (activeNoteModalId && currentHistoryOwnsNote(activeNoteModalId))) {
+      // 닫기와 브라우저 뒤로가기가 같은 popstate에서 목록과 포커스를 복원한다.
       window.history.back();
       return;
     }
@@ -1337,15 +1341,15 @@ function openNoteModal(
     appRoot.removeAttribute("aria-hidden");
     appRoot.inert = false;
     if (restoreFocus) {
-      previousFocus?.focus?.({ preventScroll: true });
+      // 브라우저가 #public-notes로 이동한 다음 실제로 읽던 기록에 포커스를 돌린다.
+      window.requestAnimationFrame(() => {
+        if (previousFocus?.isConnected && !appRoot.inert) {
+          previousFocus.focus({ preventScroll: true });
+        }
+      });
     }
     if (syncHistory && closingNoteId && noteIdFromLocation() === closingNoteId) {
-      if (currentHistoryOwnsNote(closingNoteId)) {
-        noteHistoryBackPending = true;
-        window.history.back();
-      } else {
-        updateNoteQuery(null, "replace");
-      }
+      updateNoteQuery(null, "replace");
     }
   };
 
@@ -1688,8 +1692,7 @@ function createPublicArchive(): HTMLElement {
   const section = createElement("section", "content-section archive-section");
   section.id = "public-notes";
   section.tabIndex = -1;
-  const projectId = new URLSearchParams(window.location.search).get("project");
-  const project = projectId ? projectsById.get(projectId) : undefined;
+  const project = gardenProject();
   section.append(
     createSectionHeading(
       "APPROVED PUBLIC RECORDS",
@@ -2018,6 +2021,13 @@ function renderGarden(): HTMLElement {
   return page;
 }
 
+let activeAnswerRequest: AbortController | null = null;
+
+function cancelAnswerRequest(): void {
+  activeAnswerRequest?.abort();
+  activeAnswerRequest = null;
+}
+
 function createWikiSearch(): HTMLElement {
   const section = createElement("section", "content-section wiki-search-section");
   section.id = "wiki-search";
@@ -2110,8 +2120,16 @@ function createWikiSearch(): HTMLElement {
     event.preventDefault();
     renderResults();
   });
-  input.addEventListener("input", renderResults);
-  input.addEventListener("input", () => answerPanel.replaceChildren());
+  const setPending = (pending: boolean): void => {
+    answerButton.disabled = pending;
+    answerButton.textContent = pending ? "생성 중…" : "AI 답변 생성";
+  };
+  input.addEventListener("input", () => {
+    cancelAnswerRequest();
+    setPending(false);
+    answerPanel.replaceChildren();
+    renderResults();
+  });
   answerButton.addEventListener("click", async () => {
     const query = input.value.trim();
     answerPanel.replaceChildren();
@@ -2119,10 +2137,12 @@ function createWikiSearch(): HTMLElement {
       answerPanel.append(createElement("p", "wiki-search-empty", "먼저 근거가 있는 검색어를 입력해 주세요."));
       return;
     }
-    answerButton.disabled = true;
-    answerButton.textContent = "생성 중…";
+    const request = new AbortController();
+    activeAnswerRequest = request;
+    setPending(true);
     try {
       const response = await fetch("/api/answer", {
+        signal: request.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query }),
@@ -2130,8 +2150,10 @@ function createWikiSearch(): HTMLElement {
       if (!response.ok) {
         throw new Error(`answer API returned ${response.status}`);
       }
-      renderAnswer((await response.json()) as AnswerApiResponse);
+      const answer = (await response.json()) as AnswerApiResponse;
+      if (activeAnswerRequest === request) renderAnswer(answer);
     } catch {
+      if (activeAnswerRequest !== request) return;
       answerPanel.append(
         createElement(
           "p",
@@ -2140,8 +2162,10 @@ function createWikiSearch(): HTMLElement {
         ),
       );
     } finally {
-      answerButton.disabled = false;
-      answerButton.textContent = "AI 답변 생성";
+      if (activeAnswerRequest === request) {
+        activeAnswerRequest = null;
+        setPending(false);
+      }
     }
   });
   section.append(form, privacyNotice, results, answerPanel);
@@ -2823,8 +2847,10 @@ function setupReveals(root: HTMLElement): void {
 }
 
 let renderedRoute: Route | null = null;
+let renderedProject: PublicProject | undefined;
 
 function render({ announce = false, restoreHistory = false }: RenderOptions = {}): void {
+  cancelAnswerRequest();
   closeActiveNoteModal?.({ syncHistory: false });
   closeActivePhaseModal?.({ syncHistory: false });
   archiveTagPanelCleanup?.();
@@ -2850,6 +2876,7 @@ function render({ announce = false, restoreHistory = false }: RenderOptions = {}
   appRoot.replaceChildren(skipLink, createHeader(route), main, createFooter());
   setupReveals(main);
   renderedRoute = route;
+  renderedProject = route === "/garden" ? gardenProject() : undefined;
   syncNoteModalFromLocation();
   syncPhaseModalFromLocation();
 
@@ -2990,24 +3017,13 @@ function setupRouteGestures(): void {
 }
 
 window.addEventListener("popstate", () => {
-  if (noteHistoryBackPending && renderedRoute === currentRoute()) {
-    noteHistoryBackPending = false;
-    syncNoteModalFromLocation();
-    syncPhaseModalFromLocation();
-    return;
-  }
-  if (phaseHistoryBackPending && renderedRoute === currentRoute()) {
-    phaseHistoryBackPending = false;
-    syncNoteModalFromLocation();
-    syncPhaseModalFromLocation();
-    return;
-  }
-  noteHistoryBackPending = false;
+  const route = currentRoute();
+  // 같은 Garden 주소라도 프로젝트가 바뀌면 모달 뒤의 목록부터 다시 그려야 한다.
+  const samePage = renderedRoute === route && (route !== "/garden" || renderedProject === gardenProject());
+  const modalChange = phaseHistoryBackPending || activeNoteModalId !== null || hasNoteQuery()
+    || activePhaseModalId !== null || hasPhaseQuery();
   phaseHistoryBackPending = false;
-  if (
-    renderedRoute === currentRoute() &&
-    (activeNoteModalId !== null || hasNoteQuery() || activePhaseModalId !== null || hasPhaseQuery())
-  ) {
+  if (samePage && modalChange) {
     syncNoteModalFromLocation();
     syncPhaseModalFromLocation();
     return;
