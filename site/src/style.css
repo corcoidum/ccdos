@@ -767,7 +767,6 @@ img {
 .hero-stage[data-scene="mercy"] { --scene-accent: var(--orbit-mercy); }
 .hero-stage[data-scene="lab"],
 .hero-stage[data-scene="trust"] { --scene-accent: var(--orbit-trust); }
-.hero-stage[data-scene="projects"],
 .hero-stage[data-scene="hope"] { --scene-accent: var(--orbit-hope); }
 .hero-stage[data-scene="love"] { --scene-accent: var(--orbit-love); }
 
@@ -920,76 +919,6 @@ img {
   font-size: 1rem;
   line-height: 1.9;
   text-wrap: pretty;
-}
-
-.project-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: clamp(16px, 3vw, 32px);
-}
-
-.project-card h3 {
-  margin: 0;
-  color: var(--ivory-strong);
-  font-family: var(--serif);
-  font-size: 1.35rem;
-}
-
-#public-projects,
-.project-card {
-  scroll-margin-top: 108px;
-}
-
-.project-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: clamp(18px, 3vw, 28px);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.project-meta,
-.project-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin: 0;
-}
-
-.project-meta,
-.project-detail {
-  color: var(--muted-strong);
-  margin: 0;
-}
-
-.project-meta {
-  font-size: 0.85rem;
-}
-
-.project-status {
-  border: 1px solid currentColor;
-  border-radius: 100px;
-  padding: 2px 10px;
-  color: var(--muted-strong);
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.project-status[data-status="growing"] {
-  color: var(--moss);
-}
-
-.project-status[data-status="shipped"] {
-  color: var(--gold-soft);
-}
-
-.project-links {
-  margin-top: auto;
-  padding-top: 8px;
 }
 
 .site-build-history > .section-heading {

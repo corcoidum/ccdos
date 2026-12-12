@@ -28,7 +28,7 @@ import {
 } from "three";
 
 export type OrbitKey = "hope" | "trust" | "mercy" | "love";
-export type SceneKind = "orbit" | "lab" | "projects" | "graph" | OrbitKey;
+export type SceneKind = "orbit" | "lab" | "graph" | OrbitKey;
 
 type Frame = {
   /** 장면의 시간. 잠든 동안에는 8% 속도로만 흐른다. */
@@ -338,80 +338,6 @@ const labScene: SceneDefinition = {
       }
       field.geometry.attributes.position.needsUpdate = true;
       field.geometry.attributes.color.needsUpdate = true;
-    };
-  },
-};
-
-// ───────────────────────── Projects: 흩어진 점이 구조로 정렬된다 ─────────────────────────
-
-const projectsScene: SceneDefinition = {
-  tints: ["--orbit-hope"],
-  build(context) {
-    const random = seeded(23);
-    const ordered: Vector3[] = [];
-    const links: Array<[number, number]> = [];
-    const indexAt = new Map<string, number>();
-    // 한 단씩 높아지는 계단 모양의 격자: 검증된 것 위에 다음 것을 쌓는다.
-    for (let column = 0; column < 14; column += 1) {
-      const height = 1 + Math.floor(column * 0.5);
-      for (let level = 0; level < height; level += 1) {
-        for (let depth = 0; depth < 4; depth += 1) {
-          indexAt.set(`${column}:${level}:${depth}`, ordered.length);
-          ordered.push(new Vector3((column - 6.5) * 0.5, level * 0.5 - 1.7, (depth - 1.5) * 0.5));
-        }
-      }
-    }
-    for (const [key, index] of indexAt) {
-      const [column, level, depth] = key.split(":").map(Number);
-      for (const neighbour of [`${column + 1}:${level}:${depth}`, `${column}:${level + 1}:${depth}`, `${column}:${level}:${depth + 1}`]) {
-        const other = indexAt.get(neighbour);
-        if (other !== undefined) links.push([index, other]);
-      }
-    }
-    const count = ordered.length;
-    const scatter = ordered.map(
-      () => new Vector3((random() - 0.5) * 10, (random() - 0.5) * 6, (random() - 0.5) * 4),
-    );
-    const drift = ordered.map(() => random() * Math.PI * 2);
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const gold = context.color("--orbit-hope");
-    const ivory = context.color("--ivory");
-    for (let index = 0; index < count; index += 1) {
-      setColor(colors, index, index % 5 === 0 ? ivory : gold, 0.75 + random() * 0.25);
-    }
-    const structure = new Group();
-    structure.rotation.set(0.28, -0.5, 0);
-    structure.position.x = -0.7;
-    structure.scale.setScalar(1.15);
-    context.world.add(structure);
-    const dots = glowPoints(context, positions, colors, 0.15);
-    const linePositions = new Float32Array(links.length * 6);
-    const lines = glowLines(context, linePositions, gold, 0);
-    structure.add(lines.lines, dots.points);
-    let order = 0;
-
-    return (frame) => {
-      // 평소에는 흩어져 떠다니고, 깨어나면 제자리를 찾아 구조가 된다.
-      order += ((frame.wake > 0.5 ? 1 : frame.wake * 0.3) - order) * Math.min(1, frame.delta * 1.6);
-      const eased = order * order * (3 - 2 * order);
-      for (let index = 0; index < count; index += 1) {
-        const loose = scatter[index];
-        const sway = frame.reduceMotion ? 0 : 0.25;
-        const lx = loose.x + Math.sin(frame.time * 0.7 + drift[index]) * sway;
-        const ly = loose.y + Math.cos(frame.time * 0.6 + drift[index] * 1.3) * sway;
-        positions[index * 3] = lx + (ordered[index].x - lx) * eased;
-        positions[index * 3 + 1] = ly + (ordered[index].y - ly) * eased;
-        positions[index * 3 + 2] = loose.z + (ordered[index].z - loose.z) * eased;
-      }
-      links.forEach(([from, to], index) => {
-        linePositions.set(positions.subarray(from * 3, from * 3 + 3), index * 6);
-        linePositions.set(positions.subarray(to * 3, to * 3 + 3), index * 6 + 3);
-      });
-      dots.geometry.attributes.position.needsUpdate = true;
-      lines.geometry.attributes.position.needsUpdate = true;
-      lines.material.opacity = eased * eased * 0.32 + frame.beat * 0.2 * eased;
-      structure.rotation.y = -0.5 + frame.time * 0.05;
     };
   },
 };
@@ -763,7 +689,6 @@ const loveScene: SceneDefinition = {
 const SCENES: Record<SceneKind, SceneDefinition> = {
   orbit: orbitScene,
   lab: labScene,
-  projects: projectsScene,
   graph: graphScene,
   hope: hopeScene,
   trust: trustScene,

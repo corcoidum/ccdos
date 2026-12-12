@@ -34,9 +34,11 @@ import { renderHome } from "./pages/home";
 import { closeTagPicker } from "./components/tag-picker";
 import { createProjectMatches } from "./components/project-matches";
 import { renderGarden } from "./pages/garden";
+import { renderProjects } from "./pages/projects";
 import "./style.css";
 import "./styles/home.css";
 import "./styles/garden.css";
+import "./styles/projects.css";
 
 type PrimaryRoute = "/os" | "/garden" | "/lab" | "/projects" | "/graph";
 type ValueRoute = "/hope" | "/trust" | "/mercy" | "/love";
@@ -60,7 +62,7 @@ type HeroAction = {
   style: "primary" | "secondary";
 };
 
-type HeroScene = "orbit" | "lab" | "projects" | "graph" | ValueTag;
+type HeroScene = "orbit" | "lab" | "graph" | ValueTag;
 
 type HeroConfig = {
   routeName: string;
@@ -320,7 +322,7 @@ function updatePhaseQuery(phaseId: string | null, mode: "push" | "replace"): voi
   } else {
     url.searchParams.set("phase", phaseId);
     url.searchParams.delete("note");
-    url.hash = "roadmap";
+    if (!url.hash.startsWith("#project-")) url.hash = "roadmap";
   }
   const relativeUrl = `${url.pathname}${url.search}${url.hash}`;
   const state = phaseHistoryState(phaseId, mode === "push" || currentHistoryTracksPhase());
@@ -386,7 +388,7 @@ function navigate(route: Route, direction?: NavigationDirection, suffix = ""): v
     if (window.location.search || window.location.hash) {
       window.history.replaceState({}, "", destination);
     }
-    if (hasProjectFilter) {
+    if (hasProjectFilter || route === "/projects") {
       render({ announce: true });
       return;
     }
@@ -1005,7 +1007,7 @@ function openNoteModal(
 ): void {
   const previousFocus =
     activeNoteModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
-  const archiveScrollY = previousFocus?.closest("#public-note-list") ? window.scrollY : null;
+  const archiveScrollY = previousFocus?.closest("#public-note-list, .project-records") ? window.scrollY : null;
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
 
@@ -1223,7 +1225,6 @@ function syncNoteModalFromLocation(): void {
 }
 
 let activePhaseModalId: string | null = null;
-let phaseHistoryBackPending = false;
 let closeActivePhaseModal: ((options?: PhaseModalCloseOptions) => void) | null = null;
 let activePhaseModalReturnFocus: HTMLElement | null = null;
 
@@ -1265,6 +1266,7 @@ function openPhaseModal(
 ): void {
   const previousFocus =
     activePhaseModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
+  const historyScrollY = window.scrollY;
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   if (historyMode === "push") {
@@ -1339,6 +1341,11 @@ function openPhaseModal(
       return;
     }
     const closingPhaseId = activePhaseModalId;
+    if (syncHistory && closingPhaseId && currentHistoryOwnsPhase(closingPhaseId)) {
+      // 닫기와 브라우저 뒤로가기가 같은 popstate에서 제작 과정의 위치를 복원한다.
+      window.history.back();
+      return;
+    }
     closeActivePhaseModal = null;
     activePhaseModalId = null;
     activePhaseModalReturnFocus = null;
@@ -1348,15 +1355,14 @@ function openPhaseModal(
     appRoot.removeAttribute("aria-hidden");
     appRoot.inert = false;
     if (restoreFocus) {
-      previousFocus?.focus?.({ preventScroll: true });
+      window.requestAnimationFrame(() => {
+        if (!previousFocus?.isConnected || appRoot.inert) return;
+        if (historyMode === "push") window.scrollTo({ top: historyScrollY, behavior: "auto" });
+        previousFocus.focus({ preventScroll: historyMode === "push" });
+      });
     }
     if (syncHistory && closingPhaseId && phaseIdFromLocation() === closingPhaseId) {
-      if (currentHistoryOwnsPhase(closingPhaseId)) {
-        phaseHistoryBackPending = true;
-        window.history.back();
-      } else {
-        updatePhaseQuery(null, "replace");
-      }
+      updatePhaseQuery(null, "replace");
     }
   };
 
@@ -1424,7 +1430,7 @@ function syncPhaseModalFromLocation(): void {
   if (activePhaseModalId === phase.id) {
     return;
   }
-  const trigger = document.querySelector<HTMLElement>(`[data-phase-id="${phase.id}"]`);
+  const trigger = document.querySelector<HTMLButtonElement>(`button[data-phase-id="${phase.id}"]`);
   openPhaseModal(phase, trigger, "none");
 }
 
@@ -1796,73 +1802,8 @@ function renderGraph(): HTMLElement {
   return page;
 }
 
-function createProjectGrid(): HTMLElement {
-  const section = createElement("section", "content-section project-section");
-  section.id = "public-projects";
-  section.tabIndex = -1;
-  const heading = createElement("header", "section-heading");
-  const title = createElement("h2", undefined, "공개 프로젝트");
-  title.id = "public-projects-title";
-  section.setAttribute("aria-labelledby", title.id);
-  heading.append(title);
-  section.append(heading);
-  if (!publicProjects.projects.length) {
-    section.append(createElement("p", "section-description", "공개된 프로젝트가 없습니다."));
-    return section;
-  }
-
-  const grid = createElement("div", "project-grid");
-  for (const project of publicProjects.projects) {
-    const card = createElement("article", "project-card");
-    card.id = `project-${project.id}`;
-    card.tabIndex = -1;
-    const status = createElement("span", "project-status", project.project_status);
-    status.dataset.status = project.project_status;
-    const updated = createElement("time", undefined, formatDate(project.updated));
-    updated.dateTime = project.updated;
-    const date = createElement("span", undefined, "마지막 갱신 ");
-    date.append(updated);
-    const meta = createElement("p", "project-meta");
-    meta.append(status, date);
-    card.append(meta, createElement("h3", undefined, project.title));
-    for (const [label, value] of [["문제", project.problem], ["범위", project.boundary], ["다음 단계", project.next_step]]) {
-      if (value) {
-        const line = createElement("p", "project-detail");
-        line.append(createElement("strong", undefined, label), document.createTextNode(` ${value}`));
-        card.append(line);
-      }
-    }
-    const links = createElement("div", "project-links");
-    links.append(createRouteLink(
-      "/garden", `관련 기록 ${project.related_records.length}편`, "text-link", `?project=${project.id}#public-notes`,
-    ));
-    card.append(links);
-    grid.append(card);
-  }
-  section.append(grid);
-  return section;
-}
-
-function renderProjects(): HTMLElement {
-  const page = createElement("div", "page page--projects");
-  page.append(
-    createHero({
-      routeName: "projects",
-      kicker: "CORCOIDUM PROJECTS",
-      title: "사람을 위한\n시스템을 증거와 함께\n세상에 연결한다.",
-      description:
-        "기술 자체보다 누구의 어떤 부담을 줄였는지, 어떤 안전 경계를 지켰는지, 무엇으로 검증했는지를 보여 줍니다.",
-      scene: "projects",
-      imageAlt: "흩어져 떠다니는 점들을 그린 Projects 장식. 마우스를 올리면 점들이 제자리를 찾아 계단 모양의 구조로 정렬된다.",
-      actions: [
-        { label: "공개 프로젝트 보기", href: "#public-projects", style: "primary" },
-        { label: "Phase 여정 보기", href: "#roadmap", style: "secondary" },
-      ],
-      note: "공개 가능한 코드·문서·검증 결과만 포트폴리오 증거로 사용합니다.",
-    }),
-    createProjectGrid(),
-  );
-
+function createBuildHistory(): DocumentFragment {
+  const fragment = document.createDocumentFragment();
   const caseStudy = createElement("section", "content-section case-study");
   caseStudy.id = "case-study";
   caseStudy.tabIndex = -1;
@@ -1938,8 +1879,8 @@ function renderProjects(): HTMLElement {
   }
   roadmap.append(timeline, createPhaseLegend());
   buildHistory.append(historyHeading, roadmap);
-  page.append(caseStudy, buildHistory);
-  return page;
+  fragment.append(caseStudy, buildHistory);
+  return fragment;
 }
 
 function createPhaseLegend(): HTMLElement {
@@ -1987,7 +1928,14 @@ function pageFor(route: Route): HTMLElement {
       attachNoteOpener,
     }),
     "/lab": renderLab,
-    "/projects": renderProjects,
+    "/projects": () => renderProjects({
+      projects: publicProjects.projects,
+      notes: publicContent.notes,
+      link: createRouteLink,
+      selectProject: (id) => navigate("/projects", undefined, `#project-${id}`),
+      attachNoteOpener,
+      history: createBuildHistory(),
+    }),
     "/graph": renderGraph,
     "/hope": () => renderValueSpace(valueSpaces[0]),
     "/trust": () => renderValueSpace(valueSpaces[1]),
@@ -2471,9 +2419,8 @@ window.addEventListener("popstate", () => {
   const route = currentRoute();
   // 같은 Garden 주소라도 프로젝트가 바뀌면 모달 뒤의 목록부터 다시 그려야 한다.
   const samePage = renderedRoute === route && (route !== "/garden" || renderedProject === gardenProject());
-  const modalChange = phaseHistoryBackPending || activeNoteModalId !== null || hasNoteQuery()
+  const modalChange = activeNoteModalId !== null || hasNoteQuery()
     || activePhaseModalId !== null || hasPhaseQuery();
-  phaseHistoryBackPending = false;
   if (samePage && modalChange) {
     syncNoteModalFromLocation();
     syncPhaseModalFromLocation();

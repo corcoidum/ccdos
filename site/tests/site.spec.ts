@@ -25,6 +25,7 @@ import {
   type GlossaryTerm,
   type PublicGlossary,
 } from "../src/glossary";
+import type { PublicProject } from "../src/main";
 import { phaseDefinitions } from "../src/phase-details";
 import { publicRecordNumbers, type PublicNote } from "../src/search";
 
@@ -112,7 +113,6 @@ test("3D hero마다 장면과 대체 그림이 있고 홈은 2:1, 나머지는 3
   const scenes = [
     { path: "/os", scene: "orbit" },
     { path: "/lab", scene: "lab" },
-    { path: "/projects", scene: "projects" },
     { path: "/graph", scene: "graph" },
     ...valueRoutes.map((value) => ({ path: `/${value.path}`, scene: value.tag })),
   ];
@@ -1405,8 +1405,42 @@ test("Lab 실험 원장은 로드맵의 최신 Phase까지 따라간다", async 
   }
 });
 
-test("Projects 로드맵은 네 가지 상태의 뜻을 범례로 설명한다", async ({ page }) => {
+test("Projects 첫 화면에서 프로젝트를 선택하고 최신 기록과 Garden 링크를 확인할 수 있다", async ({ page }) => {
+  const path = new URL("../../content/public/projects.json", import.meta.url);
+  const { projects } = JSON.parse(readFileSync(path, "utf8")) as { projects: PublicProject[] };
+  const project = projects.find(({ id }) => id === "endoscopy-operations-system") ?? projects[0];
+  test.skip(!project, "공개 프로젝트가 있을 때만 첫 화면을 검증한다.");
+  const related = publicNotes.filter(({ id }) => project.related_records.includes(id));
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1226, height: 977 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/projects");
+    const panel = page.locator(".project-panel");
+    await expect(panel).toHaveAccessibleName(project.title);
+    await expect(panel.getByRole("heading", { name: project.title })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#project-history")).toBeHidden();
+    if (viewport.width === 390) {
+      await expect(page.getByRole("combobox", { name: "프로젝트 선택" })).toHaveValue(project.id);
+    } else {
+      await expect(page.locator('.project-nav [aria-current="page"]')).toHaveText(project.title);
+    }
+    if (project.id === "endoscopy-operations-system") {
+      await expect.poll(() => panel.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    }
+    await expect(panel.locator(".project-record")).toHaveCount(Math.min(2, related.length));
+    for (const note of related.slice(0, 2)) {
+      await expect(panel.getByRole("button", { name: note.title, exact: true })).toBeVisible();
+    }
+    if (related.length) {
+      await expect(panel.getByRole("link", { name: `Garden에서 ${related.length}편 모두 보기` }))
+        .toHaveAttribute("href", `/garden?project=${project.id}#public-notes`);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  }
+});
+
+test("Projects 로드맵은 다섯 가지 상태의 뜻을 범례로 설명한다", async ({ page }) => {
   await page.goto("/projects");
+  await page.getByRole("button", { name: "제작 과정", exact: true }).click();
   const legend = page.locator(".phase-legend");
   await expect(legend).toBeVisible();
   await expect(legend.locator(".legend-label")).toHaveText([
@@ -1460,6 +1494,7 @@ test("Projects Phase 카드는 하나의 공통 상세 dialog와 focus 복원을
   page,
 }) => {
   await page.goto("/projects");
+  await page.getByRole("button", { name: "제작 과정", exact: true }).click();
   await expect(page.locator(".phase-item")).toHaveCount(phaseDefinitions.length);
   await expect(page.locator(".phase-detail-button")).toHaveCount(phaseDefinitions.length);
   await expect(page.locator('[data-phase-id="3"] h3')).toHaveText("Public Content CI Gate");
@@ -1611,7 +1646,7 @@ test("상단 영역과 본문은 모든 대표 viewport에서 같은 fluid shell
         };
         return {
           header: rectOf(".header-inner"),
-          hero: rectOf(".hero-inner, .garden-layout"),
+          hero: rectOf(".hero-inner, .garden-layout, .projects-layout"),
           content: rectOf(".content-section"),
           viewportWidth: document.documentElement.clientWidth,
           scrollWidth: document.documentElement.scrollWidth,
@@ -2233,6 +2268,7 @@ test.describe("데스크톱 포인터", () => {
 
   test("Phase 카드 hover 테두리는 순서와 무관하게 네 변이 모두 금색이 된다", async ({ page }) => {
     await page.goto("/projects");
+    await page.getByRole("button", { name: "제작 과정", exact: true }).click();
     const phases = page.locator(".phase-timeline .phase-item");
     // Phase 0이 nth-child(1)이므로 Phase 1·3·5·7·9가 짝수 자리였다.
     expect(await phases.count()).toBeGreaterThan(1);
