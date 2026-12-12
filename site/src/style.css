@@ -764,7 +764,6 @@ img {
 
 /* 장면마다 별가루에 섞이는 대표 색. */
 .hero-stage { --scene-accent: var(--ivory); }
-.hero-stage[data-scene="garden"],
 .hero-stage[data-scene="mercy"] { --scene-accent: var(--orbit-mercy); }
 .hero-stage[data-scene="lab"],
 .hero-stage[data-scene="trust"] { --scene-accent: var(--orbit-trust); }
@@ -993,11 +992,6 @@ img {
   padding-top: 8px;
 }
 
-.project-filter-clear {
-  display: inline-flex;
-  margin-bottom: 16px;
-}
-
 .site-build-history > .section-heading {
   border-top: 1px solid var(--line);
   margin-bottom: 0;
@@ -1042,7 +1036,6 @@ img {
 }
 
 .journey-step h3,
-.lifecycle-list h3,
 .principle-item h3 {
   margin: 22px 0 12px;
   color: var(--ivory-strong);
@@ -1052,7 +1045,6 @@ img {
 }
 
 .journey-step p,
-.lifecycle-list p,
 .principle-item p {
   margin: 0;
   color: var(--muted);
@@ -1239,82 +1231,6 @@ img {
   text-underline-offset: 6px;
 }
 
-.lifecycle-list {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--line);
-  list-style: none;
-}
-
-.lifecycle-list li {
-  min-height: 215px;
-  padding: 30px 28px 26px;
-  background: var(--night-raised);
-}
-
-.lifecycle-list li + li {
-  padding-left: 28px;
-  border-left: 0;
-}
-
-.archive-section {
-  padding-bottom: clamp(110px, 13vw, 180px);
-}
-
-.seed-state {
-  display: grid;
-  grid-template-columns: 0.72fr 1.28fr;
-  align-items: center;
-  min-height: 330px;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line);
-}
-
-.seed-signal {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 260px;
-  border-right: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.seed-count {
-  color: var(--gold);
-  font-family: var(--serif);
-  font-size: clamp(5rem, 10vw, 9rem);
-  line-height: 0.9;
-}
-
-.seed-copy {
-  max-width: 680px;
-  padding: 52px clamp(32px, 6vw, 88px);
-}
-
-.seed-copy h3 {
-  margin: 0 0 18px;
-  color: var(--ivory-strong);
-  font-family: var(--serif);
-  font-size: clamp(1.8rem, 3vw, 3rem);
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.seed-copy > p:not(.eyebrow) {
-  margin: 0 0 28px;
-  color: var(--muted);
-  line-height: 1.85;
-}
-
 /* 공개 기록 태그 필터: 닫혀 있을 때는 한 줄, 고를 때만 목록이 열린다. */
 .archive-filter-bar {
   position: relative;
@@ -1323,7 +1239,6 @@ img {
   flex-wrap: nowrap;
   gap: 14px;
   min-width: 0;
-  margin-bottom: 20px;
 }
 
 .archive-tag-trigger {
@@ -1364,20 +1279,15 @@ img {
 .archive-tag-trigger-caret {
   flex: none;
   color: var(--muted);
-  font-size: 1.05em;
-  line-height: 1;
+  width: 1em;
+  height: 1em;
+  mask: url("/assets/heroicons/chevron-down.svg") center / contain no-repeat;
+  background: currentColor;
   transition: transform 160ms ease;
 }
 
 .archive-tag-trigger[aria-expanded="true"] .archive-tag-trigger-caret {
   transform: rotate(180deg);
-}
-
-.archive-filter-count {
-  flex: none;
-  color: var(--muted);
-  font-size: 0.92rem;
-  white-space: nowrap;
 }
 
 .archive-filter-reset {
@@ -1407,9 +1317,9 @@ img {
   position: absolute;
   z-index: 20;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   display: flex;
-  width: min(380px, 100%);
+  width: min(380px, 80vw);
   max-height: min(440px, 70vh);
   flex-direction: column;
   padding: 16px 0 8px;
@@ -1538,7 +1448,6 @@ img {
     padding: 0 14px;
   }
 
-  .archive-filter-count,
   .archive-filter-reset {
     font-size: 0.86rem;
   }
@@ -2570,26 +2479,6 @@ img {
   }
 }
 
-.archive-toggle {
-  display: block;
-  min-height: 48px;
-  margin: 34px auto 0;
-  padding: 10px 8px;
-  border: 0;
-  border-bottom: 1px solid var(--coral-bright);
-  color: var(--ivory-strong);
-  background: transparent;
-  cursor: pointer;
-}
-
-.archive-toggle:hover {
-  color: var(--coral-bright);
-}
-
-.archive-toggle[hidden] {
-  display: none;
-}
-
 .wiki-search-form {
   display: flex;
   flex-wrap: wrap;
@@ -3268,19 +3157,8 @@ img {
     border-top: 1px solid var(--line);
   }
 
-  .value-list,
-  .lifecycle-list {
+  .value-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .lifecycle-list li:nth-child(3) {
-    padding-left: 0;
-    border-top: 0;
-    border-left: 0;
-  }
-
-  .lifecycle-list li:nth-child(4) {
-    border-top: 0;
   }
 
   .portal-row {
@@ -3574,14 +3452,12 @@ img {
 
   .journey-steps,
   .value-list,
-  .lifecycle-list,
   .note-list,
   .phase-timeline {
     grid-template-columns: 1fr;
   }
 
-  .journey-step,
-  .lifecycle-list li {
+  .journey-step {
     min-height: 0;
     padding: 24px 22px;
   }
@@ -3591,10 +3467,7 @@ img {
     padding: 24px 22px;
   }
 
-  .journey-step + .journey-step,
-  .lifecycle-list li + li,
-  .lifecycle-list li:nth-child(3),
-  .lifecycle-list li:nth-child(4) {
+  .journey-step + .journey-step {
     padding-left: 22px;
     border-top: 0;
     border-left: 0;
@@ -3623,20 +3496,6 @@ img {
   .portal-action {
     grid-column: 2;
     padding-bottom: 0;
-  }
-
-  .seed-state {
-    grid-template-columns: 1fr;
-  }
-
-  .seed-signal {
-    min-height: 180px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .seed-copy {
-    padding: 40px 0;
   }
 
   .note-entry {

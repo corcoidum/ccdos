@@ -24,7 +24,6 @@ import {
   type PhaseEvidence,
 } from "./phase-details";
 import {
-  publicRecordNumbers,
   type PublicContent,
   type PublicNote,
   searchPublicNotes,
@@ -32,8 +31,12 @@ import {
 } from "./search";
 import { createElement, createSectionHeading, formatDate } from "./dom";
 import { renderHome } from "./pages/home";
+import { closeTagPicker } from "./components/tag-picker";
+import { createProjectMatches } from "./components/project-matches";
+import { renderGarden } from "./pages/garden";
 import "./style.css";
 import "./styles/home.css";
+import "./styles/garden.css";
 
 type PrimaryRoute = "/os" | "/garden" | "/lab" | "/projects" | "/graph";
 type ValueRoute = "/hope" | "/trust" | "/mercy" | "/love";
@@ -57,7 +60,7 @@ type HeroAction = {
   style: "primary" | "secondary";
 };
 
-type HeroScene = "orbit" | "garden" | "lab" | "projects" | "graph" | ValueTag;
+type HeroScene = "orbit" | "lab" | "projects" | "graph" | ValueTag;
 
 type HeroConfig = {
   routeName: string;
@@ -649,34 +652,6 @@ function renderValueSpace(value: ValueSpaceConfig): HTMLElement {
   return page;
 }
 
-function createLifecycle(): HTMLElement {
-  const section = createElement("section", "content-section lifecycle-section");
-  section.append(
-    createSectionHeading(
-      "A GARDEN WITH A GATE",
-      "생각은 돌봄과 검토를 거쳐 자랍니다.",
-      "빠르게 많이 공개하는 대신, 공개할 이유와 안전 경계를 확인한 기록만 이곳에 심습니다.",
-    ),
-  );
-  const list = createElement("ol", "lifecycle-list");
-  for (const [index, title, description] of [
-    ["01", "초안", "관찰과 배움을 개인의 언어로 기록합니다."],
-    ["02", "검토", "식별 정보와 맥락 손실, 공개 필요성을 확인합니다."],
-    ["03", "승인", "사람의 책임 있는 판단과 증적을 남깁니다."],
-    ["04", "공개", "승인된 내용만 정적 index와 웹으로 전달합니다."],
-  ]) {
-    const item = createElement("li");
-    item.append(
-      createElement("span", "step-index", index),
-      createElement("h3", undefined, title),
-      createElement("p", undefined, description),
-    );
-    list.append(item);
-  }
-  section.append(list);
-  return section;
-}
-
 type NoteBodyBlock =
   | { kind: "heading"; text: string }
   | { kind: "list"; items: string[] }
@@ -1030,6 +1005,7 @@ function openNoteModal(
 ): void {
   const previousFocus =
     activeNoteModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
+  const archiveScrollY = previousFocus?.closest("#public-note-list") ? window.scrollY : null;
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
 
@@ -1144,9 +1120,10 @@ function openNoteModal(
     appRoot.removeAttribute("aria-hidden");
     appRoot.inert = false;
     if (restoreFocus) {
-      // 브라우저가 #public-notes로 이동한 다음 실제로 읽던 기록에 포커스를 돌린다.
+      // 뒤로가기가 #public-notes로 이동한 뒤에도 펼친 목록에서 읽던 위치를 유지한다.
       window.requestAnimationFrame(() => {
         if (previousFocus?.isConnected && !appRoot.inert) {
+          if (archiveScrollY !== null) window.scrollTo({ top: archiveScrollY, behavior: "auto" });
           previousFocus.focus({ preventScroll: true });
         }
       });
@@ -1487,343 +1464,6 @@ function createNoteCard(note: PublicNote, recordNumber: number): HTMLElement {
   return article;
 }
 
-// 태그 패널이 열린 채 다른 화면으로 넘어가도 스크롤 잠금이 남지 않게 render()에서 닫는다.
-let archiveTagPanelCleanup: (() => void) | null = null;
-
-function createPublicArchive(): HTMLElement {
-  const initialLimit = 2;
-  const section = createElement("section", "content-section archive-section");
-  section.id = "public-notes";
-  section.tabIndex = -1;
-  const project = gardenProject();
-  section.append(
-    createSectionHeading(
-      "APPROVED PUBLIC RECORDS",
-      project ? `${project.title} 관련 기록` : "공개된 기록",
-      project
-        ? `관련 기록 ${project.related_records.length}편`
-        : "승인 증적을 가진 공개 콘텐츠만 표시됩니다. 아직 자라지 않은 생각을 채우기 위해 가짜 기록을 만들지 않습니다.",
-    ),
-  );
-  if (project) {
-    section.append(createRouteLink("/garden", "프로젝트 필터 해제", "text-link project-filter-clear", "#public-notes"));
-  }
-  const relatedIds = new Set(project?.related_records);
-  const archiveNotes = project ? publicContent.notes.filter((note) => relatedIds.has(note.id)) : publicContent.notes;
-  if (project && archiveNotes.length === 0) {
-    section.append(createElement("p", "section-description", "이 프로젝트에 연결된 공개 기록이 없습니다."));
-    return section;
-  }
-
-  if (publicContent.notes.length === 0) {
-    const empty = createElement("div", "seed-state");
-    const signal = createElement("div", "seed-signal");
-    signal.append(createElement("span", "seed-count", "0"), createElement("span", undefined, "approved records"));
-    const copy = createElement("div", "seed-copy");
-    copy.append(
-      createElement("p", "eyebrow", "SEED STATE"),
-      createElement("h3", undefined, "첫 씨앗은 아직 공개되지 않았습니다."),
-      createElement(
-        "p",
-        undefined,
-        "기록이 비어 있는 것은 실패가 아니라 약속입니다. 검토와 승인이 끝난 콘텐츠만 이 정원에 나타납니다.",
-      ),
-      createRouteLink("/lab", "Lab의 진행 중 실험 보기", "text-link"),
-    );
-    empty.append(signal, copy);
-    section.append(empty);
-    return section;
-  }
-
-  // 기록이 늘어나거나 태그 필터를 걸어도 번호가 바뀌지 않도록, 가장 오래된 기록을 01번으로 고정한다.
-  const recordNumbers = publicRecordNumbers(publicContent.notes);
-  // 프로젝트에서 들어온 경우에도 집계는 archiveNotes 범위 안에서만 한다.
-  const tagCounts = new Map<string, number>();
-  for (const note of archiveNotes) {
-    for (const tag of note.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-    }
-  }
-  const tags = sortTagsForPicker([...tagCounts.keys()]);
-
-  const filterBar = createElement("div", "archive-filter-bar");
-  filterBar.dataset.swipeIgnore = "";
-  const trigger = createElement("button", "archive-tag-trigger");
-  trigger.type = "button";
-  trigger.setAttribute("aria-haspopup", "dialog");
-  trigger.setAttribute("aria-expanded", "false");
-  trigger.setAttribute("aria-controls", "archive-tag-panel");
-  const triggerLabel = createElement("span", "archive-tag-trigger-label");
-  const triggerCaret = createElement("span", "archive-tag-trigger-caret", "▾");
-  triggerCaret.setAttribute("aria-hidden", "true");
-  trigger.append(triggerLabel, triggerCaret);
-  const count = createElement("span", "archive-filter-count");
-  count.setAttribute("aria-live", "polite");
-  const reset = createElement("button", "archive-filter-reset", "초기화");
-  reset.type = "button";
-
-  const panel = createElement("div", "archive-tag-panel");
-  panel.id = "archive-tag-panel";
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "기록 태그 선택");
-  panel.tabIndex = -1;
-  panel.hidden = true;
-  const panelHeader = createElement("div", "archive-tag-panel-header");
-  const panelClose = createElement("button", "archive-tag-panel-close", "닫기");
-  panelClose.type = "button";
-  panelHeader.append(createElement("p", "archive-tag-panel-title", "태그 선택"), panelClose);
-  const search = createElement("input", "archive-tag-search");
-  search.type = "search";
-  search.placeholder = "태그 검색";
-  search.setAttribute("aria-label", "태그 검색");
-  search.autocomplete = "off";
-  search.spellcheck = false;
-  const options = createElement("ul", "archive-tag-options");
-  options.setAttribute("aria-label", "태그 목록");
-  const emptyOptions = createElement("p", "archive-tag-empty", "일치하는 태그가 없습니다.");
-  emptyOptions.hidden = true;
-  panel.append(panelHeader, search, options, emptyOptions);
-  const backdrop = createElement("div", "archive-tag-backdrop");
-  backdrop.hidden = true;
-  backdrop.dataset.swipeIgnore = "";
-  filterBar.append(trigger, count, reset, backdrop, panel);
-
-  const results = createElement("div", "note-list");
-  results.id = "public-note-list";
-  results.setAttribute("aria-live", "polite");
-  const toggle = createElement("button", "archive-toggle");
-  toggle.type = "button";
-  toggle.setAttribute("aria-controls", results.id);
-  let activeTag = "all";
-  let expanded = Boolean(project);
-
-  const optionButtons: HTMLButtonElement[] = [];
-  for (const tag of ["all", ...tags]) {
-    const item = createElement("li");
-    const button = createElement("button", "archive-tag-option");
-    button.type = "button";
-    button.dataset.tag = tag;
-    button.append(
-      createElement("span", "archive-tag-option-name", tag === "all" ? "전체" : `#${tag}`),
-      createElement(
-        "span",
-        "archive-tag-option-count",
-        `${tag === "all" ? archiveNotes.length : (tagCounts.get(tag) ?? 0)}편`,
-      ),
-    );
-    button.addEventListener("click", () => selectTag(tag));
-    item.append(button);
-    options.append(item);
-    optionButtons.push(button);
-  }
-
-  const renderResults = (): void => {
-    const filteredNotes =
-      activeTag === "all" ? archiveNotes : archiveNotes.filter((note) => note.tags.includes(activeTag));
-    // 태그를 고르면 관련 글을 한 번에 모두 보여 준다. 접기는 기본 목록에만 적용한다.
-    const showAll = expanded || activeTag !== "all";
-    const visibleNotes = showAll ? filteredNotes : filteredNotes.slice(0, initialLimit);
-    results.replaceChildren(
-      ...visibleNotes.map((note) => createNoteCard(note, recordNumbers.get(note.id) ?? 0)),
-    );
-    const remaining = Math.max(filteredNotes.length - initialLimit, 0);
-    toggle.hidden = activeTag !== "all" || remaining === 0;
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.textContent = expanded ? "기록 접기" : `기록 ${remaining}개 더 보기`;
-    triggerLabel.textContent = activeTag === "all" ? "태그 선택" : `#${activeTag}`;
-    trigger.setAttribute(
-      "aria-label",
-      activeTag === "all" ? "태그 선택" : `선택한 태그 #${activeTag}, 태그 바꾸기`,
-    );
-    trigger.dataset.active = String(activeTag !== "all");
-    count.textContent =
-      activeTag === "all" ? `전체 ${archiveNotes.length}편` : `관련 글 ${filteredNotes.length}편`;
-    reset.hidden = activeTag === "all";
-    for (const button of optionButtons) {
-      button.setAttribute("aria-pressed", String(button.dataset.tag === activeTag));
-    }
-  };
-
-  const sheetQuery = window.matchMedia("(max-width: 640px)");
-  let scrollLock: string | null = null;
-  const syncSheetToViewport = (): void => {
-    // 모바일 검색 키보드가 올라오면 보이는 영역(visualViewport) 바로 위에 패널을 붙인다.
-    const viewport = window.visualViewport;
-    if (!viewport) {
-      return;
-    }
-    const hiddenBelow = Math.max(window.innerHeight - viewport.height - viewport.offsetTop, 0);
-    panel.style.setProperty("--archive-sheet-bottom", `${Math.round(hiddenBelow)}px`);
-    panel.style.setProperty("--archive-sheet-viewport", `${Math.round(viewport.height)}px`);
-  };
-
-  // 바깥을 누르면 닫는다. 모바일 배경막은 click에서 닫아야 아래 카드가 함께 눌리지 않는다.
-  const isOutside = (target: EventTarget | null): boolean =>
-    target instanceof Node && !panel.contains(target) && !trigger.contains(target) && target !== backdrop;
-  const onDocumentPointerDown = (event: PointerEvent): void => {
-    if (isOutside(event.target)) {
-      closePanel({ restoreFocus: false });
-    }
-  };
-  const onPanelFocusOut = (event: FocusEvent): void => {
-    if (isOutside(event.relatedTarget)) {
-      closePanel({ restoreFocus: false });
-    }
-  };
-  const onPanelKeydown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      closePanel();
-      return;
-    }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
-      return;
-    }
-    const visible = optionButtons.filter((button) => !button.parentElement?.hidden);
-    if (visible.length === 0) {
-      return;
-    }
-    event.preventDefault();
-    const index = visible.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    const next =
-      index < 0 ? (step > 0 ? visible[0] : visible[visible.length - 1]) : visible[(index + step + visible.length) % visible.length];
-    next.focus();
-  };
-
-  function openPanel(): void {
-    if (!panel.hidden) {
-      return;
-    }
-    archiveTagPanelCleanup?.();
-    search.value = "";
-    filterOptions();
-    panel.hidden = false;
-    trigger.setAttribute("aria-expanded", "true");
-    panel.addEventListener("keydown", onPanelKeydown);
-    panel.addEventListener("focusout", onPanelFocusOut);
-    document.addEventListener("pointerdown", onDocumentPointerDown, true);
-    if (sheetQuery.matches) {
-      backdrop.hidden = false;
-      // 패널 안을 스크롤할 때 뒤의 기록 목록이 따라 움직이지 않게 잠근다.
-      scrollLock = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      syncSheetToViewport();
-      window.visualViewport?.addEventListener("resize", syncSheetToViewport);
-      window.visualViewport?.addEventListener("scroll", syncSheetToViewport);
-    }
-    archiveTagPanelCleanup = () => closePanel({ restoreFocus: false });
-    const selected = optionButtons.find((button) => button.dataset.tag === activeTag);
-    selected?.scrollIntoView({ block: "nearest" });
-    // 모바일에서는 키보드가 목록을 가리지 않도록 검색창 대신 패널에 포커스를 둔다.
-    (sheetQuery.matches ? panel : search).focus({ preventScroll: true });
-  }
-
-  function closePanel({ restoreFocus = true }: { restoreFocus?: boolean } = {}): void {
-    if (panel.hidden) {
-      return;
-    }
-    panel.hidden = true;
-    backdrop.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
-    panel.removeEventListener("keydown", onPanelKeydown);
-    panel.removeEventListener("focusout", onPanelFocusOut);
-    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
-    window.visualViewport?.removeEventListener("resize", syncSheetToViewport);
-    window.visualViewport?.removeEventListener("scroll", syncSheetToViewport);
-    if (scrollLock !== null) {
-      document.body.style.overflow = scrollLock;
-      scrollLock = null;
-    }
-    archiveTagPanelCleanup = null;
-    if (restoreFocus) {
-      trigger.focus({ preventScroll: true });
-    }
-  }
-
-  function filterOptions(): void {
-    const query = search.value.trim().replace(/^#/, "").toLocaleLowerCase("ko");
-    let shown = 0;
-    for (const button of optionButtons) {
-      const tag = button.dataset.tag ?? "";
-      const match = query === "" || (tag !== "all" && tag.toLocaleLowerCase("ko").includes(query));
-      (button.parentElement as HTMLElement).hidden = !match;
-      shown += match ? 1 : 0;
-    }
-    emptyOptions.hidden = shown > 0;
-  }
-
-  function selectTag(tag: string): void {
-    activeTag = tag;
-    expanded = Boolean(project);
-    renderResults();
-    closePanel();
-  }
-
-  trigger.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
-  panelClose.addEventListener("click", () => closePanel());
-  backdrop.addEventListener("click", () => closePanel());
-  search.addEventListener("input", filterOptions);
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      const first = optionButtons.find((button) => !button.parentElement?.hidden);
-      if (first) {
-        selectTag(first.dataset.tag ?? "all");
-      }
-    }
-  });
-  reset.addEventListener("click", () => {
-    activeTag = "all";
-    expanded = Boolean(project);
-    renderResults();
-    trigger.focus({ preventScroll: true });
-  });
-  toggle.addEventListener("click", () => {
-    expanded = !expanded;
-    renderResults();
-  });
-  section.append(filterBar, results, toggle);
-  renderResults();
-  return section;
-}
-
-// 태그 고르기 목록은 가나다순 다음 알파벳순으로 보여 준다.
-function sortTagsForPicker(tags: string[]): string[] {
-  const hangul = /^[가-힣ㄱ-ㆎ]/;
-  return [...tags].sort((a, b) => {
-    const aHangul = hangul.test(a);
-    if (aHangul !== hangul.test(b)) {
-      return aHangul ? -1 : 1;
-    }
-    return a.localeCompare(b, aHangul ? "ko" : "en");
-  });
-}
-
-function renderGarden(): HTMLElement {
-  const page = createElement("div", "page page--garden");
-  page.append(
-    createHero({
-      routeName: "garden",
-      kicker: "CORCOIDUM GARDEN",
-      title: "돌봄으로 자라는\n지식의 정원",
-      description:
-        "완성된 정답보다 사람의 검토를 거친 생각이 자라는 곳입니다. 기록은 속도가 아니라 책임으로 공개됩니다.",
-      scene: "garden",
-      imageAlt: "씨앗에서 빛의 가지가 뻗어 자라는 Garden 장식. 마우스를 올리면 가지 끝까지 자라 꽃눈이 켜진다.",
-      actions: [
-        { label: "공개 기록 보기", href: "#public-notes", style: "primary" },
-        { label: "Lab으로 이어가기", href: "/lab", style: "secondary" },
-      ],
-      note: "Garden에는 approved 또는 published 상태의 비식별 콘텐츠만 나타납니다.",
-    }),
-    createLifecycle(),
-    createPublicArchive(),
-  );
-  return page;
-}
-
 let activeAnswerRequest: AbortController | null = null;
 
 function cancelAnswerRequest(): void {
@@ -1872,13 +1512,18 @@ function createWikiSearch(): HTMLElement {
     if (queryTokens.length === 0) {
       return 0;
     }
+    // 프로젝트 링크는 탐색용이며 AI 답변의 근거나 요청 가능 여부에 포함하지 않는다.
+    const matches = createProjectMatches(publicProjects.projects, input.value, createRouteLink);
+    if (matches) results.append(matches);
     const ranked = searchPublicNotes(publicContent, input.value, 5);
     if (ranked.length === 0) {
       results.append(
         createElement(
           "p",
           "wiki-search-empty",
-          "일치하는 승인된 공개 출처가 없습니다. 이 검색은 추측하지 않고 근거만 보여 줍니다.",
+          matches
+            ? "프로젝트에서 관련 기록을 확인하세요. 검색어와 직접 일치하는 답변 근거는 없습니다."
+            : "일치하는 승인된 공개 출처가 없습니다. 이 검색은 추측하지 않고 근거만 보여 줍니다.",
         ),
       );
       return 0;
@@ -2334,7 +1979,13 @@ function createPhaseLegend(): HTMLElement {
 function pageFor(route: Route): HTMLElement {
   const pages: Record<Route, () => HTMLElement> = {
     "/os": renderOs,
-    "/garden": renderGarden,
+    "/garden": () => renderGarden({
+      content: publicContent,
+      projects: publicProjects.projects,
+      project: gardenProject(),
+      link: createRouteLink,
+      attachNoteOpener,
+    }),
     "/lab": renderLab,
     "/projects": renderProjects,
     "/graph": renderGraph,
@@ -2581,7 +2232,6 @@ const REVEAL_SELECTORS = [
   ".journey-step",
   ".value-item",
   ".portal-row",
-  ".lifecycle-list li",
   ".experiment-row",
   ".wiki-search-form",
   ".principle-item",
@@ -2589,7 +2239,6 @@ const REVEAL_SELECTORS = [
   ".phase-item",
   ".phase-legend",
   ".note-entry",
-  ".seed-state",
   ".evidence-links",
   ".knowledge-map-interface",
 ].join(", ");
@@ -2655,7 +2304,7 @@ function render({ announce = false, restoreHistory = false }: RenderOptions = {}
   cancelAnswerRequest();
   closeActiveNoteModal?.({ syncHistory: false });
   closeActivePhaseModal?.({ syncHistory: false });
-  archiveTagPanelCleanup?.();
+  closeTagPicker();
   livingValuesDrawerCleanup?.();
   livingValuesDrawerCleanup = null;
   heroSceneCleanup?.();
