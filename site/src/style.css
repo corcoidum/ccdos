@@ -765,7 +765,6 @@ img {
 /* 장면마다 별가루에 섞이는 대표 색. */
 .hero-stage { --scene-accent: var(--ivory); }
 .hero-stage[data-scene="mercy"] { --scene-accent: var(--orbit-mercy); }
-.hero-stage[data-scene="lab"],
 .hero-stage[data-scene="trust"] { --scene-accent: var(--orbit-trust); }
 .hero-stage[data-scene="hope"] { --scene-accent: var(--orbit-hope); }
 .hero-stage[data-scene="love"] { --scene-accent: var(--orbit-love); }
@@ -964,8 +963,7 @@ img {
   letter-spacing: 0.13em;
 }
 
-.journey-step h3,
-.principle-item h3 {
+.journey-step h3 {
   margin: 22px 0 12px;
   color: var(--ivory-strong);
   font-family: var(--serif);
@@ -973,8 +971,7 @@ img {
   font-weight: 600;
 }
 
-.journey-step p,
-.principle-item p {
+.journey-step p {
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
@@ -1803,41 +1800,81 @@ img {
 }
 
 .knowledge-map-section {
-  min-height: 100vh;
-}
-
-.knowledge-map-interface {
-  color: var(--ivory);
+  padding-block: 24px 56px;
+  font-family: Pretendard, "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
 .knowledge-map-controls {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(200px, 1fr);
-  align-items: end;
-  gap: 18px;
-  padding: 22px 0;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: "title status reset filters";
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.knowledge-map-controls h1 {
+  grid-area: title;
+  margin: 0;
+  font: 700 clamp(2.8rem, 4.5vw, 4rem)/1.35 var(--serif);
+  letter-spacing: -0.025em;
+  color: var(--ivory-strong);
+}
+
+.knowledge-map-status {
+  grid-area: status;
+  margin: 6px 0 0 clamp(14px, 2vw, 30px);
+  color: var(--muted-strong);
+  font-size: clamp(0.86rem, 1.3vw, 1.1rem);
+}
+
+.map-filter-reset {
+  grid-area: reset;
+  min-height: 44px;
+  border: 0;
+  padding-inline: 12px;
+  color: #ebc46c;
+  font-size: 0.9rem;
+  cursor: pointer;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.map-filters {
+  grid-area: filters;
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 10px;
+  width: clamp(420px, 40vw, 548px);
 }
 
 .knowledge-map-field {
-  display: grid;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.knowledge-map-field::after {
+  position: absolute;
+  content: "";
+  right: 12px;
+  width: 18px;
+  height: 18px;
+  mask: url("/assets/heroicons/chevron-down.svg") center / contain no-repeat;
+  background: #ebc46c;
+  pointer-events: none;
 }
 
 .knowledge-map-select {
+  appearance: none;
   width: 100%;
   min-height: 46px;
-  padding: 10px 38px 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  padding: 8px 32px 8px 14px;
+  border: 1px solid var(--gold);
+  border-radius: 14px;
   color: var(--ivory-strong);
-  background: var(--night-raised);
+  background: var(--night);
   font: inherit;
 }
 
@@ -1846,23 +1883,25 @@ img {
   outline-offset: 3px;
 }
 
-.knowledge-map-status {
-  margin: 0 0 12px;
-  color: var(--muted-strong);
-  font-size: 0.86rem;
-  line-height: 1.6;
-  text-align: right;
-}
-
 .knowledge-map-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.55fr);
+  grid-template-columns: minmax(0, 2.15fr) minmax(282px, 1fr);
+  grid-template-areas: "map details" "directory details";
+  grid-template-rows: auto 1fr;
   align-items: start;
-  gap: clamp(32px, 5vw, 72px);
-  margin-top: 42px;
+  column-gap: clamp(28px, 3.4vw, 52px);
+}
+
+.knowledge-map-visual-column {
+  grid-area: map;
+}
+
+.map-directory {
+  grid-area: directory;
 }
 
 .knowledge-map-canvas {
+  scroll-margin-top: 110px;
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line-strong);
@@ -2130,14 +2169,37 @@ img {
   fill: var(--night-deep);
 }
 
-.knowledge-map-legend {
+.map-keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 24px;
-  padding: 16px 0 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 14px;
+  margin-top: 6px;
+  color: var(--muted-strong);
+  font-size: 0.9rem;
+}
+
+.map-guide summary {
+  cursor: pointer;
+  color: #ebc46c;
+  line-height: 44px;
+}
+
+.map-guide[open] {
+  width: 100%;
+  line-height: 1.7;
+}
+
+.map-guide p {
+  margin: 0 0 12px;
+}
+
+.knowledge-map-legend {
+  display: flex;
+  gap: 10px 18px;
+  padding: 0;
   margin: 0;
-  color: var(--muted);
-  font-size: 0.76rem;
   list-style: none;
 }
 
@@ -2170,7 +2232,7 @@ img {
 }
 
 .knowledge-map-index-title {
-  margin: 38px 0 16px;
+  margin: 26px 0 16px;
   color: var(--ivory-strong);
   font-family: var(--serif);
   font-size: 1.25rem;
@@ -2289,45 +2351,65 @@ img {
 }
 
 .knowledge-map-details {
+  grid-area: details;
   position: sticky;
-  top: 112px;
-  min-height: 420px;
-  padding: 30px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  top: 95px;
+  border-top: 1px solid var(--gold);
 }
 
 .knowledge-map-detail-meta {
-  margin: 6px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 0 16px;
+  font-size: 0.92rem;
   color: var(--muted);
-  font-size: 0.76rem;
-  text-transform: uppercase;
+}
+
+.knowledge-map-detail-meta strong {
+  color: #ebc46c;
+  font-size: 1rem;
 }
 
 .knowledge-map-detail-title {
-  margin: 0 0 20px;
+  margin: 0 0 16px;
   color: var(--ivory-strong);
   font-family: var(--serif);
-  font-size: clamp(1.55rem, 2.5vw, 2.15rem);
+  font-size: clamp(1.5rem, 2.3vw, 2rem);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.45;
+  letter-spacing: -0.025em;
 }
 
 .knowledge-map-details .tag-list {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+}
+
+.knowledge-map-details .tag {
+  font-size: 0.93rem;
+  color: #c5d66b;
 }
 
 .knowledge-map-details > .action-link {
-  min-height: 48px;
+  min-height: 46px;
+  width: 100%;
+  color: var(--night-deep);
+  background: #ebc46c;
+  box-shadow: none;
+}
+
+.knowledge-map-details > .action-link:hover {
+  background: var(--gold-soft);
 }
 
 .knowledge-map-connections-title {
-  margin: 32px 0 12px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
+  margin: 26px 0 8px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line-strong);
   color: var(--ivory-strong);
-  font-size: 1rem;
+  font-family: var(--serif);
+  font-size: 1.35rem;
 }
 
 .knowledge-map-connections {
@@ -2408,115 +2490,6 @@ img {
   }
 }
 
-.wiki-search-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  max-width: 820px;
-  margin: 0 0 18px;
-}
-
-.wiki-search-input {
-  flex: 1 1 300px;
-  min-width: 0;
-  padding: 12px 2px;
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--ivory);
-  font: inherit;
-  background: transparent;
-}
-
-.action-link:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.wiki-ai-notice {
-  max-width: 760px;
-  margin: 0 0 34px;
-  color: var(--muted);
-  font-size: 0.84rem;
-  line-height: 1.7;
-}
-
-.wiki-search-input::placeholder {
-  color: var(--muted);
-}
-
-.wiki-search-input:focus {
-  outline: none;
-  border-bottom-color: var(--coral-bright);
-}
-
-.wiki-search-results {
-  display: grid;
-  gap: 0;
-  max-width: 760px;
-}
-
-.wiki-search-result {
-  padding: 28px 0 30px;
-  border-bottom: 1px solid var(--line);
-}
-
-.wiki-search-result h3 {
-  margin: 14px 0 12px;
-  color: var(--ivory-strong);
-  font-family: var(--serif);
-  font-size: 1.45rem;
-  font-weight: 600;
-}
-
-.wiki-search-excerpt {
-  margin: 0 0 14px;
-  color: var(--muted-strong);
-  line-height: 1.85;
-}
-
-.wiki-search-empty {
-  max-width: 640px;
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--serif);
-  line-height: 1.8;
-}
-
-.wiki-search-results .text-link {
-  margin-top: 26px;
-  justify-self: start;
-}
-
-.wiki-answer-panel:not(:empty) {
-  max-width: 760px;
-  margin-top: 42px;
-  padding: 30px 0;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line);
-}
-
-.wiki-answer-panel h3 {
-  margin: 12px 0 16px;
-  color: var(--ivory-strong);
-  font-family: var(--serif);
-  font-size: 1.6rem;
-  font-weight: 600;
-}
-
-.wiki-answer-copy {
-  color: var(--muted-strong);
-  line-height: 1.85;
-  white-space: pre-line;
-}
-
-.wiki-answer-sources {
-  margin: 22px 0 0;
-  padding-left: 20px;
-  color: var(--moss);
-  font-size: 0.82rem;
-  line-height: 1.8;
-}
-
 .tag-list {
   display: flex;
   flex-wrap: wrap;
@@ -2529,88 +2502,12 @@ img {
   font-size: 0.76rem;
 }
 
-.experiment-ledger {
-  border-top: 1px solid var(--line-strong);
-}
-
-.experiment-row {
-  display: grid;
-  grid-template-columns: minmax(190px, 0.38fr) minmax(0, 1fr);
-  min-height: 230px;
-  border-bottom: 1px solid var(--line);
-}
-
-.experiment-meta {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 28px;
-  padding: 38px 36px 38px 0;
-  border-right: 1px solid var(--line);
-}
-
-.experiment-phase,
-.experiment-status,
 .phase-status {
+  color: var(--moss);
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   line-height: 1.5;
-}
-
-.experiment-phase {
-  color: var(--coral-bright);
-}
-
-.experiment-status,
-.phase-status {
-  color: var(--moss);
-}
-
-.experiment-copy {
-  padding: 38px 0 38px clamp(34px, 6vw, 92px);
-}
-
-.experiment-copy h3 {
-  margin: 0 0 16px;
-  color: var(--ivory-strong);
-  font-family: var(--serif);
-  font-size: clamp(1.8rem, 3vw, 3.2rem);
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.experiment-question {
-  margin: 0 0 16px;
-  color: var(--muted-strong);
-  font-weight: 700;
-  line-height: 1.75;
-}
-
-.experiment-result {
-  max-width: 780px;
-  margin: 0;
-  color: var(--muted);
-  line-height: 1.85;
-}
-
-.principle-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.principle-item {
-  min-height: 250px;
-  padding: 30px 28px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.principle-item + .principle-item {
-  padding-left: 28px;
-  border-left: 1px solid var(--line);
 }
 
 .case-story {
@@ -3140,19 +3037,16 @@ img {
     padding-bottom: 24px;
   }
 
-  .case-story,
-  .principle-list {
+  .case-story {
     grid-template-columns: 1fr;
   }
 
-  .case-story-item,
-  .principle-item {
+  .case-story-item {
     min-height: 0;
     padding: 28px;
   }
 
-  .case-story-item + .case-story-item,
-  .principle-item + .principle-item {
+  .case-story-item + .case-story-item {
     padding-left: 28px;
     border-top: 1px solid var(--line);
     border-left: 1px solid var(--line);
@@ -3161,24 +3055,29 @@ img {
   .case-story-item h3 {
     min-height: 0;
   }
+}
 
+@media (max-width: 920px) {
   .knowledge-map-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "title status reset" "filters filters filters";
+    row-gap: 12px;
+    margin-bottom: 16px;
   }
 
-  .knowledge-map-status {
-    grid-column: 1 / -1;
-    margin-bottom: 0;
-    text-align: left;
+  .map-filters {
+    width: auto;
   }
+}
 
+@media (max-width: 820px) {
   .knowledge-map-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "map" "details" "directory";
   }
 
   .knowledge-map-details {
     position: static;
-    min-height: 0;
   }
 }
 
@@ -3318,10 +3217,6 @@ img {
     min-height: 52px;
   }
 
-  .wiki-search-form .action-link {
-    flex: 1 1 160px;
-  }
-
   .hero-note {
     margin-top: 28px;
   }
@@ -3338,18 +3233,94 @@ img {
     font-size: clamp(2rem, 10vw, 3rem);
   }
 
+  .knowledge-map-section {
+    padding-block: 10px 42px;
+  }
+
   .knowledge-map-controls {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    row-gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .knowledge-map-controls h1 {
+    font-size: clamp(2.3rem, 10.75vw, 3rem);
   }
 
   .knowledge-map-status {
-    grid-column: auto;
+    font-size: 0.84rem;
+    word-break: keep-all;
+    text-wrap: balance;
   }
 
-  /* 작은 화면에서도 지도를 보여 주되, 전체 제목을 읽는 canonical UI는 아래 목록이다. */
+  .map-filter-reset {
+    padding-inline: 5px;
+  }
+
+  .map-filters {
+    gap: 6px;
+  }
+
+  .knowledge-map-field::after {
+    width: 15px;
+    right: 7px;
+  }
+
+  .knowledge-map-select {
+    padding-inline: 8px 22px;
+    font-size: clamp(0.75rem, 3.65vw, 1rem);
+    border-radius: 12px;
+  }
+
+  .map-keys {
+    font-size: clamp(0.75rem, 3.5vw, 0.92rem);
+    margin-top: 1px;
+  }
+
   .knowledge-map-legend {
-    display: none;
+    gap: 10px;
+  }
+
+  .knowledge-map-legend li {
+    gap: 6px;
+  }
+
+  .knowledge-map-legend-line {
+    width: 21px;
+  }
+
+  .knowledge-map-zoom {
+    bottom: 6px;
+    right: 7px;
+  }
+
+  .knowledge-map-touch-hint,
+  .knowledge-map-wheel-hint {
+    top: auto;
+    bottom: 12px;
+    left: 4px;
+    max-width: calc(100% - 190px);
+    padding: 4px;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    word-break: keep-all;
+  }
+
+  .knowledge-map-node-title {
+    font-size: calc(18px / var(--map-zoom, 1));
+  }
+
+  .knowledge-map-details .tag-list {
+    margin-bottom: 12px;
+  }
+
+  .knowledge-map-detail-meta {
+    margin: 12px 0 8px;
+  }
+
+  .knowledge-map-detail-title {
+    margin-bottom: 8px;
+    text-wrap: balance;
+    font-size: 1.35rem;
   }
 
   .knowledge-map-index {
@@ -3373,10 +3344,6 @@ img {
 
   .knowledge-map-index-more {
     width: 100%;
-  }
-
-  .knowledge-map-details {
-    padding: 24px 20px;
   }
 
   .journey-steps,
@@ -3461,22 +3428,6 @@ img {
 
   .note-relation-type {
     text-align: left;
-  }
-
-  .experiment-row {
-    grid-template-columns: 1fr;
-  }
-
-  .experiment-meta {
-    align-items: flex-start;
-    flex-direction: row;
-    padding: 28px 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .experiment-copy {
-    padding: 34px 0 42px;
   }
 
   .phase-timeline::before {

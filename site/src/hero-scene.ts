@@ -28,7 +28,7 @@ import {
 } from "three";
 
 export type OrbitKey = "hope" | "trust" | "mercy" | "love";
-export type SceneKind = "orbit" | "lab" | "graph" | OrbitKey;
+export type SceneKind = "orbit" | OrbitKey;
 
 type Frame = {
   /** 장면의 시간. 잠든 동안에는 8% 속도로만 흐른다. */
@@ -279,140 +279,6 @@ const orbitScene: SceneDefinition = {
         orbit.label.classList.toggle("is-near", orbit.glow > 0.5);
         orbit.label.style.opacity = (orbitOpacity * (orbit.glow > 0.5 ? 1 : 0.7 + frame.wake * 0.2)).toFixed(2);
       }
-    };
-  },
-};
-
-// ───────────────────────── Lab: 두 물결이 만나는 간섭 무늬 ─────────────────────────
-
-const labScene: SceneDefinition = {
-  tints: ["--orbit-trust"],
-  build(context) {
-    const columns = 66;
-    const rows = 44;
-    const count = columns * rows;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const fade = new Float32Array(count);
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        const index = row * columns + column;
-        positions[index * 3] = (column / (columns - 1) - 0.5) * 10.8;
-        positions[index * 3 + 1] = (row / (rows - 1) - 0.5) * 7;
-        fade[index] = edgeFade(column, columns, row, rows);
-      }
-    }
-    const field = glowPoints(context, positions, colors, 0.15);
-    context.world.add(field.points);
-    const blue = context.color("--orbit-trust");
-    const ivory = context.color("--ivory");
-    const mixed = new Color();
-    const sourceA = { x: -2.4, y: 0.5 };
-    const markerA = glowSprite(context, ivory, 0.34);
-    markerA.sprite.position.set(sourceA.x, sourceA.y, 0.1);
-    const markerB = glowSprite(context, blue, 0.34);
-    context.world.add(markerA.sprite, markerB.sprite);
-    const sourceB = { x: 2.2, y: -0.6 };
-
-    return (frame) => {
-      // 첫 물결은 가설, pointer가 만드는 둘째 물결은 검증이다. 둘이 만나야 무늬가 생긴다.
-      if (frame.inside) {
-        sourceB.x += (frame.cursor.x - sourceB.x) * Math.min(1, frame.delta * 6);
-        sourceB.y += (frame.cursor.y - sourceB.y) * Math.min(1, frame.delta * 6);
-      }
-      markerB.sprite.position.set(sourceB.x, sourceB.y, 0.1);
-      markerB.material.opacity = frame.wake;
-      markerA.sprite.scale.setScalar(0.34 + frame.beat * 0.3);
-      const phase = frame.time * 2.4;
-      const second = frame.wake;
-      for (let index = 0; index < count; index += 1) {
-        const x = positions[index * 3];
-        const y = positions[index * 3 + 1];
-        const first = Math.sin(Math.hypot(x - sourceA.x, y - sourceA.y) * 3.1 - phase);
-        const other = Math.sin(Math.hypot(x - sourceB.x, y - sourceB.y) * 3.1 - phase) * second;
-        const height = (first + other) / (1 + second);
-        const light = (height * 0.5 + 0.5) ** 1.15;
-        positions[index * 3 + 2] = height * 0.14;
-        mixed.copy(blue).lerp(ivory, light * second);
-        setColor(colors, index, mixed, (0.26 + light * 0.74) * fade[index]);
-      }
-      field.geometry.attributes.position.needsUpdate = true;
-      field.geometry.attributes.color.needsUpdate = true;
-    };
-  },
-};
-
-// ───────────────────────── Map: 이어진 기록들의 연결망 ─────────────────────────
-
-const graphScene: SceneDefinition = {
-  tints: ["--orbit-hope", "--orbit-trust", "--orbit-mercy", "--orbit-love"],
-  build(context) {
-    const random = seeded(41);
-    const palette = (["hope", "trust", "mercy", "love"] as const).map((key) => context.color(`--orbit-${key}`));
-    const count = 34;
-    const nodes: Vector3[] = [];
-    for (let index = 0; index < count; index += 1) {
-      const radius = 1.2 + random() ** 0.7 * 2.6;
-      const theta = random() * Math.PI * 2;
-      const phi = Math.acos(2 * random() - 1);
-      nodes.push(
-        new Vector3(radius * Math.sin(phi) * Math.cos(theta) * 1.35, radius * Math.cos(phi) * 0.85, radius * Math.sin(phi) * Math.sin(theta)),
-      );
-    }
-    const edges: Array<[number, number]> = [];
-    const seen = new Set<string>();
-    nodes.forEach((node, index) => {
-      const nearest = nodes
-        .map((other, otherIndex) => ({ otherIndex, distance: node.distanceTo(other) }))
-        .filter(({ otherIndex }) => otherIndex !== index)
-        .sort((left, right) => left.distance - right.distance)
-        .slice(0, 2);
-      for (const { otherIndex } of nearest) {
-        const key = [Math.min(index, otherIndex), Math.max(index, otherIndex)].join(":");
-        if (!seen.has(key)) {
-          seen.add(key);
-          edges.push([index, otherIndex]);
-        }
-      }
-    });
-    const web = new Group();
-    context.world.add(web);
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    nodes.forEach((node, index) => {
-      positions.set([node.x, node.y, node.z], index * 3);
-      setColor(colors, index, palette[index % palette.length], 1);
-    });
-    const dots = glowPoints(context, positions, colors, 0.26);
-    const linePositions = new Float32Array(edges.length * 6);
-    edges.forEach(([from, to], index) => {
-      linePositions.set([nodes[from].x, nodes[from].y, nodes[from].z, nodes[to].x, nodes[to].y, nodes[to].z], index * 6);
-    });
-    const lines = glowLines(context, linePositions, context.color("--ivory"), 0.14);
-    web.add(lines.lines, dots.points);
-    // 선을 따라 흐르는 작은 빛: 한 기록에서 다음 기록으로 생각이 이어진다.
-    const pulseCount = 9;
-    const pulsePositions = new Float32Array(pulseCount * 3);
-    const pulseColors = new Float32Array(pulseCount * 3);
-    const pulses = glowPoints(context, pulsePositions, pulseColors, 0.14);
-    web.add(pulses.points);
-    const ivory = context.color("--ivory");
-
-    return (frame) => {
-      web.rotation.y = frame.time * 0.1;
-      web.rotation.x = Math.sin(frame.time * 0.07) * 0.12;
-      lines.material.opacity = 0.12 + frame.wake * 0.32 + frame.beat * 0.2;
-      dots.material.size = 0.24 + frame.wake * 0.08 + frame.beat * 0.06;
-      for (let index = 0; index < pulseCount; index += 1) {
-        const [from, to] = edges[(index * 5) % edges.length];
-        const travel = (frame.time * 0.35 + index * 0.37) % 1;
-        pulsePositions[index * 3] = nodes[from].x + (nodes[to].x - nodes[from].x) * travel;
-        pulsePositions[index * 3 + 1] = nodes[from].y + (nodes[to].y - nodes[from].y) * travel;
-        pulsePositions[index * 3 + 2] = nodes[from].z + (nodes[to].z - nodes[from].z) * travel;
-        setColor(pulseColors, index, ivory, frame.wake * Math.sin(travel * Math.PI));
-      }
-      pulses.geometry.attributes.position.needsUpdate = true;
-      pulses.geometry.attributes.color.needsUpdate = true;
     };
   },
 };
@@ -688,8 +554,6 @@ const loveScene: SceneDefinition = {
 
 const SCENES: Record<SceneKind, SceneDefinition> = {
   orbit: orbitScene,
-  lab: labScene,
-  graph: graphScene,
   hope: hopeScene,
   trust: trustScene,
   mercy: mercyScene,

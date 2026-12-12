@@ -274,10 +274,16 @@ test("지도의 프로젝트는 종류 필터, 도형, 별도 목록으로 구�
   await project.press("Enter");
   const open = detail.getByRole("link", { name: "연결된 기록 보기" });
   await expect(open).toHaveAttribute("href", projectPath);
+  await page.getByRole("combobox", { name: "Relation type 필터" }).selectOption("related_to");
   await open.click();
   await expect(page).toHaveURL(new URL(projectPath, origin).href);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Synthetic project One 관련 기록" })).toBeVisible();
+  await page.goBack();
+  await expect(filter).toHaveValue("all");
+  await expect(page.getByRole("combobox", { name: "Relation type 필터" })).toHaveValue("related_to");
+  await expect(detail.getByRole("heading", { name: "Synthetic graph project" })).toBeVisible();
+  await expect(project).toHaveAttribute("aria-pressed", "true");
 });
 
 test("기록 모달에서 두 방향으로 연결된 프로젝트를 열 수 있다", async ({ page }) => {
