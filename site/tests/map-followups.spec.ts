@@ -111,7 +111,7 @@ test.describe("실데이터 지도 제목", () => {
     for (const zoomed of [false, true]) {
       const mode = kind === "note" ? "기록만" : "기록과 프로젝트";
       const zoom = zoomed ? "확대 2회" : "확대 전";
-      test(`${mode} · ${zoom} · 모든 노드에서 보이는 제목이 겹치지 않는다`, async ({ page }) => {
+      test(`${mode} · ${zoom} · 제목이 다른 제목이나 기록 번호, 프로젝트를 가리지 않는다`, async ({ page }) => {
         await page.goto("/graph");
         await page.getByRole("combobox", { name: "노드 종류" }).selectOption(kind);
         const nodes = page.locator(".knowledge-map-node:not(.is-hidden)");
@@ -125,6 +125,11 @@ test.describe("실데이터 지도 제목", () => {
         await page.evaluate(async () => { await document.fonts.ready; });
 
         const { forward, backward } = await nodes.evaluateAll(async (groups) => {
+          const markers = groups.map((node) => ({
+            id: node.getAttribute("data-node-id"),
+            box: (node.querySelector(".knowledge-map-node-number") ??
+              node.querySelector(".knowledge-map-node-core")!).getBoundingClientRect(),
+          }));
           const inspectSelection = async (group: Element) => {
             // 확대 영역 밖의 노드도 같은 선택 경로로 검증한다. 마우스 가리키기는 별도로 검증한다.
             group.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -136,7 +141,7 @@ test.describe("실데이터 지도 제목", () => {
             });
             const collisions = [];
             for (const [index, first] of labels.entries()) {
-              for (const second of labels.slice(index + 1)) {
+              for (const second of [...labels.slice(index + 1), ...markers]) {
                 if (first.box.left < second.box.right && second.box.left < first.box.right &&
                     first.box.top < second.box.bottom && second.box.top < first.box.bottom) {
                   collisions.push([first.id, second.id]);

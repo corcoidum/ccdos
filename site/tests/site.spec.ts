@@ -25,6 +25,7 @@ import {
   type GlossaryTerm,
   type PublicGlossary,
 } from "../src/glossary";
+import type { PublicProject } from "../src/main";
 import { phaseDefinitions } from "../src/phase-details";
 import { publicRecordNumbers, type PublicNote } from "../src/search";
 
@@ -111,9 +112,6 @@ test("/love 직접 접속은 가치 히어로와 실제 love 기록을 보여 �
 test("3D hero마다 장면과 대체 그림이 있고 홈은 2:1, 나머지는 3:2 비율을 쓴다", async ({ page }) => {
   const scenes = [
     { path: "/os", scene: "orbit" },
-    { path: "/lab", scene: "lab" },
-    { path: "/projects", scene: "projects" },
-    { path: "/graph", scene: "graph" },
     ...valueRoutes.map((value) => ({ path: `/${value.path}`, scene: value.tag })),
   ];
   const descriptions: string[] = [];
@@ -392,6 +390,7 @@ test("Living Values drawer는 mobile tap으로 전체 단어와 한 목록만 �
 
 test("같은 페이지 CTA는 hash target으로 이동하고 keyboard focus를 넘긴다", async ({ page }) => {
   await page.goto("/lab");
+  await page.locator(".experiment-row summary").filter({ hasText: "공개 기록 검색" }).click();
   await page.getByRole("link", { name: "검색 직접 써보기" }).click();
   await expect(page).toHaveURL(/\/lab#wiki-search$/);
   await expect(page.locator("#wiki-search")).toBeFocused();
@@ -789,16 +788,18 @@ test("/graph는 승인된 공개 node와 edge를 읽기 전용으로 탐색한�
   await page.goto("/graph");
 
   await expect(page).toHaveTitle("읽기 전용 지식 연결 지도 | CORCOIDUM OS");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("사람이 검토한 연결");
-  await expect(page.locator(".hero").getByText(
-    /승인된 공개 기록과 프로젝트.*자동 추론이나 비공개 지식은 이 지도에 들어오지 않습니다\./,
-  )).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Map");
+  const guide = page.locator(".map-guide");
+  await guide.locator("summary").click();
+  await expect(guide).toContainText("사람이 직접 연결한 공개 기록과 프로젝트만 표시하는 읽기 전용 지도");
+  await expect(guide.getByText(/자동으로 관계를 추론하지 않습니다/)).toBeVisible();
+  await guide.locator("summary").click();
   await expect(page.locator(".knowledge-map-node:not(.is-hidden)")).toHaveCount(publicGraph.nodes.length);
   await expect(page.locator(".knowledge-map-edge:not(.is-hidden)")).toHaveCount(
     publicGraph.edges.length,
   );
   await expect(page.locator(".knowledge-map-status")).toContainText(
-    `승인된 공개 기록 ${publicGraph.nodes.length}개`,
+    `기록 ${publicGraph.nodes.length}편 · 연결 ${publicGraph.edges.length}개`,
   );
 
   const firstEdge = publicGraph.edges[0];
@@ -1381,9 +1382,9 @@ test("Lab 실험 원장은 로드맵의 최신 Phase까지 따라간다", async 
   // 원장이 Phase 8B에서 멈춰 Projects와 다른 진도를 말한 적이 있다.
   // 최신 Phase가 원장에 없거나 상태가 어긋나면 실패해야 한다.
   //
-  // renderLab은 Phase 9를 이름으로 찾는데 이 테스트는 마지막 Phase를 본다. 이 어긋남은
+  // 실험마다 Phase를 지정하지만 이 테스트는 마지막 Phase를 본다. 이 어긋남은
   // 의도한 것이다. 원장의 질문 문구는 Phase마다 고유해서 새 Phase에 자동으로 옮겨 붙일 수
-  // 없다. Phase 10이 생기면 이 테스트가 실패하고, 사람이 새 문구를 쓰게 된다.
+  // 없다. 다음 Phase가 생기면 이 테스트가 실패하고, 사람이 새 문구를 쓰게 된다.
   // 코드를 "마지막 Phase"로 바꿔 이 실패를 없애지 말 것 — 그러면 새 Phase 제목에
   // 옛 질문이 조용히 붙는다.
   const latestPhase = phaseDefinitions[phaseDefinitions.length - 1];
@@ -1405,8 +1406,42 @@ test("Lab 실험 원장은 로드맵의 최신 Phase까지 따라간다", async 
   }
 });
 
-test("Projects 로드맵은 네 가지 상태의 뜻을 범례로 설명한다", async ({ page }) => {
+test("Projects 첫 화면에서 프로젝트를 선택하고 최신 기록과 Garden 링크를 확인할 수 있다", async ({ page }) => {
+  const path = new URL("../../content/public/projects.json", import.meta.url);
+  const { projects } = JSON.parse(readFileSync(path, "utf8")) as { projects: PublicProject[] };
+  const project = projects.find(({ id }) => id === "endoscopy-operations-system") ?? projects[0];
+  test.skip(!project, "공개 프로젝트가 있을 때만 첫 화면을 검증한다.");
+  const related = publicNotes.filter(({ id }) => project.related_records.includes(id));
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1226, height: 977 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/projects");
+    const panel = page.locator(".project-panel");
+    await expect(panel).toHaveAccessibleName(project.title);
+    await expect(panel.getByRole("heading", { name: project.title })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#project-history")).toBeHidden();
+    if (viewport.width === 390) {
+      await expect(page.getByRole("combobox", { name: "프로젝트 선택" })).toHaveValue(project.id);
+    } else {
+      await expect(page.locator('.project-nav [aria-current="page"]')).toHaveText(project.title);
+    }
+    if (project.id === "endoscopy-operations-system") {
+      await expect.poll(() => panel.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    }
+    await expect(panel.locator(".project-record")).toHaveCount(Math.min(2, related.length));
+    for (const note of related.slice(0, 2)) {
+      await expect(panel.getByRole("button", { name: note.title, exact: true })).toBeVisible();
+    }
+    if (related.length) {
+      await expect(panel.getByRole("link", { name: `Garden에서 ${related.length}편 모두 보기` }))
+        .toHaveAttribute("href", `/garden?project=${project.id}#public-notes`);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  }
+});
+
+test("Projects 로드맵은 다섯 가지 상태의 뜻을 범례로 설명한다", async ({ page }) => {
   await page.goto("/projects");
+  await page.getByRole("button", { name: "제작 과정", exact: true }).click();
   const legend = page.locator(".phase-legend");
   await expect(legend).toBeVisible();
   await expect(legend.locator(".legend-label")).toHaveText([
@@ -1460,6 +1495,7 @@ test("Projects Phase 카드는 하나의 공통 상세 dialog와 focus 복원을
   page,
 }) => {
   await page.goto("/projects");
+  await page.getByRole("button", { name: "제작 과정", exact: true }).click();
   await expect(page.locator(".phase-item")).toHaveCount(phaseDefinitions.length);
   await expect(page.locator(".phase-detail-button")).toHaveCount(phaseDefinitions.length);
   await expect(page.locator('[data-phase-id="3"] h3')).toHaveText("Public Content CI Gate");
@@ -1611,7 +1647,7 @@ test("상단 영역과 본문은 모든 대표 viewport에서 같은 fluid shell
         };
         return {
           header: rectOf(".header-inner"),
-          hero: rectOf(".hero-inner, .garden-layout"),
+          hero: rectOf(".hero-inner, .garden-layout, .projects-layout, .lab-layout, .knowledge-map-section"),
           content: rectOf(".content-section"),
           viewportWidth: document.documentElement.clientWidth,
           scrollWidth: document.documentElement.scrollWidth,
@@ -1783,7 +1819,7 @@ test("근거 답변 API는 Secret이 없을 때 retrieval-only로 폴백한다",
 test("Lab 검색어 변경과 화면 이동은 대기 중인 답변을 취소하고 최신 결과만 남긴다", async ({ page }) => {
   await page.goto("/lab");
   const input = page.getByRole("searchbox", { name: "공개 기록 검색어" });
-  const generate = page.locator(".wiki-search-form button[type=button]");
+  const generate = page.locator(".lab-generate");
   const panel = page.locator(".wiki-answer-panel");
   // 전송 취소와 응답 도착이 엇갈릴 때를 재현한다. 취소된 요청도 늦게 완료시킬 수 있게 한다.
   await page.evaluate(() => {
@@ -2233,6 +2269,7 @@ test.describe("데스크톱 포인터", () => {
 
   test("Phase 카드 hover 테두리는 순서와 무관하게 네 변이 모두 금색이 된다", async ({ page }) => {
     await page.goto("/projects");
+    await page.getByRole("button", { name: "제작 과정", exact: true }).click();
     const phases = page.locator(".phase-timeline .phase-item");
     // Phase 0이 nth-child(1)이므로 Phase 1·3·5·7·9가 짝수 자리였다.
     expect(await phases.count()).toBeGreaterThan(1);
