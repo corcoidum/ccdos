@@ -19,4 +19,4 @@
 
 JSON Schema는 도구 호환성과 문서화를 위한 기준이며, 표준 라이브러리만 사용하는 실제 검사는 `automation/validate_notes.py`가 수행한다.
 
-`relations`는 `CORCOIDUM-Public`에서만 공개 graph 입력으로 사용한다. 현재 허용 type과 방향은 [Public Knowledge Graph 정책](../docs/governance/public-knowledge-graph.md)에 정의되어 있다. `content/public/graph.json` version 2 계약은 `knowledge-graph.schema.json`에 문서화하며, backlinks와 Related Notes도 선언 edge에서만 계산한다. 실제 build 검증은 Python 표준 라이브러리만 사용한다.
+`relations`는 `CORCOIDUM-Public`에서만 공개 graph 입력으로 사용한다. 현재 허용 type과 방향은 [Public Knowledge Graph 정책](../docs/governance/public-knowledge-graph.md)에 정의되어 있다. `content/public/graph.json` version 3 계약은 `knowledge-graph.schema.json`에 문서화하며, backlinks와 Related Notes도 선언 edge에서만 계산한다. 실제 build 검증은 Python 표준 라이브러리만 사용한다.

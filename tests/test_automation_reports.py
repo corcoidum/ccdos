@@ -7,6 +7,7 @@ from pathlib import Path
 
 from automation.create_status_report import count_approved_notes, create_report, run_check
 from automation.notify_discord import format_message, is_discord_webhook
+from automation.validate_notes import ParsedNote
 from automation.weekly_review import create_weekly_review
 
 
@@ -98,6 +99,40 @@ class AutomationReportTests(unittest.TestCase):
         self.assertEqual(review["approved_public_note_count"], 2)
         self.assertEqual(review["top_tags"], ["automation", "case-study"])
         self.assertNotIn("body", review)
+        self.assertNotIn("stale_growing_projects", review)
+        self.assertNotIn("approved_awaiting_publication", review)
+
+    def test_weekly_overdue_sections_use_strict_thresholds_and_approval_date(self) -> None:
+        def note(note_id: str, **fields: str) -> ParsedNote:
+            return ParsedNote(Path("synthetic.md"), {"id": note_id, **fields}, "Synthetic body", "")
+
+        notes = [
+            note(
+                "stale-approved", note_kind="project", project_status="growing",
+                publish_state="approved", updated="2026-07-10T00:00:00Z",
+            ),
+            note(
+                "stale-published", note_kind="project", project_status="growing",
+                publish_state="published", updated="2026-07-09T00:00:00Z",
+            ),
+            note(
+                "at-project-threshold", note_kind="project", project_status="growing",
+                publish_state="published", updated="2026-07-11T00:00:00Z",
+            ),
+            note("paused-project", note_kind="project", project_status="paused", publish_state="approved", updated="2026-07-01T00:00:00Z"),
+            note("draft-project", note_kind="project", project_status="growing", publish_state="draft", updated="2026-07-01T00:00:00Z"),
+            note("awaiting", publish_state="approved", approved_at="2026-08-02T23:59:59Z", updated="2026-08-08T00:00:00Z"),
+            note("at-approval-threshold", publish_state="approved", approved_at="2026-08-03T00:00:00Z"),
+            note("published", publish_state="published", approved_at="2026-08-02T00:00:00Z", published_at="2026-08-04T00:00:00Z"),
+            note("already-dated", publish_state="approved", approved_at="2026-08-02T00:00:00Z", published_at="2026-08-04T00:00:00Z"),
+            note("draft", publish_state="draft", updated="2026-07-01T00:00:00Z"),
+        ]
+        review = create_weekly_review({"generated_at": "2026-08-10T00:00:00Z"}, {"notes": []}, notes)
+        self.assertEqual(
+            review["stale_growing_projects"],
+            [{"id": "stale-published", "updated": "2026-07-09T00:00:00Z"}, {"id": "stale-approved", "updated": "2026-07-10T00:00:00Z"}],
+        )
+        self.assertEqual(review["approved_awaiting_publication"], [{"id": "awaiting", "approved_at": "2026-08-02T23:59:59Z"}])
 
 
 if __name__ == "__main__":

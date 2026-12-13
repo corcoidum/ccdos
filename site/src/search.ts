@@ -1,8 +1,17 @@
+export type NoteTimeline = {
+  created?: string | null;
+  reviewed?: string | null;
+  approved?: string | null;
+  published?: string | null;
+};
+
 export type PublicNote = {
   id: string;
   title: string;
   updated: string;
   published_at?: string | null;
+  // 승인 워크플로가 frontmatter에 남긴 시각 (예전 글은 없을 수 있다)
+  timeline?: NoteTimeline;
   tags: string[];
   state: "approved" | "published";
   body: string;
@@ -73,6 +82,12 @@ export function excerptOf(body: string, queryTokens: string[], limit = 180): str
   const start = Math.max(matchIndex - 40, 0);
   const end = Math.min(start + limit, normalized.length);
   return `${start > 0 ? "…" : ""}${normalized.slice(start, end)}${end < normalized.length ? "…" : ""}`;
+}
+
+// 목록과 Worker에서 동일한 공개 기록에만 검색과 답변을 적용한다.
+export function scopeNotes(notes: PublicNote[], relatedRecords?: readonly string[], tag?: string): PublicNote[] {
+  const related = relatedRecords && new Set(relatedRecords);
+  return notes.filter((note) => (!related || related.has(note.id)) && (!tag || note.tags.includes(tag)));
 }
 
 export function searchPublicNotes(

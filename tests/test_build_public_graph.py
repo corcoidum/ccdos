@@ -8,6 +8,7 @@ from pathlib import Path
 from automation.build_public_content import build_payload as build_content_payload
 from automation.build_public_content import render_payload as render_content_payload
 from automation.build_public_graph import (
+    GRAPH_VERSION,
     build_payload,
     build_payload_from_notes,
     main,
@@ -26,6 +27,7 @@ def synthetic_note(
     note_id: str,
     *,
     state: str = "approved",
+    kind: str | None = None,
     relations: list[tuple[str | None, str | None]] | None = None,
 ) -> str:
     lines = [
@@ -40,6 +42,9 @@ def synthetic_note(
         "tags:",
         "  - synthetic",
     ]
+    if kind:
+        lines.append(f"note_kind: {kind}")
+        lines.append("project_status: seed" if kind == "project" else "aliases: [Synthetic term]")
     if relations:
         lines.append("relations:")
         for target, relation_type in relations:
@@ -125,6 +130,100 @@ class BuildPublicGraphTests(unittest.TestCase):
             [{"source": "alpha-note", "type": "related_to"}],
         )
         self.assertEqual(nodes["beta-note"]["related_notes"], ["alpha-note"])
+
+    def test_projects_and_records_share_the_public_graph(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            fixtures = [
+                ("record-c", None, "approved", [("project-b", "supports")]),
+                ("record-a", None, "approved", [("project-b", "demonstrates"), ("project-b", "implemented_by")]),
+                ("record-d", None, "approved", []),
+                ("project-b", "project", "published", [("record-d", "related_to")]),
+                ("project-a", "project", "approved", []),
+                ("term", "glossary", "approved", []),
+                ("draft-project", "project", "draft", [("record-a", "related_to")]),
+            ]
+            for index, (note_id, kind, state, relations) in enumerate(fixtures):
+                self.write_public_note(root, f"{index}.md", synthetic_note(note_id, kind=kind, state=state, relations=relations))
+
+            source = self.source(root)
+            payload = build_payload(source)
+            parsed = read_public_notes_without_cross_checks(source)
+            self.assertEqual(render_payload(payload), render_payload(build_payload_from_notes(list(reversed(parsed)))))
+
+        self.assertEqual(payload["version"], 3)
+        nodes = {node["id"]: node for node in payload["nodes"]}
+        self.assertEqual(list(nodes), ["project-a", "project-b", "record-a", "record-c", "record-d"])
+        self.assertEqual(nodes["project-b"]["type"], "project")
+        self.assertEqual(nodes["project-b"]["url"], "/garden?project=project-b#public-notes")
+        self.assertEqual(nodes["record-a"]["type"], "note")
+        self.assertEqual(nodes["record-a"]["url"], "/garden?note=record-a")
+        self.assertEqual(
+            payload["edges"],
+            [
+                {"source": "project-b", "target": "record-d", "type": "related_to"},
+                {"source": "record-a", "target": "project-b", "type": "demonstrates"},
+                {"source": "record-a", "target": "project-b", "type": "implemented_by"},
+                {"source": "record-c", "target": "project-b", "type": "supports"},
+            ],
+        )
+        self.assertEqual(nodes["project-b"]["backlinks"], [
+            {"source": "record-a", "type": "demonstrates"},
+            {"source": "record-a", "type": "implemented_by"},
+            {"source": "record-c", "type": "supports"},
+        ])
+        self.assertEqual(nodes["record-d"]["backlinks"], [{"source": "project-b", "type": "related_to"}])
+        self.assertEqual(nodes["project-b"]["related_notes"], ["record-a", "record-c", "record-d"])
+        for note_id in ("record-a", "record-c", "record-d"):
+            self.assertEqual(nodes[note_id]["related_notes"], [])
+
+    def test_unpublished_projects_and_edges_to_them_are_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            for state in ("draft", "review", "archived"):
+                self.write_public_note(root, f"{state}.md", synthetic_note(state, kind="project", state=state))
+            relations = [(state, "supports") for state in ("draft", "review", "archived")]
+            self.write_public_note(root, "record.md", synthetic_note("record", relations=relations))
+            source = self.source(root)
+            with self.assertRaisesRegex(ValueError, "target_must_be_approved_or_published"):
+                build_payload(source)
+            payload = build_payload_from_notes(read_public_notes_without_cross_checks(source))
+        self.assertEqual([node["id"] for node in payload["nodes"]], ["record"])
+        self.assertEqual(payload["edges"], [])
+
+    def test_artifact_rejects_disallowed_project_edges_and_wrong_node_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            for note_id, kind in (("project-a", "project"), ("project-b", "project"), ("record", None)):
+                self.write_public_note(root, f"{note_id}.md", synthetic_note(note_id, kind=kind))
+            payload = build_payload(self.source(root))
+
+        for source, target, relation_type, message in (
+            ("project-a", "project-b", "related_to", "from a project"),
+            ("project-a", "record", "demonstrates", "from a project"),
+            ("record", "project-a", "related_to", "to a project"),
+            ("record", "project-a", "uses", "to a project"),
+        ):
+            with self.subTest(source=source, target=target, relation_type=relation_type):
+                edge = {"source": source, "target": target, "type": relation_type}
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_graph_payload({**payload, "edges": [edge]})
+
+        project, _, record = payload["nodes"]
+        for node, invalid in (
+            (project, {"url": "/garden?note=project-a"}),
+            (project, {"url": "/garden?project=project-b#public-notes"}),
+            (record, {"url": "/garden?project=record#public-notes"}),
+            (record, {"type": "glossary"}),
+            (record, {"related_notes": ["project-a"]}),
+            (project, {"related_notes": ["project-b"]}),
+        ):
+            with self.subTest(node=node["id"], invalid=invalid):
+                nodes = [{**entry, **invalid} if entry is node else entry for entry in payload["nodes"]]
+                with self.assertRaises(ValueError):
+                    validate_graph_payload({**payload, "nodes": nodes})
+        with self.assertRaisesRegex(ValueError, "do not match the approved public source"):
+            validate_graph_payload(payload, {"project-a": "note", "project-b": "project", "record": "note"})
 
     def test_accepts_relationless_approved_note(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -297,7 +396,7 @@ class BuildPublicGraphTests(unittest.TestCase):
             self.assertEqual(main(arguments), 1)
 
     def test_rejects_invalid_graph_schema(self) -> None:
-        invalid = {"version": 2, "nodes": "not-an-array", "edges": []}
+        invalid = {"version": GRAPH_VERSION, "nodes": "not-an-array", "edges": []}
         with self.assertRaisesRegex(ValueError, "nodes and edges must be arrays"):
             validate_graph_payload(invalid)
 
@@ -323,7 +422,7 @@ class BuildPublicGraphTests(unittest.TestCase):
         }
         payload["nodes"].append(extra_node)
         with self.assertRaisesRegex(ValueError, "do not match the approved public source"):
-            validate_graph_payload(payload, {"only-note"})
+            validate_graph_payload(payload, {"only-note": "note"})
 
     def test_rejects_node_url_that_does_not_match_its_id(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -357,7 +456,7 @@ class BuildPublicGraphTests(unittest.TestCase):
             payload = build_payload(self.source(root))
         alpha_node = next(node for node in payload["nodes"] if node["id"] == "alpha-note")
         alpha_node["related_notes"] = ["beta-note"]
-        with self.assertRaisesRegex(ValueError, "related_notes do not match related_to edges"):
+        with self.assertRaisesRegex(ValueError, "related_notes do not match graph edges"):
             validate_graph_payload(payload)
 
 

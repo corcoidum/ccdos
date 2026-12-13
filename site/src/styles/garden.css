@@ -1,0 +1,670 @@
+.page--garden {
+  --garden-line: rgb(201 178 116 / 68%);
+  --garden-gold: #ebc46c;
+  font-family: Pretendard, "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+.garden-layout {
+  --guide-gutter: clamp(18px, 2.3vw, 36px);
+  display: grid;
+  grid-template-columns: minmax(250px, 30%) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "intro tools" "intro archive" "process archive";
+  align-items: start;
+  column-gap: var(--guide-gutter);
+  padding-block: 26px 52px;
+}
+
+.garden-layout::before {
+  content: "";
+  grid-column: 1;
+  grid-row: 1 / -1;
+  place-self: stretch end;
+  border-right: 1px solid var(--garden-line);
+}
+
+.garden-intro {
+  grid-area: intro;
+  margin-right: var(--guide-gutter, 0);
+  display: grid;
+  grid-template-areas: "title" "views" "art";
+  gap: 20px;
+  align-items: center;
+}
+
+.garden-intro h1,
+.garden-heading h2,
+.garden-record h3 {
+  font-family: var(--serif);
+  color: var(--ivory-strong);
+  margin: 0;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+.garden-intro h1 {
+  grid-area: title;
+  font-size: clamp(2.8rem, 4.5vw, 4rem);
+}
+
+.garden-views {
+  grid-area: views;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--garden-line);
+  padding: 3px;
+}
+
+.garden-view {
+  text-align: center;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--ivory);
+}
+
+a.garden-view:hover {
+  color: var(--garden-gold);
+  background: var(--night-raised);
+}
+
+.garden-view[aria-current] {
+  color: var(--night-deep);
+  background: var(--garden-gold);
+}
+
+.garden-art {
+  grid-area: art;
+  display: block;
+  width: 92%;
+  height: auto;
+  margin: 14px auto 32px;
+}
+
+.garden-tools {
+  grid-area: tools;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding-top: 8px;
+  display: grid;
+  gap: 12px;
+}
+
+.garden-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.garden-project-filter {
+  position: relative;
+  min-width: 0;
+}
+
+.garden-project-filter::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 14px;
+  width: 17px;
+  height: 17px;
+  background: var(--garden-gold);
+  mask: url("/assets/heroicons/chevron-down.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+.garden-project-filter select,
+.garden-filters .archive-tag-trigger {
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  border: 1px solid var(--garden-line);
+  border-radius: 14px;
+  padding: 0 16px;
+  color: var(--ivory);
+  background: var(--night);
+  font: inherit;
+  cursor: pointer;
+  justify-content: space-between;
+}
+
+.garden-project-filter select {
+  appearance: none;
+  padding-right: 34px;
+  text-overflow: ellipsis;
+}
+
+.garden-project-filter select:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 3px;
+}
+
+.garden-process {
+  grid-area: process;
+  margin-right: var(--guide-gutter);
+  border-top: 1px solid var(--garden-line);
+  color: var(--ivory);
+}
+
+.garden-process summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  min-height: 56px;
+  list-style: none;
+}
+
+.garden-process summary::-webkit-details-marker {
+  display: none;
+}
+
+.garden-process ol {
+  margin: 0;
+  padding-inline-start: 20px;
+  color: var(--muted-strong);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.garden-process li {
+  padding-bottom: 12px;
+}
+
+.garden-process strong {
+  display: block;
+  color: var(--gold-soft);
+}
+
+.garden-search {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding-inline: 16px;
+  gap: 10px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  cursor: text;
+}
+
+.garden-search:focus-within {
+  outline: 2px solid var(--coral-bright);
+  outline-offset: 3px;
+}
+
+.garden-search::before,
+.garden-process summary::after,
+.garden-record::after,
+.archive-toggle::after {
+  content: "";
+  width: 1.2em;
+  height: 1.2em;
+  background: currentColor;
+  flex: none;
+  mask: url("/assets/heroicons/chevron-down.svg") center / contain no-repeat;
+}
+
+.garden-process[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.garden-search::before {
+  mask-image: url("/assets/heroicons/magnifying-glass.svg");
+  font-size: 1.25rem;
+}
+
+.garden-search input {
+  border: 0;
+  outline: none;
+  color: var(--ivory-strong);
+  font: inherit;
+  font-size: 1.125rem;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.garden-search input::placeholder {
+  color: var(--muted-strong);
+  opacity: 1;
+}
+
+.garden-archive {
+  grid-area: archive;
+  margin-top: 18px;
+  min-width: 0;
+}
+
+.garden-heading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.garden-heading h2 {
+  font-size: clamp(1.85rem, 2.9vw, 2.5rem);
+}
+
+.garden-total,
+.garden-idle-count {
+  display: none;
+}
+
+.archive-filter-count {
+  color: var(--muted-strong);
+  white-space: nowrap;
+  font-size: 1rem;
+}
+
+.garden-controls:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.garden-controls a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.project-matches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  padding-block: 10px;
+  color: var(--ivory);
+}
+
+.project-matches a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.garden-records {
+  margin-top: 14px;
+  border-top: 1px solid var(--garden-line);
+}
+
+.garden-record {
+  position: relative;
+  padding: 13px 44px 14px 8px;
+  border-bottom: 1px solid var(--garden-line);
+  cursor: pointer;
+}
+
+.garden-record-meta {
+  display: flex;
+  align-items: center;
+  gap: 3px 18px;
+  flex-wrap: wrap;
+  color: var(--muted-strong);
+  font-size: clamp(0.85rem, 1.22vw, 1rem);
+  line-height: 1.4;
+}
+
+.garden-record .note-number {
+  color: var(--garden-gold);
+  font: 700 1.32em/1.35 var(--serif);
+}
+
+.garden-record-tag {
+  color: var(--moss);
+}
+
+.garden-record h3 {
+  font-size: clamp(1.25rem, 2.08vw, 1.85rem);
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+.garden-record::after {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  mask-image: url("/assets/heroicons/arrow-right.svg");
+  font-size: 1.25rem;
+}
+
+.garden-record:hover,
+.garden-record:focus-within {
+  background: var(--night-raised);
+}
+
+.garden-record:hover .note-open-button,
+.garden-record:focus-within .note-open-button {
+  color: var(--gold-soft);
+}
+
+.garden-empty {
+  color: var(--muted-strong);
+  margin-top: 28px;
+}
+
+.archive-toggle:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  margin: 18px auto 0;
+  color: var(--garden-gold);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+}
+
+.archive-toggle:hover {
+  color: var(--ivory-strong);
+}
+
+.garden-excerpt {
+  font-size: 0.96rem;
+  line-height: 1.65;
+  color: var(--muted-strong);
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.garden-answer {
+  border-bottom: 1px solid var(--garden-line);
+}
+
+.garden-answer summary {
+  display: flex;
+  list-style: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--garden-gold);
+  cursor: pointer;
+}
+
+.garden-answer summary::-webkit-details-marker {
+  display: none;
+}
+
+.garden-answer summary::after {
+  content: "+";
+  font: 1.5rem var(--serif);
+  padding: 0 12px;
+}
+
+.garden-answer[open] summary::after {
+  content: "−";
+}
+
+.answer-examples,
+.answer-controls {
+  display: flex;
+  gap: 0 18px;
+  align-items: center;
+}
+
+.answer-examples {
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+
+.answer-examples button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--garden-gold);
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+
+.answer-examples button:hover,
+.wiki-answer-sources button:hover {
+  text-decoration: underline;
+}
+
+.answer-controls {
+  border-block: 1px solid var(--garden-line);
+  padding-block: 18px;
+  justify-content: space-between;
+}
+
+.wiki-ai-notice {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 0.93rem;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.wiki-ai-notice strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--ivory);
+  font-weight: 500;
+}
+
+.answer-generate {
+  flex: none;
+  color: var(--garden-gold);
+  background: transparent;
+  min-height: 48px;
+  padding-inline: 18px;
+  border: 1px solid var(--garden-gold);
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.answer-generate:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.wiki-answer-copy {
+  white-space: pre-line;
+}
+
+.wiki-answer-sources {
+  margin: 12px 0 0;
+  padding-left: 24px;
+  color: var(--garden-gold);
+}
+
+.wiki-answer-sources button {
+  min-height: 44px;
+  line-height: 1.6;
+}
+
+.answer-generate:hover:not(:disabled) {
+  background: var(--garden-gold);
+  color: var(--night-deep);
+}
+
+
+.wiki-answer-panel:not(:empty) {
+  padding-block: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.wiki-answer-panel :is(p, h3) {
+  margin: 0 0 4px;
+}
+
+.garden-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+  color: var(--moss);
+}
+
+.garden-scope a,
+.note-map-link {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+}
+
+.note-map-link {
+  margin-top: 12px;
+}
+
+.knowledge-map-section .garden-intro {
+  grid-template-areas: "title views";
+  grid-template-columns: 1fr minmax(210px, 25%);
+  margin-bottom: 12px;
+}
+
+.knowledge-map-section .garden-art {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .garden-layout {
+    --guide-gutter: 0px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "intro" "tools" "archive" "process";
+    grid-template-rows: auto;
+    padding-block: 12px 40px;
+  }
+
+  .garden-layout::before,
+  .garden-latest {
+    display: none;
+  }
+
+  .garden-intro {
+    grid-template-areas: "title art" "views views";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .garden-intro h1 {
+    font-size: clamp(2.2rem, 10vw, 3rem);
+  }
+
+  .garden-art {
+    width: clamp(92px, 27vw, 120px);
+    margin: 0;
+  }
+
+  .garden-tools {
+    padding-top: 14px;
+    gap: 10px;
+  }
+
+  .garden-search {
+    height: 46px;
+  }
+
+  .garden-search input {
+    font-size: 1rem;
+  }
+
+  .garden-filters {
+    gap: 8px;
+    font-size: 0.95rem;
+  }
+
+  .garden-heading h2 {
+    font-size: clamp(1.2rem, 5.5vw, 1.55rem);
+  }
+
+  .garden-total,
+  .garden-idle-count {
+    display: inline;
+  }
+
+  .garden-archive {
+    margin-top: 16px;
+  }
+
+  .knowledge-map-section {
+    padding-top: 6px;
+  }
+
+  .knowledge-map-section .garden-intro {
+    grid-template-columns: 1fr minmax(148px, 43%);
+    margin-bottom: 0;
+    gap: 5px;
+  }
+
+  .knowledge-map-section .garden-view {
+    font-size: 0.88rem;
+  }
+
+  .answer-examples {
+    font-size: 0.88rem;
+    gap: 0 12px;
+  }
+
+  .answer-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-block: 12px;
+  }
+
+  .garden-records {
+    margin-top: 12px;
+  }
+
+  .garden-record {
+    padding: 17px 32px 19px 0;
+  }
+
+  .garden-record-meta {
+    font-size: clamp(0.75rem, 3.6vw, 0.95rem);
+    gap: 3px 9px;
+  }
+
+  .garden-record::after {
+    right: 2px;
+    font-size: 1.1rem;
+  }
+
+  .garden-record h3 {
+    font-size: clamp(1.125rem, 5.5vw, 1.45rem);
+    line-height: 1.5;
+  }
+
+  .garden-process {
+    margin-top: 28px;
+  }
+}
+
+
+@media (max-width: 360px) {
+  .knowledge-map-section .garden-intro h1 {
+    font-size: 1.85rem;
+  }
+
+  .garden-filters {
+    font-size: 0.87rem;
+  }
+
+  .garden-project-filter select {
+    padding-left: 10px;
+  }
+}

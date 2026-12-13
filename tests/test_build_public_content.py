@@ -51,6 +51,21 @@ class BuildPublicContentTests(unittest.TestCase):
             payload = build_payload(source)
         self.assertEqual([note["id"] for note in payload["notes"]], ["approved-case-study"])
 
+    def test_build_payload_records_review_timeline(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "CORCOIDUM-Public"
+            self.write_note(Path(temp_dir), "approved.md", APPROVED_NOTE)
+            payload = build_payload(source)
+        self.assertEqual(
+            payload["notes"][0]["timeline"],
+            {
+                "created": "2026-07-10T00:00:00Z",
+                "reviewed": "2026-07-10T00:20:00Z",
+                "approved": "2026-07-10T00:30:00Z",
+                "published": None,
+            },
+        )
+
     def test_build_payload_rejects_duplicate_note_ids(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "CORCOIDUM-Public"
