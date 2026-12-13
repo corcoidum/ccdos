@@ -165,13 +165,13 @@
     {
       "id": "clinic-message-app",
       "type": "project",
-      "label": "하루쪽지",
+      "label": "BATONG",
       "url": "/garden?project=clinic-message-app#public-notes",
       "tags": [
         "project"
       ],
       "state": "approved",
-      "updated": "2026-12-11T12:54:41Z",
+      "updated": "2026-12-13T08:28:12Z",
       "published_at": null,
       "backlinks": [],
       "related_notes": [
