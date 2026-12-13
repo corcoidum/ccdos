@@ -40,6 +40,8 @@ type KnowledgeMapOptions = {
   graph: PublicGraph;
   notes: PublicNote[];
   restoreHistory: boolean;
+  scope?: ReadonlySet<string>;
+  focusId: string | null;
   onOpenNote: (note: PublicNote, trigger: HTMLElement) => void;
   createProjectLink: (node: PublicGraphNode, label: string, className: string) => HTMLAnchorElement;
 };
@@ -368,13 +370,17 @@ export function createKnowledgeMap({
   graph,
   notes,
   restoreHistory,
+  scope,
+  focusId,
   onOpenNote,
   createProjectLink,
 }: KnowledgeMapOptions): HTMLElement {
   const notesById = new Map(notes.map((note) => [note.id, note]));
   const recordNumbers = publicRecordNumbers(notes);
   const graphNodes = [...graph.nodes]
-    .filter((node) => node.type === "project" || notesById.has(node.id))
+    .filter((node) => node.type === "project"
+      ? !scope || node.related_notes.some((id) => scope.has(id))
+      : notesById.has(node.id) && (!scope || scope.has(node.id)))
     .sort(
       (left, right) =>
         (recordNumbers.get(right.id) ?? 0) - (recordNumbers.get(left.id) ?? 0) ||
@@ -397,9 +403,6 @@ export function createKnowledgeMap({
   const root = createElement("div", "knowledge-map-interface");
   root.dataset.swipeIgnore = "";
 
-  const heading = createElement("h1", undefined, "Map");
-  heading.id = "page-title";
-  heading.tabIndex = -1;
   const controls = createElement("div", "knowledge-map-controls");
   const kindField = createElement("label", "knowledge-map-field");
   const kindSelect = createElement("select", "knowledge-map-select");
@@ -432,7 +435,7 @@ export function createKnowledgeMap({
   reset.setAttribute("aria-label", "지도 필터 초기화");
   const fields = createElement("div", "map-filters");
   fields.append(kindField, valueField, relationField);
-  controls.append(heading, status, fields, reset);
+  controls.append(status, fields, reset);
 
   const mapLayout = createElement("div", "knowledge-map-layout");
   const visualColumn = createElement("div", "knowledge-map-visual-column");
@@ -659,7 +662,7 @@ export function createKnowledgeMap({
 
   // 처음부터 이웃 기록을 따라갈 수 있도록 연결된 기록 중 가장 최근 글을 고른다.
   const connectedRecords = new Set(recordEdges.flatMap(({ source, target }) => [source, target]));
-  let selectedId: string | null = recordNodes.find(({ id }) => connectedRecords.has(id))?.id
+  let selectedId: string | null = focusId && recordIds.has(focusId) ? focusId : recordNodes.find(({ id }) => connectedRecords.has(id))?.id
     ?? recordNodes[0]?.id ?? null;
   // 가리키는 동안에는 그 기록의 이웃을 미리 보여 주고, 선택은 바꾸지 않는다.
   let hoveredId: string | null = null;
@@ -1198,7 +1201,7 @@ export function createKnowledgeMap({
     });
 
   applyCamera();
-  // 새로고침과 직접 진입은 기본 지도를 보여 주고, 뒤로가기와 앞으로가기만 복원한다.
+  // 새로고침과 직접 진입은 기본 지도를 보여 주고, 방문 기록 탐색과 목록에서 돌아온 경우 상태를 복원한다.
   const saved = restoreHistory ? history.state?.map : undefined;
   if (saved) {
     for (const [field, option] of [

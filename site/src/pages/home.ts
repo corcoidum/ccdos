@@ -2,7 +2,7 @@ import { createElement, formatDate } from "../dom";
 import type { PublicProject, RouteLink, ValueSpaceConfig } from "../main";
 import type { PublicNote } from "../search";
 import { createProjectPreview } from "../components/project-preview";
-import { createRecentRecords } from "../components/recent-records";
+import { createFeaturedRecords } from "../components/featured-records";
 
 function createJourneySteps(): HTMLOListElement {
   const steps = [
@@ -37,7 +37,7 @@ export function renderHome({ hero, projects, notes, valueSpaces, createRouteLink
   const page = createElement("div", "page page--os");
   const now = createElement("section", "content-section home-now");
   now.setAttribute("aria-label", "NOW");
-  now.append(createProjectPreview(projects.projects, createRouteLink), createRecentRecords(notes, createRouteLink));
+  now.append(createProjectPreview(projects.projects, createRouteLink), createFeaturedRecords(notes, projects.projects, createRouteLink));
   if (projects.generated) {
     const date = createElement("p", "home-date", "기준일 ");
     const time = createElement("time", undefined, formatDate(projects.generated));
@@ -51,6 +51,22 @@ export function renderHome({ hero, projects, notes, valueSpaces, createRouteLink
   journey.id = "journey";
   journey.tabIndex = -1;
   journey.append(createElement("h2", undefined, "도구를 만드는 과정"), createJourneySteps());
+
+  const principles = createElement("details", "experiment-principles");
+  principles.append(createElement("summary", undefined, "실험 원칙"));
+  for (const [label, text] of [
+    ["합성 데이터", "실제 환자·직원 정보 없이 합성 예시와 승인된 공개 기록을 사용합니다."],
+    ["근거 확인", "테스트와 변경 이력, 출처를 함께 확인합니다."],
+    ["사람의 승인", "공개 여부와 중요한 결정은 사람이 판단합니다."],
+  ]) {
+    const item = createElement("p", undefined, text);
+    item.prepend(createElement("strong", undefined, label));
+    principles.append(item);
+  }
+  if (projects.projects.some(({ id }) => id === "corcoidum-os")) {
+    principles.append(createRouteLink("/projects", "실험 기록 보기", "text-link", "#experiments"));
+  }
+  journey.append(principles);
 
   const values = createElement("section", "content-section values-section");
   values.id = "values";
@@ -74,9 +90,8 @@ export function renderHome({ hero, projects, notes, valueSpaces, createRouteLink
   portals.append(createElement("h2", undefined, "더 둘러보기"));
   const portalList = createElement("div", "portal-list");
   for (const [index, route, title, description] of [
-    ["01", "/garden", "Garden", "사람의 검토를 통과한 생각과 기록이 자라는 곳"],
-    ["02", "/lab", "Lab", "작은 가설을 만들고 실패와 배움을 정직하게 남기는 곳"],
-    ["03", "/projects", "Projects", "검증된 결과와 구현의 증거를 세상과 연결하는 곳"],
+    ["01", "/projects", "Projects", "현장에서 만든 도구와 제작 과정 살펴보기"],
+    ["02", "/garden", "Garden", "기록을 검색하고 연결 지도로 탐색하기"],
   ] as const) {
     const link = createRouteLink(route, "", "portal-row");
     link.setAttribute("aria-label", `${title}: ${description}`);

@@ -341,7 +341,7 @@ test("Garden은 프로젝트명과 기록을 검색하고 뒤로 가면 이전 �
   await page.goBack();
   await expect(search).toHaveValue("PROJECT_one");
   await expect(match).toBeVisible();
-  await expect(page.locator(".garden-project").nth(1)).toHaveAttribute("href", "/projects#project-two");
+  await expect(page.getByRole("combobox", { name: "프로젝트별로 보기" }).locator("option")).toHaveCount(projects.length + 1);
   await search.fill("project two");
   await expect(shortcuts.getByRole("link")).toHaveAttribute("href", "/projects#project-two");
   await search.fill("unknown");
@@ -354,7 +354,7 @@ test("Garden은 프로젝트명과 기록을 검색하고 뒤로 가면 이전 �
 
 test("Garden의 검색어, 프로젝트, 태그 조건은 함께 적용되고 초기화해도 프로젝트는 유지된다", async ({ page }) => {
   await page.goto(new URL("/garden", origin).href);
-  await page.locator(".garden-project").first().click();
+  await page.getByRole("combobox", { name: "프로젝트별로 보기" }).selectOption("growing-one");
   await expect(page).toHaveURL(new URL(projectPath, origin).href);
   const search = page.getByRole("searchbox", { name: "기록과 프로젝트 검색" });
   const buttons = page.locator("#public-note-list button");
@@ -373,21 +373,21 @@ test("Garden의 검색어, 프로젝트, 태그 조건은 함께 적용되고 �
   await expect(page.locator(".archive-tag-trigger")).toHaveText("#older");
   await page.getByRole("button", { name: "초기화" }).click();
   await expect(buttons).toHaveText(["Synthetic record linked-new", "Synthetic record linked-old"]);
-  await expect(page.locator(".garden-project").first()).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("combobox", { name: "프로젝트별로 보기" })).toHaveValue("growing-one");
 });
 
-test("Lab은 프로젝트만 일치하면 바로가기를 제공하고 AI 답변을 요청하지 않는다", async ({ page }) => {
+test("Garden은 프로젝트만 일치하면 바로가기를 제공하고 AI 답변을 요청하지 않는다", async ({ page }) => {
   let calls = 0;
   await page.route("**/api/answer", (route) => {
     calls += 1;
     return route.abort();
   });
   await page.goto(new URL("/lab", origin).href);
-  await page.getByRole("searchbox", { name: "공개 기록 검색어" }).fill("projectone");
-  await page.getByRole("button", { name: "근거 검색" }).click();
+  await page.getByRole("searchbox", { name: "기록과 프로젝트 검색" }).fill("projectone");
+  await page.locator(".garden-answer summary").click();
   const shortcuts = page.getByRole("navigation", { name: "프로젝트 바로가기" });
   await expect(shortcuts.getByRole("link")).toHaveAttribute("href", projectPath);
-  await expect(page.locator(".wiki-search-result")).toHaveCount(0);
+  await expect(page.locator(".garden-record")).toHaveCount(0);
   await page.getByRole("button", { name: "AI 답변 생성" }).click();
   await expect(page.getByText("먼저 근거가 있는 검색어를 입력해 주세요.")).toBeVisible();
   expect(calls).toBe(0);
@@ -461,4 +461,19 @@ test("프로젝트 고유 링크에서 제작 과정을 열고 Phase를 닫아�
   await page.goto(new URL("/projects#case-study", origin).href);
   await expect(page.locator("#case-study")).toBeVisible();
   await expect(page.locator(".project-history-toggle")).toHaveAttribute("aria-expanded", "true");
+});
+
+test("Projects에서 곧바로 다음 링크에 초점을 옮기면 이전 프로젝트가 가로채지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1226, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(new URL("/projects", origin).href);
+  // 첫 선택 직후, 다음 화면 갱신 전에 키보드 초점이 두 번째 링크로 넘어가는 상황을 재현한다.
+  await page.locator('.project-choice[href="/projects#project-seed"]').evaluate(async (link) => {
+    (link as HTMLAnchorElement).click();
+    document.querySelector<HTMLAnchorElement>('.project-choice[href="/projects#project-growing-one"]')!.focus();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(page.locator('.project-choice[href="/projects#project-growing-one"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".project-panel")).toHaveAttribute("id", "project-growing-one");
 });

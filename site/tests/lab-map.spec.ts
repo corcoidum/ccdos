@@ -1,20 +1,27 @@
 import { expect, test } from "@playwright/test";
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1226, height: 977 }]) {
-  test(`Lab과 Map에서 첫 화면에 검색창과 지도가 보인다 (${viewport.width}px)`, async ({ page }) => {
+  test(`이전 Lab·Map 공유 주소에서 Garden 검색과 지도가 열린다 (${viewport.width}px)`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/lab");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lab");
-    await expect(page.getByRole("searchbox", { name: "공개 기록 검색어" })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole("button", { name: "AI 답변 생성" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
+    await expect(page).toHaveURL(/\/garden$/);
+    await expect(page.getByRole("searchbox", { name: "기록과 프로젝트 검색" })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".garden-answer summary")).toBeInViewport({ ratio: 1 });
+    await page.locator(".garden-answer summary").click();
+    await expect(page.getByRole("button", { name: "AI 답변 생성" })).toBeVisible();
     await expect(page.locator(".wiki-ai-notice")).toContainText("OpenAI");
     await expect(page.locator(".wiki-ai-notice")).toContainText("개인·환자·직원 정보는 입력하지 마세요");
+    await page.goto("/lab#experiments");
+    await expect(page).toHaveURL(/\/projects#experiments$/);
+    await expect(page.locator("#project-title")).toHaveText("CORCOIDUM OS");
+    await expect(page.locator(".experiment-row")).toHaveCount(7);
     await expect(page.locator(".experiment-row[open]")).toHaveCount(0);
     const guide = page.locator(".experiment-row").filter({ hasText: "Public Knowledge Graph" });
     await guide.locator("summary").press("Enter");
     await expect(guide.locator(".experiment-question")).toBeVisible();
-    await guide.getByRole("link", { name: "Map에서 연결 보기" }).click();
-    await expect(page).toHaveURL(/\/graph#knowledge-map$/);
+    await guide.getByRole("link", { name: "연결 지도 보기" }).click();
+    await expect(page).toHaveURL(/\/garden\?view=map$/);
     const canvas = page.locator(".knowledge-map-canvas");
     const details = page.locator(".knowledge-map-details");
     await expect(canvas).toBeInViewport({ ratio: 1 });
@@ -39,7 +46,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1226, height: 977 
   });
 }
 
-test("Lab 추천 검색은 외부 요청 없이 근거를 찾고 생성 답변의 출처에서 원문을 연다", async ({ page }) => {
+test("Garden 추천 검색은 외부 요청 없이 근거를 찾고 생성 답변의 출처에서 원문을 연다", async ({ page }) => {
   const queries: string[] = [];
   let id = "";
   await page.route("**/api/answer", async (route) => {
@@ -52,12 +59,13 @@ test("Lab 추천 검색은 외부 요청 없이 근거를 찾고 생성 답변�
   });
   await page.goto("/lab");
   const input = page.getByRole("searchbox");
+  await page.locator(".garden-answer summary").click();
   await page.getByRole("button", { name: "자동화", exact: true }).click();
   await expect(input).toHaveValue("자동화");
-  const note = page.locator(".wiki-search-result button").first();
+  const note = page.locator(".garden-record button").first();
   id = (await note.getAttribute("data-note-id"))!;
   await expect(note).toBeVisible();
-  await expect(page).toHaveURL(/\/lab$/);
+  await expect(page).toHaveURL(/\/garden$/);
   expect(queries).toEqual([]);
   await page.getByRole("button", { name: "AI 답변 생성" }).click();
   const source = page.locator(".wiki-answer-sources button");
@@ -105,4 +113,66 @@ test("Map은 필터 초기화 후에도 목록에서 고른 글로 이동해 읽
   await page.keyboard.press("Escape");
   await expect(read).toBeFocused();
   await expect(read).toBeInViewport();
+});
+
+test("OS 현장 사례와 실험 원칙에서 해당 기록과 Projects 제작 과정으로 이동한다", async ({ page }) => {
+  await page.goto("/os");
+  await expect(page.locator(".home-recent h2")).toHaveText("현장의 기록");
+  const ids = ["moving-recheck-dates-out-of-memory", "before-replacing-the-paper-schedule", "before-building-the-message-app"];
+  const cards = page.locator(".home-record-list a");
+  await expect(cards).toHaveCount(ids.length);
+  for (const [index, id] of ids.entries()) {
+    await expect(cards.nth(index)).toHaveAttribute("href", `/garden?note=${id}`);
+  }
+  await page.locator(".experiment-principles summary").click();
+  await page.getByRole("link", { name: "실험 기록 보기" }).click();
+  await expect(page).toHaveURL(/\/projects#experiments$/);
+  await expect(page.locator(".experiment-row").first()).toBeInViewport();
+  await page.locator(".project-history-toggle").click();
+  await expect(page).toHaveURL(/\/projects#project-corcoidum-os$/);
+  await page.reload();
+  await expect(page.locator("#project-title")).toHaveText("CORCOIDUM OS");
+  await expect(page.locator("#experiments")).toBeHidden();
+  await page.locator(".project-history-toggle").click();
+  await expect(page.locator("#experiments")).toBeVisible();
+});
+
+test("Garden 기록에서 선택한 기록의 연결을 보고 뒤로가면 원문으로 돌아온다", async ({ page }) => {
+  await page.goto("/garden");
+  const opener = page.locator(".garden-record .note-open-button").first();
+  const id = await opener.getAttribute("data-note-id");
+  await opener.click();
+  await page.getByRole("link", { name: "이 기록의 연결 보기" }).click();
+  await expect(page).toHaveURL(`/garden?view=map&focus=${id}`);
+  await expect(page.locator(".knowledge-map-node.is-selected")).toHaveAttribute("data-node-id", id!);
+  await page.goBack();
+  await expect(page).toHaveURL(`/garden?note=${id}`);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/garden$/);
+  await expect(page.locator(".garden-record").first()).toBeVisible();
+});
+
+test("이전 Lab·Map 기록 공유 주소의 원문과 닫은 뒤의 보기 방식이 유지된다", async ({ page }) => {
+  const id = "before-replacing-the-paper-schedule";
+  for (const [path, target] of [["/lab", "/garden"], ["/graph", "/garden?view=map"]]) {
+    await page.goto(`${path}?note=${id}`);
+    await expect(page.getByRole("dialog")).toContainText("종이 스케줄표를 바꾸기 전에");
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(target);
+    await expect(page.locator(".garden-views [aria-current]")).toHaveText(path === "/lab" ? "목록" : "연결 지도");
+  }
+});
+
+test("Garden 검색 결과가 없을 때 빈 지도를 안내하고 전체 지도로 돌아갈 수 있다", async ({ page }) => {
+  await page.goto("/garden");
+  await page.locator(".garden-search input").fill("zzmissingrecord704");
+  await expect(page.locator("#public-note-list .garden-empty")).toBeVisible();
+  await page.locator(".garden-views a").click();
+  await expect(page).toHaveURL(/\/garden\?view=map$/);
+  await expect(page.locator(".garden-empty")).toContainText("조건에 맞는 공개 기록이 없습니다");
+  await expect(page.locator(".knowledge-map-node")).toHaveCount(0);
+  await page.getByRole("link", { name: "전체 지도 보기" }).click();
+  await expect(page.locator(".knowledge-map-node").first()).toBeVisible();
+  await expect(page.locator(".garden-scope")).toHaveCount(0);
 });

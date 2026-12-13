@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
+import projects from "../../content/public/projects.json";
 import content from "../../content/public/index.json";
 import {
   boundedDailyLimit,
@@ -11,7 +12,7 @@ import {
   summarizeProviderBody,
   withProviderRetry,
 } from "./answer-policy";
-import { excerptOf, type PublicContent, type RankedNote, searchPublicNotes, tokenize } from "./search";
+import { excerptOf, type PublicContent, type RankedNote, scopeNotes, searchPublicNotes, tokenize } from "./search";
 
 type RateLimitBinding = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -214,12 +215,22 @@ async function answerRequest(request: Request, env: Env): Promise<Response> {
   }
 
   let query = "";
+  let tag: string | undefined;
+  let relatedRecords: string[] | undefined;
   try {
     const rawBody = await request.text();
     if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
       return jsonResponse({ error: "request body is too large" }, 413);
     }
-    const body = JSON.parse(rawBody) as { query?: unknown };
+    const body = JSON.parse(rawBody) as { query?: unknown; project?: unknown; tag?: unknown };
+    if (body.project !== undefined) {
+      relatedRecords = projects.projects.find(({ id }) => id === body.project)?.related_records;
+      if (!relatedRecords) return jsonResponse({ error: "invalid project" }, 400);
+    }
+    if (body.tag !== undefined) {
+      if (typeof body.tag !== "string" || !body.tag.trim()) return jsonResponse({ error: "invalid tag" }, 400);
+      tag = body.tag;
+    }
     query = typeof body.query === "string" ? body.query.trim() : "";
   } catch {
     return jsonResponse({ error: "invalid JSON body" }, 400);
@@ -228,7 +239,8 @@ async function answerRequest(request: Request, env: Env): Promise<Response> {
     return jsonResponse({ error: `query must be between 1 and ${MAX_QUERY_LENGTH} characters` }, 400);
   }
 
-  const ranked = searchPublicNotes(publicContent, query, 3);
+  const notes = scopeNotes(publicContent.notes, relatedRecords, tag);
+  const ranked = searchPublicNotes({ ...publicContent, notes }, query, 3);
   const sources = toSources(ranked);
   if (sources.length === 0) {
     return jsonResponse({

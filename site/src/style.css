@@ -147,6 +147,18 @@ img {
   outline-offset: 4px;
 }
 
+/* 긴 섹션으로 건너뛰면 해당 제목이나 검색창에 키보드 초점을 표시한다. */
+:is(.experiments-section, .garden-layout, .garden-tools, .garden-archive):focus-visible {
+  outline: none;
+}
+
+.experiments-section:focus-visible .experiment-intro h2,
+.garden-layout:focus-visible .garden-intro h1,
+.garden-archive:focus-visible .garden-heading h2,
+.garden-tools:focus-visible .garden-search {
+  box-shadow: inset 0 -2px var(--coral-bright);
+}
+
 .skip-link {
   position: fixed;
   top: 12px;
@@ -1806,23 +1818,15 @@ img {
 
 .knowledge-map-controls {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  grid-template-areas: "title status reset filters";
+  grid-template-columns: 1fr auto auto;
+  grid-template-areas: "status reset filters";
   align-items: center;
   margin-bottom: 24px;
 }
 
-.knowledge-map-controls h1 {
-  grid-area: title;
-  margin: 0;
-  font: 700 clamp(2.8rem, 4.5vw, 4rem)/1.35 var(--serif);
-  letter-spacing: -0.025em;
-  color: var(--ivory-strong);
-}
-
 .knowledge-map-status {
   grid-area: status;
-  margin: 6px 0 0 clamp(14px, 2vw, 30px);
+  margin: 0;
   color: var(--muted-strong);
   font-size: clamp(0.86rem, 1.3vw, 1.1rem);
 }
@@ -3060,8 +3064,8 @@ img {
 
 @media (max-width: 920px) {
   .knowledge-map-controls {
-    grid-template-columns: auto 1fr auto;
-    grid-template-areas: "title status reset" "filters filters filters";
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "status reset" "filters filters";
     row-gap: 12px;
     margin-bottom: 16px;
   }
@@ -3241,10 +3245,6 @@ img {
   .knowledge-map-controls {
     row-gap: 6px;
     margin-bottom: 12px;
-  }
-
-  .knowledge-map-controls h1 {
-    font-size: clamp(2.3rem, 10.75vw, 3rem);
   }
 
   .knowledge-map-status {

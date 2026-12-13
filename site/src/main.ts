@@ -24,7 +24,7 @@ import {
   type PhaseEvidence,
 } from "./phase-details";
 import type { PublicContent, PublicNote } from "./search";
-import { cancelAnswerRequest, renderLab } from "./pages/lab";
+import { cancelAnswerRequest } from "./components/garden-answer";
 import { createElement, createSectionHeading, formatDate } from "./dom";
 import { renderHome } from "./pages/home";
 import { closeTagPicker } from "./components/tag-picker";
@@ -34,9 +34,9 @@ import "./style.css";
 import "./styles/home.css";
 import "./styles/garden.css";
 import "./styles/projects.css";
-import "./styles/lab.css";
+import "./styles/experiments.css";
 
-type PrimaryRoute = "/os" | "/garden" | "/lab" | "/projects" | "/graph";
+type PrimaryRoute = "/os" | "/projects" | "/garden";
 type ValueRoute = "/hope" | "/trust" | "/mercy" | "/love";
 type Route = PrimaryRoute | ValueRoute;
 type ValueTag = "hope" | "trust" | "mercy" | "love";
@@ -90,6 +90,7 @@ export type ValueSpaceConfig = {
 type RenderOptions = {
   announce?: boolean;
   restoreHistory?: boolean;
+  restoreMap?: boolean;
 };
 
 type NoteModalCloseOptions = {
@@ -137,10 +138,8 @@ const NOTE_MODAL_HISTORY_KEY = "corcoidumNoteModal";
 const PHASE_MODAL_HISTORY_KEY = "corcoidumPhaseModal";
 const primaryRouteDefinitions: RouteDefinition[] = [
   { path: "/os", label: "OS", title: "세계관과 시스템" },
-  { path: "/garden", label: "Garden", title: "검토된 기록" },
-  { path: "/lab", label: "Lab", title: "작은 실험" },
-  { path: "/projects", label: "Projects", title: "결과와 증거" },
-  { path: "/graph", label: "Map", title: "읽기 전용 지식 연결 지도" },
+  { path: "/projects", label: "Projects", title: "프로젝트와 제작 과정" },
+  { path: "/garden", label: "Garden", title: "공개 기록과 연결 지도" },
 ];
 const valueSpaces: readonly ValueSpaceConfig[] = [
   {
@@ -190,8 +189,7 @@ const routeDefinitions: RouteDefinition[] = [
   ...valueRouteDefinitions,
 ];
 const routes = routeDefinitions.map(({ path }) => path);
-// Knowledge Map 내부 조작 영역은 data-swipe-ignore로 보호하고, 페이지 자체는 swipe 순환에 포함한다.
-const gestureRoutes: Route[] = ["/os", "/garden", "/lab", "/projects", "/graph"];
+const gestureRoutes = primaryRouteDefinitions.map(({ path }) => path);
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) {
@@ -203,6 +201,26 @@ const appRoot: HTMLDivElement = app;
 function currentRoute(): Route {
   const normalizedPath = window.location.pathname.replace(/\/$/, "") || "/os";
   return routes.includes(normalizedPath as Route) ? (normalizedPath as Route) : "/os";
+}
+
+// 예전 공유 주소는 새 화면의 동일한 내용으로 연결한다. 모달과 앵커도 유지한다.
+function resolveLegacyRoute(): void {
+  const url = new URL(location.href);
+  const path = url.pathname.replace(/\/$/, "");
+  if (path === "/graph") {
+    url.pathname = "/garden";
+    url.searchParams.set("view", "map");
+  } else if (path === "/lab") {
+    url.pathname = url.hash === "#experiments" ? "/projects" : "/garden";
+  } else {
+    return;
+  }
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+}
+
+function gardenViewKey(): string {
+  const params = new URLSearchParams(location.search);
+  return params.get("view") === "map" ? `map:${params.get("focus") ?? ""}` : "list";
 }
 
 function gardenProject(): PublicProject | undefined {
@@ -366,30 +384,36 @@ function renderWithTransition(options: RenderOptions, direction: NavigationDirec
   render(options);
 }
 
-function navigate(route: Route, direction?: NavigationDirection, suffix = ""): void {
+type GardenNavigation = "view" | "project";
+
+function navigate(route: Route, direction?: NavigationDirection, suffix = "", gardenNavigation?: GardenNavigation): void {
   const from = currentRoute();
   const destination = route + suffix;
-  if (window.location.pathname === route && !suffix) {
-    const hasProjectFilter = route === "/garden" && new URLSearchParams(window.location.search).has("project");
+  if (window.location.pathname === route && !suffix && !gardenNavigation) {
+    const resetGarden = route === "/garden" && (gardenViewKey() !== "list" || gardenProject());
     closeActiveNoteModal?.({ syncHistory: false });
     closeActivePhaseModal?.({ syncHistory: false });
     if (window.location.search || window.location.hash) {
       window.history.replaceState({}, "", destination);
     }
-    if (hasProjectFilter || route === "/projects") {
+    if (resetGarden || route === "/projects") {
       render({ announce: true });
       return;
     }
     window.scrollTo({ top: 0, behavior: "auto" });
     return;
   }
-  window.history.pushState({}, "", destination);
-  renderWithTransition({ announce: true }, direction ?? routeDirection(from, route));
+  // 프로젝트를 바꾸면 검색 조건만 유지하고 이전 지도의 선택과 필터는 비운다.
+  const { garden, map } = history.state ?? {};
+  const restoreMap = gardenNavigation === "view";
+  const state = restoreMap ? { garden, map } : gardenNavigation === "project" ? { garden } : {};
+  window.history.pushState(state, "", destination);
+  renderWithTransition({ announce: true, restoreMap }, direction ?? routeDirection(from, route));
 }
 
 export type RouteLink = typeof createRouteLink;
 
-function createRouteLink(route: Route, label: string, className: string, suffix = ""): HTMLAnchorElement {
+function createRouteLink(route: Route, label: string, className: string, suffix = "", gardenNavigation?: GardenNavigation): HTMLAnchorElement {
   const link = createElement("a", className, label);
   link.href = route + suffix;
   link.addEventListener("click", (event) => {
@@ -397,7 +421,7 @@ function createRouteLink(route: Route, label: string, className: string, suffix 
       return;
     }
     event.preventDefault();
-    navigate(route, undefined, suffix);
+    navigate(route, undefined, suffix, gardenNavigation);
   });
   return link;
 }
@@ -987,7 +1011,7 @@ let closeActiveNoteModal: ((options?: NoteModalCloseOptions) => void) | null = n
 let showActiveNoteModal: ((note: PublicNote, historyMode: NoteModalHistoryMode) => void) | null = null;
 let activeNoteModalReturnFocus: HTMLElement | null = null;
 
-// Lab 검색 결과와 Garden 카드가 함께 쓰는 전문 읽기 모달. 데이터는 이미 클라이언트에 있어 추가 요청이 없다.
+// 모든 화면에서 함께 쓰는 전문 읽기 모달. 데이터는 이미 클라이언트에 있어 추가 요청이 없다.
 function openNoteModal(
   note: PublicNote,
   trigger: HTMLElement | null,
@@ -995,7 +1019,7 @@ function openNoteModal(
 ): void {
   const previousFocus =
     activeNoteModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
-  const readingScrollY = previousFocus?.closest("#public-note-list, .project-records, .wiki-search-section, .knowledge-map-details")
+  const readingScrollY = previousFocus?.closest("#public-note-list, .project-records, .garden-answer, .knowledge-map-details")
     ? window.scrollY : null;
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
@@ -1067,6 +1091,11 @@ function openNoteModal(
     }
     if (connections) {
       scroll.append(connections);
+    }
+    if (publicNotesById.has(nextNote.id) && publicGraphNodesById.has(nextNote.id)) {
+      const mapLink = createRouteLink("/garden", "이 기록의 연결 보기", "text-link note-map-link",
+        `?view=map&focus=${encodeURIComponent(nextNote.id)}`);
+      scroll.append(mapLink);
     }
     scroll.scrollTop = 0;
     if (focusHeading) {
@@ -1459,22 +1488,6 @@ function createNoteCard(note: PublicNote, recordNumber: number): HTMLElement {
   return article;
 }
 
-function renderGraph(restoreHistory: boolean): HTMLElement {
-  const page = createElement("div", "page page--graph");
-  const section = createElement("section", "content-section knowledge-map-section");
-  section.id = "knowledge-map";
-  section.tabIndex = -1;
-  section.append(createKnowledgeMap({
-    graph: publicGraph,
-    notes: publicContent.notes,
-    restoreHistory,
-    onOpenNote: (note, trigger) => openNoteModal(note, trigger),
-    createProjectLink: createProjectGraphLink,
-  }));
-  page.append(section);
-  return page;
-}
-
 function createBuildHistory(): DocumentFragment {
   const fragment = document.createDocumentFragment();
   const caseStudy = createElement("section", "content-section case-study");
@@ -1597,15 +1610,22 @@ function pageFor(route: Route, restoreHistory: boolean): HTMLElement {
       content: publicContent,
       projects: publicProjects.projects,
       project: gardenProject(),
+      selectProject: (id) => {
+        const suffix = id ? `?project=${encodeURIComponent(id)}#public-notes` : "#public-notes";
+        navigate("/garden", undefined, suffix, "project");
+      },
       link: createRouteLink,
       attachNoteOpener,
-    }),
-    "/lab": () => renderLab({
-      content: publicContent,
-      projects: publicProjects.projects,
-      link: createRouteLink,
-      attachNoteOpener,
-      searchLink: createActionLink({ label: "검색 직접 써보기", href: "#wiki-search", style: "secondary" }),
+      mapView: gardenViewKey() !== "list",
+      createMap: (scope) => createKnowledgeMap({
+        graph: publicGraph,
+        notes: publicContent.notes,
+        scope,
+        focusId: new URLSearchParams(location.search).get("focus"),
+        restoreHistory,
+        onOpenNote: (note, trigger) => openNoteModal(note, trigger),
+        createProjectLink: createProjectGraphLink,
+      }),
     }),
     "/projects": () => renderProjects({
       projects: publicProjects.projects,
@@ -1615,7 +1635,6 @@ function pageFor(route: Route, restoreHistory: boolean): HTMLElement {
       attachNoteOpener,
       history: createBuildHistory(),
     }),
-    "/graph": () => renderGraph(restoreHistory),
     "/hope": () => renderValueSpace(valueSpaces[0]),
     "/trust": () => renderValueSpace(valueSpaces[1]),
     "/mercy": () => renderValueSpace(valueSpaces[2]),
@@ -1841,10 +1860,7 @@ function createFooter(): HTMLElement {
   );
   const links = createElement("div", "footer-links");
   links.append(
-    createRouteLink("/garden", "Garden", "footer-link"),
-    createRouteLink("/lab", "Lab", "footer-link"),
-    createRouteLink("/projects", "Projects", "footer-link"),
-    createRouteLink("/graph", "Map", "footer-link"),
+    ...primaryRouteDefinitions.map(({ path, label }) => createRouteLink(path, label, "footer-link")),
     createExternalLink("https://github.com/corcoidum/ccdos", "GitHub", "footer-link"),
     createExternalLink("https://www.threads.com/@openkiki.os", "Threads", "footer-link"),
   );
@@ -1921,9 +1937,10 @@ function setupReveals(root: HTMLElement): void {
 }
 
 let renderedRoute: Route | null = null;
+let renderedGardenView = "";
 let renderedProject: PublicProject | undefined;
 
-function render({ announce = false, restoreHistory = false }: RenderOptions = {}): void {
+function render({ announce = false, restoreHistory = false, restoreMap = false }: RenderOptions = {}): void {
   cancelAnswerRequest();
   closeActiveNoteModal?.({ syncHistory: false });
   closeActivePhaseModal?.({ syncHistory: false });
@@ -1933,6 +1950,7 @@ function render({ announce = false, restoreHistory = false }: RenderOptions = {}
   heroSceneCleanup?.();
   heroSceneCleanup = null;
   heroSceneToken += 1;
+  resolveLegacyRoute();
   const route = currentRoute();
   if (window.location.pathname !== route) {
     const url = new URL(window.location.href);
@@ -1940,31 +1958,34 @@ function render({ announce = false, restoreHistory = false }: RenderOptions = {}
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }
   const routeDefinition = routeDefinitions.find(({ path }) => path === route);
-  document.title = `${routeDefinition?.title ?? "세계관과 시스템"} | CORCOIDUM OS`;
+  const title = route === "/garden" && gardenViewKey() !== "list" ? "연결 지도 · Garden" : routeDefinition?.title;
+  document.title = `${title ?? "세계관과 시스템"} | CORCOIDUM OS`;
 
   const skipLink = createElement("a", "skip-link", "본문으로 건너뛰기");
   skipLink.href = "#main-content";
   const main = createElement("main", "site-main");
   main.id = "main-content";
-  main.append(pageFor(route, restoreHistory));
+  main.append(pageFor(route, restoreHistory || restoreMap));
   appRoot.replaceChildren(skipLink, createHeader(route), main, createFooter());
   setupReveals(main);
   renderedRoute = route;
+  renderedGardenView = gardenViewKey();
   renderedProject = route === "/garden" ? gardenProject() : undefined;
   syncNoteModalFromLocation();
   syncPhaseModalFromLocation();
 
-  if (announce) {
+  if (announce || location.hash === "#experiments" || location.hash === "#wiki-search") {
+    const focusAfterRender = document.activeElement;
     window.requestAnimationFrame(() => {
-      if (activeNoteModalId !== null || activePhaseModalId !== null) {
-        return;
-      }
+      // 다음 프레임 전에 다른 화면이나 링크로 이동했으면 이전 화면이 초점을 가져가지 않는다.
+      if (!main.isConnected || document.activeElement !== focusAfterRender) return;
+      if (activeNoteModalId !== null || activePhaseModalId !== null) return;
       const hashTarget = window.location.hash
         ? document.getElementById(window.location.hash.slice(1))
         : null;
       if (hashTarget) {
         hashTarget.scrollIntoView({ block: "start", behavior: "auto" });
-        hashTarget.focus({ preventScroll: true });
+        if (announce) hashTarget.focus({ preventScroll: true });
         return;
       }
       if (!restoreHistory) {
@@ -2093,7 +2114,7 @@ function setupRouteGestures(): void {
 window.addEventListener("popstate", () => {
   const route = currentRoute();
   // 같은 Garden 주소라도 프로젝트가 바뀌면 모달 뒤의 목록부터 다시 그려야 한다.
-  const samePage = renderedRoute === route && (route !== "/garden" || renderedProject === gardenProject());
+  const samePage = renderedRoute === route && (route !== "/garden" || (renderedProject === gardenProject() && renderedGardenView === gardenViewKey()));
   const modalChange = activeNoteModalId !== null || hasNoteQuery()
     || activePhaseModalId !== null || hasPhaseQuery();
   if (samePage && modalChange) {

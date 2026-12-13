@@ -1,0 +1,172 @@
+.experiments-section,
+.experiment-principles {
+  --experiment-gold: #ebc46c;
+  --experiment-line: rgb(201 178 116 / 60%);
+}
+
+.experiments-section {
+  padding-block: 24px 40px;
+}
+
+.experiment-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.experiment-intro h2 {
+  color: var(--ivory-strong);
+  font: 600 clamp(1.5rem, 3vw, 2.25rem)/1.4 var(--serif);
+  margin: 0;
+}
+
+.experiment-intro img {
+  width: clamp(82px, 10vw, 130px);
+  height: auto;
+}
+
+.project-history-caption {
+  font-size: 0.8rem;
+  color: var(--muted-strong);
+}
+
+.experiment-count {
+  margin-left: 12px;
+  color: var(--experiment-gold);
+  font: 600 0.67em/1.4 Pretendard, "Noto Sans CJK KR", sans-serif;
+  letter-spacing: 0;
+}
+
+.experiment-row summary::after,
+.experiment-principles summary::after {
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background: var(--experiment-gold);
+  mask: url("/assets/heroicons/chevron-down.svg") center / contain no-repeat;
+}
+.experiment-ledger {
+  border-top: 1px solid var(--experiment-line);
+  margin-top: 18px;
+}
+
+.experiment-row,
+.experiment-principles {
+  border-bottom: 1px solid var(--experiment-line);
+}
+
+.experiment-row summary,
+.experiment-principles summary {
+  display: flex;
+  align-items: center;
+  padding-block: 16px;
+  gap: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+:is(.experiment-row, .experiment-principles) summary::-webkit-details-marker {
+  display: none;
+}
+
+:is(.experiment-row, .experiment-principles)[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.experiment-row h3 {
+  font-size: 1rem;
+  color: var(--experiment-gold);
+  margin-bottom: 6px;
+}
+
+.experiment-label {
+  color: var(--ivory-strong);
+  font-family: var(--serif);
+  letter-spacing: -0.025em;
+  line-height: 1.45;
+  flex: 1;
+  font-size: clamp(1.06rem, 1.74vw, 1.46rem);
+  font-weight: 500;
+}
+
+.experiment-phase,
+.experiment-status {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+
+.experiment-phase {
+  width: 20%;
+  color: var(--experiment-gold);
+}
+
+.experiment-status {
+  color: #c5d66b;
+}
+
+.experiment-row p,
+.experiment-principles p {
+  line-height: 1.75;
+  color: var(--muted-strong);
+  margin: 0 0 16px;
+}
+
+.experiment-row .experiment-question {
+  color: var(--ivory-strong);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.experiment-row a {
+  margin-bottom: 20px;
+}
+
+.experiment-principles {
+  margin-top: 24px;
+  border-top: 1px solid var(--experiment-line);
+}
+
+.experiment-principles summary {
+  color: var(--ivory-strong);
+  font: 500 1.18rem/1.5 var(--serif);
+  justify-content: space-between;
+}
+
+.experiment-principles strong {
+  display: block;
+  color: var(--experiment-gold);
+}
+
+@media (max-width: 600px) {
+  .experiment-ledger {
+    margin-top: 12px;
+  }
+
+  .experiment-row summary {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas: "phase status arrow" "title title arrow";
+    gap: 5px 10px;
+    padding-block: 12px;
+  }
+
+  .experiment-phase {
+    grid-area: phase;
+    width: auto;
+  }
+
+  .experiment-status {
+    grid-area: status;
+  }
+
+  .experiment-label {
+    grid-area: title;
+    font-size: 1.16rem;
+  }
+
+  .experiment-row summary::after {
+    grid-area: arrow;
+  }
+}
