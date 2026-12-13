@@ -1,7 +1,19 @@
 {
   "version": 1,
-  "generated": "2026-12-11T13:15:52Z",
+  "generated": "2026-12-13T08:28:12Z",
   "projects": [
+    {
+      "id": "clinic-message-app",
+      "title": "BATONG",
+      "project_status": "growing",
+      "updated": "2026-12-13T08:28:12Z",
+      "problem": "외부 유출 없이 당일처리",
+      "boundary": "사내보안 철저",
+      "next_step": "당일 업무처리 오늘의 할일 미결처리 항목 알림 수시 정리",
+      "related_records": [
+        "before-building-the-message-app"
+      ]
+    },
     {
       "id": "coriops-nexus",
       "title": "CoriOps Nexus",

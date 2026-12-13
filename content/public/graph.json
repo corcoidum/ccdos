@@ -123,6 +123,10 @@
           "type": "related_to"
         },
         {
+          "source": "clinic-message-app",
+          "type": "related_to"
+        },
+        {
           "source": "coriops-nexus",
           "type": "related_to"
         }
@@ -156,6 +160,22 @@
         "before-building-the-message-app",
         "the-check-was-too-far",
         "when-automation-creates-new-work"
+      ]
+    },
+    {
+      "id": "clinic-message-app",
+      "type": "project",
+      "label": "BATONG",
+      "url": "/garden?project=clinic-message-app#public-notes",
+      "tags": [
+        "project"
+      ],
+      "state": "approved",
+      "updated": "2026-12-13T08:28:12Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": [
+        "before-building-the-message-app"
       ]
     },
     {
@@ -1129,6 +1149,11 @@
     {
       "source": "before-replacing-the-paper-schedule",
       "target": "when-automation-creates-new-work",
+      "type": "related_to"
+    },
+    {
+      "source": "clinic-message-app",
+      "target": "before-building-the-message-app",
       "type": "related_to"
     },
     {
