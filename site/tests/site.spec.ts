@@ -53,7 +53,7 @@ const syntheticTerm = (id: string, aliases: string[]): GlossaryTerm => ({
 });
 const publicNotesById = new Map(publicNotes.map((note) => [note.id, note]));
 const firstPublicNote = publicNotes[0];
-const primaryRoutes = ["os", "garden", "lab", "projects", "graph"] as const;
+const testedRoutes = ["os", "projects", "garden", "garden?view=map", "lab", "graph"] as const;
 const valueRoutes = [
   { path: "hope", tag: "hope", name: "H.OPE" },
   { path: "trust", tag: "trust", name: "T.RUST" },
@@ -93,6 +93,8 @@ const hasLocalOpenAIKey =
 test("주요 route가 SPA 안에서 이동한다", async ({ page }) => {
   await page.goto("/os");
   const navigation = page.getByRole("navigation", { name: "주요 메뉴" });
+  await expect(navigation.getByRole("link")).toHaveText(["OS", "Projects", "Garden"]);
+  await expect(page.locator('.footer-links a[href^="/"]')).toHaveText(["OS", "Projects", "Garden"]);
   await navigation.getByRole("link", { name: "Garden" }).click();
   await expect(page).toHaveURL(/\/garden$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
@@ -388,11 +390,11 @@ test("Living Values drawer는 mobile tap으로 전체 단어와 한 목록만 �
   await expect(drawer).toBeInViewport();
 });
 
-test("같은 페이지 CTA는 hash target으로 이동하고 keyboard focus를 넘긴다", async ({ page }) => {
-  await page.goto("/lab");
+test("이전 실험 주소의 검색 링크는 Garden 검색으로 이동하고 키보드 초점을 넘긴다", async ({ page }) => {
+  await page.goto("/lab#experiments");
   await page.locator(".experiment-row summary").filter({ hasText: "공개 기록 검색" }).click();
   await page.getByRole("link", { name: "검색 직접 써보기" }).click();
-  await expect(page).toHaveURL(/\/lab#wiki-search$/);
+  await expect(page).toHaveURL(/\/garden#wiki-search$/);
   await expect(page.locator("#wiki-search")).toBeFocused();
   expect(await page.locator("#wiki-search").evaluate((element) => getComputedStyle(element).scrollMarginTop)).not.toBe(
     "0px",
@@ -447,11 +449,11 @@ function busiestTag(): { tag: string; notes: PublicNote[] } {
 }
 
 for (const width of [390, 1440]) {
-  test(`Garden 첫 화면에 프로젝트 바로가기, 태그 선택, 첫 기록이 보인다 (${width}px)`, async ({ page }) => {
+  test(`Garden 첫 화면에 프로젝트 필터, 태그 선택, 첫 기록이 보인다 (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/garden");
-    const projects = page.getByRole("navigation", { name: "프로젝트별로 보기" });
+    const projects = page.getByRole("combobox", { name: "프로젝트별로 보기" });
     await expect(projects).toBeInViewport();
     await expect(page.locator(".garden-record").first()).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("searchbox", { name: "기록과 프로젝트 검색" })).toBeInViewport();
@@ -461,24 +463,27 @@ for (const width of [390, 1440]) {
       const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const trigger = rect(".archive-tag-trigger");
       const heading = rect(".garden-heading");
-      const neighbor = window.innerWidth < 820 ? heading : rect(".garden-search");
+      const neighbor = rect(".garden-project-filter select");
       return {
         height: trigger.height,
         offset: Math.abs(trigger.top - neighbor.top),
         gap: rect(".garden-record").top - heading.top,
-        columns: getComputedStyle(document.querySelector(".garden-projects")!).gridTemplateColumns.split(" ").length,
+        columns: getComputedStyle(document.querySelector(".garden-filters")!).gridTemplateColumns.split(" ").length,
       };
     });
     expect(geometry.height).toBeLessThanOrEqual(48);
     expect(geometry.offset).toBeLessThanOrEqual(1);
     expect(geometry.gap).toBeLessThanOrEqual(72);
-    expect(geometry.columns).toBe(width < 820 ? 2 : 1);
-    await page.locator("#page-title").focus();
+    expect(geometry.columns).toBe(2);
+    await page.locator(".garden-views a").focus();
     await page.keyboard.press("Tab");
     await expect(page.locator(".garden-search input")).toBeFocused();
-    await projects.getByRole("link").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(projects).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.locator(".archive-tag-trigger")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".garden-answer summary")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.locator(".garden-record button").first()).toBeFocused();
     await page.locator(".garden-process summary").click();
@@ -582,7 +587,7 @@ test("Garden 태그 패널은 검색으로 좁히고 Esc로 닫으며 포커스�
   // 바깥을 누르면 닫힌다.
   await page.locator(".archive-tag-trigger").click();
   await expect(panel).toBeVisible();
-  await page.locator("#public-notes h2").click();
+  await page.getByRole("heading", { name: "Garden", exact: true }).click();
   await expect(panel).toBeHidden();
 });
 
@@ -714,11 +719,11 @@ test("노트 모달이 열린 상태에서 SPA route를 이동하면 모달과 q
     .click();
   await expect(page.getByRole("dialog")).toBeVisible();
 
-  await page.locator('.site-nav a[href="/lab"]').evaluate((link) => {
+  await page.locator('.site-nav a[href="/projects"]').evaluate((link) => {
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
   });
 
-  await expect(page).toHaveURL(/\/lab$/);
+  await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -787,8 +792,8 @@ test("프로젝트로 들어오는 관계는 문맥에 맞는 조사를 쓴다",
 test("/graph는 승인된 공개 node와 edge를 읽기 전용으로 탐색한다", async ({ page }) => {
   await page.goto("/graph");
 
-  await expect(page).toHaveTitle("읽기 전용 지식 연결 지도 | CORCOIDUM OS");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Map");
+  await expect(page).toHaveTitle("연결 지도 · Garden | CORCOIDUM OS");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
   const guide = page.locator(".map-guide");
   await guide.locator("summary").click();
   await expect(guide).toContainText("사람이 직접 연결한 공개 기록과 프로젝트만 표시하는 읽기 전용 지도");
@@ -1317,10 +1322,10 @@ test("그래프 연결이 없는 노트에는 이어지는 기록 섹션을 렌�
   await expect(dialog.getByRole("heading", { name: "이어지는 기록" })).toHaveCount(0);
 });
 
-test("Lab 검색 결과를 클릭하면 같은 모달로 전문을 읽고 닫기 버튼으로 닫는다", async ({ page }) => {
+test("이전 Lab 주소의 검색 결과도 Garden 모달로 전문을 읽고 닫기 버튼으로 닫는다", async ({ page }) => {
   await page.goto("/lab");
-  await page.getByRole("searchbox", { name: "공개 기록 검색어" }).fill("automation");
-  const opener = page.locator(".wiki-search-result .note-open-button").first();
+  await page.getByRole("searchbox", { name: "기록과 프로젝트 검색" }).fill("automation");
+  const opener = page.locator(".garden-record .note-open-button").first();
   await expect(opener).toBeVisible();
   await opener.click();
   const dialog = page.getByRole("dialog");
@@ -1331,12 +1336,12 @@ test("Lab 검색 결과를 클릭하면 같은 모달로 전문을 읽고 닫기
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("가치 공간을 제외한 touch swipe와 trackpad wheel 순환은 기존 route 순서를 유지한다", async ({ page }) => {
+test("touch swipe와 trackpad wheel은 세 메뉴 순서로 이동하고 가치 공간은 제외한다", async ({ page }) => {
   for (const [from, to, startX, endX] of [
-    ["os", "garden", 330, 180],
-    ["garden", "lab", 330, 180],
-    ["lab", "projects", 330, 180],
-    ["projects", "graph", 330, 180],
+    ["os", "projects", 330, 180],
+    ["projects", "garden", 330, 180],
+    ["garden", "projects", 180, 330],
+    ["projects", "os", 180, 330],
     ["graph", "projects", 180, 330],
   ] as const) {
     await page.goto(`/${from}`);
@@ -1365,11 +1370,11 @@ test("가치 공간을 제외한 touch swipe와 trackpad wheel 순환은 기존 
     await expect(page).toHaveURL(new RegExp(`/${to}$`));
   }
 
-  await page.goto("/garden");
+  await page.goto("/projects");
   await page.evaluate(() => {
     window.dispatchEvent(new WheelEvent("wheel", { cancelable: true, deltaX: 170, deltaY: 5 }));
   });
-  await expect(page).toHaveURL(/\/lab$/);
+  await expect(page).toHaveURL(/\/garden$/);
 
   await page.goto("/love");
   await page.evaluate(() => {
@@ -1378,7 +1383,7 @@ test("가치 공간을 제외한 touch swipe와 trackpad wheel 순환은 기존 
   await expect(page).toHaveURL(/\/love$/);
 });
 
-test("Lab 실험 원장은 로드맵의 최신 Phase까지 따라간다", async ({ page }) => {
+test("Projects 실험 원장은 로드맵의 최신 Phase까지 따라간다", async ({ page }) => {
   // 원장이 Phase 8B에서 멈춰 Projects와 다른 진도를 말한 적이 있다.
   // 최신 Phase가 원장에 없거나 상태가 어긋나면 실패해야 한다.
   //
@@ -1388,7 +1393,7 @@ test("Lab 실험 원장은 로드맵의 최신 Phase까지 따라간다", async 
   // 코드를 "마지막 Phase"로 바꿔 이 실패를 없애지 말 것 — 그러면 새 Phase 제목에
   // 옛 질문이 조용히 붙는다.
   const latestPhase = phaseDefinitions[phaseDefinitions.length - 1];
-  await page.goto("/lab");
+  await page.goto("/lab#experiments");
   const rows = page.locator(".experiment-row");
   const latestRow = rows.filter({ hasText: `PHASE ${latestPhase.id}` });
   await expect(latestRow).toHaveCount(1);
@@ -1615,7 +1620,7 @@ test("모바일 Phase 상세는 전체 화면에서 가로 overflow 없이 읽�
 });
 
 test("모든 route가 모바일 viewport에서 전역 수평 overflow를 만들지 않는다", async ({ page }) => {
-  for (const route of [...primaryRoutes, ...valueRoutes.map(({ path }) => path)]) {
+  for (const route of [...testedRoutes, ...valueRoutes.map(({ path }) => path)]) {
     await page.goto(`/${route}`);
     const widths = await page.evaluate(() => ({
       client: document.documentElement.clientWidth,
@@ -1626,7 +1631,7 @@ test("모든 route가 모바일 viewport에서 전역 수평 overflow를 만들�
 });
 
 test("상단 영역과 본문은 모든 대표 viewport에서 같은 fluid shell을 사용한다", async ({ page }) => {
-  const routes = [...primaryRoutes, ...valueRoutes.map(({ path }) => path)];
+  const routes = [...testedRoutes, ...valueRoutes.map(({ path }) => path)];
   const viewports = [
     { width: 1536, height: 1024 },
     { width: 1024, height: 900 },
@@ -1647,7 +1652,7 @@ test("상단 영역과 본문은 모든 대표 viewport에서 같은 fluid shell
         };
         return {
           header: rectOf(".header-inner"),
-          hero: rectOf(".hero-inner, .garden-layout, .projects-layout, .lab-layout, .knowledge-map-section"),
+          hero: rectOf(".hero-inner, .garden-layout, .projects-layout, .knowledge-map-section"),
           content: rectOf(".content-section"),
           viewportWidth: document.documentElement.clientWidth,
           scrollWidth: document.documentElement.scrollWidth,
@@ -1816,10 +1821,11 @@ test("근거 답변 API는 Secret이 없을 때 retrieval-only로 폴백한다",
   expect(payload.sources.length).toBeGreaterThan(0);
 });
 
-test("Lab 검색어 변경과 화면 이동은 대기 중인 답변을 취소하고 최신 결과만 남긴다", async ({ page }) => {
+test("Garden 검색어 변경과 화면 이동은 대기 중인 답변을 취소하고 최신 결과만 남긴다", async ({ page }) => {
   await page.goto("/lab");
-  const input = page.getByRole("searchbox", { name: "공개 기록 검색어" });
-  const generate = page.locator(".lab-generate");
+  const input = page.getByRole("searchbox", { name: "기록과 프로젝트 검색" });
+  await page.locator(".garden-answer summary").click();
+  const generate = page.locator(".answer-generate");
   const panel = page.locator(".wiki-answer-panel");
   // 전송 취소와 응답 도착이 엇갈릴 때를 재현한다. 취소된 요청도 늦게 완료시킬 수 있게 한다.
   await page.evaluate(() => {
@@ -1851,14 +1857,15 @@ test("Lab 검색어 변경과 화면 이동은 대기 중인 답변을 취소하
   await expect(panel.locator(".wiki-answer-copy")).toHaveText("자동화");
   await expect(generate).toBeEnabled();
   await generate.click();
-  await page.getByRole("navigation", { name: "주요 메뉴" }).getByText("Garden").click();
+  await page.getByRole("navigation", { name: "주요 메뉴" }).getByText("Projects").click();
   await expect(page.locator("body")).toHaveAttribute("data-cancelled", "자동화");
 });
 
-test("Lab의 AI 답변 버튼도 안전 폴백 상태를 사용자에게 보여 준다", async ({ page }) => {
+test("Garden의 AI 답변 버튼도 안전 폴백 상태를 사용자에게 보여 준다", async ({ page }) => {
   test.skip(hasLocalOpenAIKey, "로컬 .dev.vars에 OPENAI_API_KEY가 있어 실제 provider 호출을 피하기 위해 건너뛴다");
   await page.goto("/lab");
-  await page.getByRole("searchbox", { name: "공개 기록 검색어" }).fill("automation");
+  await page.getByRole("searchbox", { name: "기록과 프로젝트 검색" }).fill("automation");
+  await page.locator(".garden-answer summary").click();
   await page.getByRole("button", { name: "AI 답변 생성" }).click();
   await expect(page.getByRole("heading", { name: "생성하지 않고 근거만 표시합니다" })).toBeVisible();
   await expect(page.locator(".wiki-answer-sources li")).not.toHaveCount(0);
@@ -2275,4 +2282,63 @@ test.describe("데스크톱 포인터", () => {
     expect(await phases.count()).toBeGreaterThan(1);
     await expectHoverBorder(page, phases, "Phase 카드");
   });
+});
+
+test("Garden 프로젝트와 태그로 좁힌 목록이 연결 지도와 답변 근거에도 적용된다", async ({ page }) => {
+  test.skip(hasLocalOpenAIKey, "실제 provider 호출을 피한다");
+  const project = "endoscopy-operations-system";
+  const query = "내시경";
+  let requests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/answer") requests++;
+  });
+  await page.goto("/garden");
+  const input = page.getByRole("searchbox", { name: "기록과 프로젝트 검색" });
+  await input.fill(query);
+  const select = page.getByRole("combobox", { name: "프로젝트별로 보기" });
+  await select.selectOption(project);
+  await expect(page).toHaveURL(`/garden?project=${project}#public-notes`);
+  await expect(input).toHaveValue(query);
+  await page.locator(".archive-tag-trigger").click();
+  await page.locator('.archive-tag-option[data-tag="hope"]').click();
+  const records = page.locator(".garden-record .note-open-button");
+  const listIds = () => records.evaluateAll((buttons) => buttons.map((button) => button.dataset.noteId));
+  const ids = await listIds();
+  expect(ids.length).toBeGreaterThan(0);
+  await expect(page.locator(".archive-toggle")).toBeHidden();
+  await page.locator(".garden-views a").click();
+  await expect(page).toHaveURL(`/garden?project=${project}&view=map`);
+  await expect(page.locator(".garden-scope")).toContainText("#hope");
+  await expect(page.locator(".garden-scope")).toContainText(query);
+  const nodes = page.locator(".knowledge-map-node:not(.is-hidden)");
+  await expect(nodes).toHaveCount(ids.length);
+  expect(await nodes.evaluateAll((items) => items.map((item) => item.getAttribute("data-node-id")).sort())).toEqual([...ids].sort());
+  await page.getByRole("link", { name: "목록", exact: true }).click();
+  await expect(input).toHaveValue(query);
+  await expect(select).toHaveValue(project);
+  await expect(page.locator(".archive-tag-trigger")).toHaveText("#hope");
+  expect(await listIds()).toEqual(ids);
+  await page.locator(".garden-answer summary").click();
+  expect(requests).toBe(0);
+  const response = page.waitForResponse("**/api/answer");
+  await page.locator(".answer-generate").click();
+  const answer = await response;
+  expect(answer.request().postDataJSON()).toEqual({ query, project, tag: "hope" });
+  const { sources } = await answer.json();
+  expect(sources.map(({ id }: { id: string }) => id)).toEqual(ids.slice(0, 3));
+  await expect(page.locator(".wiki-answer-sources button")).toHaveCount(sources.length);
+  await page.getByRole("link", { name: "프로젝트 필터 해제" }).click();
+  await expect(select).toHaveValue("");
+  await expect(input).toHaveValue(query);
+  await expect(page.locator(".wiki-answer-panel")).toBeEmpty();
+  expect(requests).toBe(1);
+});
+
+test("Garden 답변 API는 잘못된 필터를 전체 기록 검색으로 바꾸지 않는다", async ({ request }) => {
+  for (const filter of [{ project: "missing-project" }, { tag: [] }, { tag: " " }]) {
+    const response = await request.post("/api/answer", { data: { query: "automation", ...filter } });
+    expect(response.status()).toBe(400);
+  }
+  const none = await request.post("/api/answer", { data: { query: "automation", tag: "missing-tag" } });
+  expect(await none.json()).toMatchObject({ mode: "retrieval", reason: "no_sources", sources: [] });
 });

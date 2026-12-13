@@ -1,3 +1,4 @@
+import { createExperiments } from "../components/experiments";
 import { projectImages } from "../components/project-images";
 import { createElement, formatDate } from "../dom";
 import type { PublicProject, RouteLink } from "../main";
@@ -155,7 +156,7 @@ function createRecords(project: PublicProject, { notes, link, attachNoteOpener }
   return section;
 }
 
-function createHistory(history: DocumentFragment, project?: PublicProject): HTMLElement {
+function createHistory(history: DocumentFragment, link: RouteLink, project?: PublicProject): HTMLElement {
   const section = createElement("div", "project-history");
   section.id = "project-history";
   section.tabIndex = -1;
@@ -169,13 +170,14 @@ function createHistory(history: DocumentFragment, project?: PublicProject): HTML
     source.append(updated);
     section.append(source);
   }
+  if (project?.id === "corcoidum-os") section.append(createExperiments(link));
   section.append(history);
   return section;
 }
 
 export function renderProjects(options: ProjectsOptions): HTMLElement {
   const { projects } = options;
-  const active = projects.find(({ id }) => location.hash === `#project-${id}`)
+  const active = projects.find(({ id }) => location.hash === `#project-${id}` || (location.hash === "#experiments" && id === "corcoidum-os"))
     ?? projects.find(({ id }) => id === "endoscopy-operations-system")
     ?? projects[0];
 
@@ -196,11 +198,12 @@ export function renderProjects(options: ProjectsOptions): HTMLElement {
     layout.append(createElement("p", "project-empty", "공개된 프로젝트가 없습니다."));
   }
 
-  const history = createHistory(options.history, active);
+  const history = createHistory(options.history, options.link, active);
   const toggle = createElement("button", "project-history-toggle", "제작 과정");
+  if (active?.id === "corcoidum-os") toggle.append(createElement("span", "project-history-caption", "실험 기록 포함"));
   toggle.type = "button";
   toggle.setAttribute("aria-controls", history.id);
-  const historyAnchor = ["#roadmap", "#case-study", "#project-history"].includes(location.hash);
+  const historyAnchor = ["#roadmap", "#case-study", "#project-history", "#experiments"].includes(location.hash);
   function setExpanded(expanded: boolean): void {
     history.hidden = !expanded;
     toggle.setAttribute("aria-expanded", String(expanded));
@@ -212,7 +215,8 @@ export function renderProjects(options: ProjectsOptions): HTMLElement {
       history.scrollIntoView({ block: "start" });
       history.focus({ preventScroll: true });
     } else if (historyAnchor) {
-      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+      const anchor = location.hash === "#experiments" && active ? `#project-${active.id}` : "";
+      window.history.replaceState(window.history.state, "", location.pathname + location.search + anchor);
     }
   });
   layout.append(toggle);

@@ -1,7 +1,7 @@
 import { createElement } from "../dom";
 import type { PublicProject, RouteLink } from "../main";
-import { publicRecordNumbers, searchPublicNotes, type PublicContent, type PublicNote } from "../search";
-import { projectImages } from "../components/project-images";
+import { publicRecordNumbers, scopeNotes, searchPublicNotes, type PublicContent, type PublicNote } from "../search";
+import { createGardenAnswer } from "../components/garden-answer";
 import { createProjectMatches } from "../components/project-matches";
 import { createTagPicker } from "../components/tag-picker";
 
@@ -12,6 +12,9 @@ type GardenOptions = {
   projects: readonly PublicProject[];
   project?: PublicProject;
   link: RouteLink;
+  mapView: boolean;
+  createMap: (scope?: ReadonlySet<string>) => HTMLElement;
+  selectProject: (id: string) => void;
   attachNoteOpener: (row: HTMLElement, note: PublicNote) => HTMLButtonElement;
 };
 
@@ -33,36 +36,33 @@ function createProcess(): HTMLDetailsElement {
   return details;
 }
 
-function createProjectNav({ content, projects, project, link }: GardenOptions): HTMLElement {
-  const nav = createElement("nav", "garden-projects");
-  nav.setAttribute("aria-label", "프로젝트별로 보기");
-  nav.append(createElement("h2", undefined, "프로젝트별로 보기"));
-  const all = link("/garden", "전체 기록", "garden-all", "#public-notes");
-  all.append(createElement("span", undefined, `${content.notes.length}편`));
-  if (!project) all.setAttribute("aria-current", "page");
-  nav.append(all);
-
-  for (const entry of projects) {
-    const item = entry.related_records.length
-      ? link("/garden", "", "garden-project", `?project=${entry.id}#public-notes`)
-      : link("/projects", "", "garden-project", `#project-${entry.id}`);
-    if (entry === project) item.setAttribute("aria-current", "page");
-    const image = projectImages.get(entry.id)?.image;
-    if (image) {
-      const icon = createElement("img", "garden-project-icon");
-      if (image === "orbit") icon.classList.add("garden-project-icon--orbit");
-      icon.alt = "";
-      icon.src = `/assets/home/${image}.webp`;
-      item.append(icon);
-    }
-    item.append(
-      createElement("span", "garden-project-name", entry.title),
-      createElement("span", "garden-project-count", `${entry.related_records.length}편`),
-    );
+function createViewSwitch({ project, link, mapView }: GardenOptions): HTMLElement {
+  const nav = createElement("nav", "garden-views");
+  nav.setAttribute("aria-label", "기록 보기 방식");
+  for (const [isMap, label] of [[false, "목록"], [true, "연결 지도"]] as const) {
+    const params = new URLSearchParams();
+    if (project) params.set("project", project.id);
+    if (isMap) params.set("view", "map");
+    const item = isMap === mapView
+      ? createElement("span", "garden-view", label)
+      : link("/garden", label, "garden-view", params.size ? `?${params}` : "", "view");
+    if (isMap === mapView) item.setAttribute("aria-current", "page");
     nav.append(item);
   }
-
   return nav;
+}
+
+function createProjectFilter({ projects, project, selectProject }: GardenOptions): HTMLElement {
+  const field = createElement("label", "garden-project-filter");
+  const select = createElement("select");
+  select.setAttribute("aria-label", "프로젝트별로 보기");
+  select.append(new Option("모든 프로젝트", ""));
+  for (const entry of projects) {
+    select.append(new Option(entry.title, entry.id, entry === project, entry === project));
+  }
+  select.addEventListener("change", () => selectProject(select.value));
+  field.append(select);
+  return field;
 }
 
 function createRecord(note: PublicNote, number: number, open: GardenOptions["attachNoteOpener"]): HTMLElement {
@@ -84,7 +84,8 @@ function createRecord(note: PublicNote, number: number, open: GardenOptions["att
 export function renderGarden(options: GardenOptions): HTMLElement {
   const { content, projects, project, link, attachNoteOpener } = options;
   const page = createElement("div", "page page--garden");
-  const layout = createElement("div", "content-section garden-layout");
+  const layout = createElement("div", "content-section");
+  const intro = createElement("header", "garden-intro");
   const heading = createElement("h1", undefined, "Garden");
   heading.id = "page-title";
   heading.tabIndex = -1;
@@ -93,6 +94,58 @@ export function renderGarden(options: GardenOptions): HTMLElement {
   art.alt = "";
   art.width = 800;
   art.height = 562;
+  intro.append(heading, art, createViewSwitch(options));
+  page.append(layout);
+  layout.append(intro);
+  const saved: { tag: string; limit: number; query: string; aiOpen: boolean } | undefined = history.state?.garden;
+  const notes = scopeNotes(content.notes, project?.related_records);
+  let tag = saved?.tag && notes.some((note) => note.tags.includes(saved.tag)) ? saved.tag : "all";
+  let limit = saved?.limit ?? PAGE_SIZE;
+  let filtered = notes;
+  const excerpts = new Map<string, string>();
+
+  function filterRecords(query: string): void {
+    const scoped = tag === "all" ? notes : scopeNotes(notes, undefined, tag);
+    excerpts.clear();
+    filtered = query
+      ? searchPublicNotes({ ...content, notes: scoped }, query, scoped.length).map(({ note, excerpt }) => {
+          excerpts.set(note.id, excerpt);
+          return note;
+        })
+      : scoped;
+  }
+
+  if (options.mapView) {
+    layout.classList.add("knowledge-map-section");
+    layout.id = "knowledge-map";
+    layout.tabIndex = -1;
+    const query = saved?.query.trim() ?? "";
+    const conditions = [project?.title, tag === "all" ? "" : `#${tag}`, query && `“${query}”`].filter(Boolean);
+    let scope: Set<string> | undefined;
+    if (conditions.length) {
+      filterRecords(query);
+      scope = new Set(filtered.map(({ id }) => id));
+      const summary = createElement("div", "garden-scope");
+      summary.append(
+        createElement("span", undefined, conditions.join(" · ")),
+        link("/garden", "전체 지도 보기", "text-link", "?view=map"),
+      );
+      layout.append(summary);
+    }
+    if (scope?.size === 0) {
+      layout.append(createElement("p", "garden-empty", "조건에 맞는 공개 기록이 없습니다. 목록에서 검색 조건을 바꿔 보세요."));
+    } else {
+      layout.append(options.createMap(scope));
+    }
+    return page;
+  }
+
+  layout.classList.add("garden-layout");
+  layout.id = "public-notes";
+  layout.tabIndex = -1;
+  const tools = createElement("div", "garden-tools");
+  tools.id = "wiki-search";
+  tools.tabIndex = -1;
   const search = createElement("label", "garden-search");
   const input = createElement("input");
   input.type = "search";
@@ -100,10 +153,10 @@ export function renderGarden(options: GardenOptions): HTMLElement {
   input.setAttribute("aria-label", input.placeholder);
   input.maxLength = 200;
   input.autocomplete = "off";
+  input.value = saved?.query ?? "";
   search.append(input);
 
   const section = createElement("section", "garden-archive");
-  section.id = "public-notes";
   section.tabIndex = -1;
   const header = createElement("header", "garden-heading");
   const title = createElement("h2");
@@ -122,43 +175,51 @@ export function renderGarden(options: GardenOptions): HTMLElement {
 
   // 전체 공개 순서로 부여한 번호는 프로젝트와 태그를 좁혀도 그대로 둔다.
   const numbers = publicRecordNumbers(content.notes);
-  const related = new Set(project?.related_records);
-  const notes = project ? content.notes.filter((note) => related.has(note.id)) : content.notes;
-  const saved: { tag: string; limit: number; query: string } | undefined = window.history.state?.garden;
-  let tag = saved?.tag ?? "all";
-  let limit = saved?.limit ?? PAGE_SIZE;
-  let filtered = notes;
-  input.value = saved?.query ?? "";
+  const answer = createGardenAnswer({
+    input, project: project?.id, getTag: () => tag, getResults: () => filtered, attachNoteOpener,
+  });
+  answer.section.open = saved?.aiOpen ?? false;
+  answer.section.addEventListener("toggle", () => {
+    if (answer.section.isConnected && !new URLSearchParams(location.search).has("note")) remember();
+  });
   const picker = createTagPicker(notes, (selected) => {
     tag = selected;
     refresh();
     remember();
   });
   picker.setTag(tag);
-  header.append(title, count, picker.filterBar);
+  header.append(title, count);
+  const filters = createElement("div", "garden-filters");
+  filters.append(createProjectFilter(options), picker.filterBar);
+  tools.append(search, filters, answer.section);
   const controls = createElement("div", "garden-controls");
   if (project) {
-    controls.append(link("/garden", "프로젝트 필터 해제", "text-link", "#public-notes"));
+    controls.append(link("/garden", "프로젝트 필터 해제", "text-link", "#public-notes", "project"));
   }
   controls.append(reset);
   section.append(matches, header, controls, results, more);
-  layout.append(heading, search, createProjectNav(options), art, section, createProcess());
-  page.append(layout);
+  layout.append(tools, section, createProcess());
 
   // 검색어는 URL에 싣지 않고 현재 방문 항목에만 보관해 뒤로가기를 지원한다.
   function remember(): void {
-    window.history.replaceState({ ...window.history.state, garden: { query: input.value, tag, limit } }, "");
+    const garden = { query: input.value, tag, limit, aiOpen: answer.section.open };
+    history.replaceState({ ...history.state, garden }, "");
   }
 
   function refresh(): void {
+    answer.clear();
+    history.replaceState({ ...history.state, map: undefined }, "");
     limit = PAGE_SIZE;
     renderList();
   }
 
   function appendRecords(start: number): void {
-    const rows = filtered.slice(start, limit).map((note) =>
-      createRecord(note, numbers.get(note.id)!, attachNoteOpener),
-    );
+    const rows = filtered.slice(start, limit).map((note) => {
+      const row = createRecord(note, numbers.get(note.id)!, attachNoteOpener);
+      const excerpt = excerpts.get(note.id);
+      if (excerpt) row.append(createElement("p", "garden-excerpt", excerpt));
+      return row;
+    });
     results.append(...rows);
     const remaining = filtered.length - limit;
     more.hidden = remaining <= 0;
@@ -168,10 +229,7 @@ export function renderGarden(options: GardenOptions): HTMLElement {
 
   function renderList(): void {
     const query = input.value.trim();
-    const scoped = tag === "all" ? notes : notes.filter((note) => note.tags.includes(tag));
-    filtered = query
-      ? searchPublicNotes({ ...content, notes: scoped }, query, scoped.length).map(({ note }) => note)
-      : scoped;
+    filterRecords(query);
     const shortcuts = createProjectMatches(projects, query, link);
     matches.replaceChildren();
     if (shortcuts) matches.append(shortcuts);
@@ -203,8 +261,15 @@ export function renderGarden(options: GardenOptions): HTMLElement {
     }
   }
 
-  input.addEventListener("input", refresh);
-  input.addEventListener("change", remember);
+  input.addEventListener("input", () => {
+    refresh();
+    remember();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing || !input.value.trim()) return;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "nearest" });
+  });
   reset.addEventListener("click", () => {
     const focus = input.value ? input : picker.trigger;
     input.value = "";
