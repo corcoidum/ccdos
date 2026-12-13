@@ -462,3 +462,18 @@ test("프로젝트 고유 링크에서 제작 과정을 열고 Phase를 닫아�
   await expect(page.locator("#case-study")).toBeVisible();
   await expect(page.locator(".project-history-toggle")).toHaveAttribute("aria-expanded", "true");
 });
+
+test("Projects에서 곧바로 다음 링크에 초점을 옮기면 이전 프로젝트가 가로채지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1226, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(new URL("/projects", origin).href);
+  // 첫 선택 직후, 다음 화면 갱신 전에 키보드 초점이 두 번째 링크로 넘어가는 상황을 재현한다.
+  await page.locator('.project-choice[href="/projects#project-seed"]').evaluate(async (link) => {
+    (link as HTMLAnchorElement).click();
+    document.querySelector<HTMLAnchorElement>('.project-choice[href="/projects#project-growing-one"]')!.focus();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(page.locator('.project-choice[href="/projects#project-growing-one"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".project-panel")).toHaveAttribute("id", "project-growing-one");
+});

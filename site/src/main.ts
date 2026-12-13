@@ -1975,10 +1975,11 @@ function render({ announce = false, restoreHistory = false, restoreMap = false }
   syncPhaseModalFromLocation();
 
   if (announce || location.hash === "#experiments" || location.hash === "#wiki-search") {
+    const focusAfterRender = document.activeElement;
     window.requestAnimationFrame(() => {
-      if (activeNoteModalId !== null || activePhaseModalId !== null) {
-        return;
-      }
+      // 다음 프레임 전에 다른 화면이나 링크로 이동했으면 이전 화면이 초점을 가져가지 않는다.
+      if (!main.isConnected || document.activeElement !== focusAfterRender) return;
+      if (activeNoteModalId !== null || activePhaseModalId !== null) return;
       const hashTarget = window.location.hash
         ? document.getElementById(window.location.hash.slice(1))
         : null;
