@@ -20,6 +20,7 @@ function pr(overrides: Partial<OfficePr> = {}): OfficePr {
     ageDays: 1,
     owner: "manager",
     stale: false,
+    noteReview: null,
     ...overrides,
   };
 }
@@ -96,6 +97,14 @@ test.describe("사건 계산", () => {
   test("stale: 14일 멈춤이 되면 결정 필요로 남는다", () => {
     const events = deriveEvents(state([pr({ owner: "boss", ci: "success", ageDays: 13 })]), state([pr({ owner: "boss", ci: "success", ageDays: 14, stale: true })]));
     expect(events).toEqual([expect.objectContaining({ kind: "stale", actor: "boss", text: "ESops #1 14일 멈춤 · 결정 필요" })]);
+  });
+
+  test("note_approved: approve 라벨이 붙으면 정원사가 기뻐한다", () => {
+    const note = { project: "openkiki", number: 7, authorKind: "gardener" as const, owner: "boss" as const, ci: "success" as const };
+    const events = deriveEvents(state([pr({ ...note, noteReview: "waiting" })]), state([pr({ ...note, noteReview: "approved" })]));
+    expect(events).toEqual([expect.objectContaining({ kind: "note_approved", actor: "gardener", text: "openkiki #7 공개 노트 승인됨" })]);
+    const opened = deriveEvents(state([]), state([pr({ ...note, authorKind: "human", noteReview: "waiting" })]));
+    expect(opened.map((e) => [e.kind, e.actor])).toEqual([["pr_opened", "gardener"]]);
   });
 
   test("pr_left: 목록에서 빠진 PR은 병합과 닫힘을 구분하지 않고 #DONE에 남는다", () => {

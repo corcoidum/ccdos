@@ -1,5 +1,6 @@
 // 사이버 오피스 화면 (ADR-0014, 설계 문서 9장). 읽기 전용: PR 링크 말고는 아무것도 바꾸지 않는다.
 import "./office.css";
+import { HOME, panBy, pinchCamera, viewBoxAttr, viewBoxOf, zoomAt, type Camera, type Pinch } from "./camera";
 import { LOG_LIMIT, PLAY_LIMIT, deriveEvents, phaseOf, type OfficeEvent } from "./events";
 import { buildScene } from "./scene";
 import type { OfficePr, OfficeState } from "./state";
@@ -8,6 +9,8 @@ import {
   OWNER_LABEL,
   bubbleFor,
   formatKst,
+  gardenerSummary,
+  noteCounts,
   ownerCounts,
   projectName,
   prsFor,
@@ -34,6 +37,8 @@ type AppState = {
   view: ViewMode;
   // 이 탭이 열려 있는 동안만 기억하는 사건 기록(새로고침하면 사라진다)
   log: { at: string; text: string }[];
+  // 확대·이동 상태. 30초 갱신으로 장면을 다시 그려도 유지한다.
+  camera: Camera;
 };
 
 const app: AppState = {
@@ -44,10 +49,13 @@ const app: AppState = {
   selection: { kind: "owner", owner: "boss" },
   view: "office",
   log: [],
+  camera: HOME,
 };
 
 // 탭이 숨겨진 사이에 쌓인 변화는 재생하지 않고 한 줄로 요약한다.
 let wasAway = false;
+// 두 손가락을 한 번 써 보면 안내를 더 보이지 않는다.
+let pinched = false;
 let loading = false;
 
 function h<K extends keyof HTMLElementTagNameMap>(
@@ -76,6 +84,8 @@ function prItem(state: OfficeState, pr: OfficePr): HTMLLIElement {
   if (pr.mergeable === "conflict") tags.push("충돌");
   if (pr.draft) tags.push("draft");
   if (pr.verdict) tags.push(pr.verdict === "READY_FOR_HUMAN" ? "리뷰 통과" : "수정 요청");
+  if (pr.noteReview === "waiting") tags.push("노트 승인 대기");
+  if (pr.noteReview === "approved") tags.push("승인됨 · 병합 대기");
   tags.push(pr.stale ? `${pr.ageDays}일 멈춤 · 병합 또는 닫기 결정` : `${pr.ageDays}일 전`);
   return h("li", { class: "office-pr" }, [
     link,
@@ -86,7 +96,8 @@ function prItem(state: OfficeState, pr: OfficePr): HTMLLIElement {
 function panel(state: OfficeState): HTMLElement {
   const prs = prsFor(state, app.selection);
   const heading = h("h2", { id: "office-panel-title" }, [selectionTitle(state, app.selection)]);
-  const summary = h("p", { class: "office-panel-summary" }, [bubbleFor(state, app.selection) || "표시할 PR이 없습니다"]);
+  const summaryText = app.selection.kind === "gardener" ? gardenerSummary(state) : bubbleFor(state, app.selection) || "표시할 PR이 없습니다";
+  const summary = h("p", { class: "office-panel-summary" }, [summaryText]);
   const list = prs.length
     ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
     : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
@@ -119,6 +130,7 @@ function header(state: OfficeState | null): HTMLElement {
         h("li", {}, [`팀장 리뷰 ${counts.lead}`]),
         h("li", {}, [`사원 작업 ${counts.staff}`]),
         h("li", {}, [`실장 CI ${counts.manager}`]),
+        h("li", {}, [`노트 승인 ${noteCounts(state!).waiting}`]),
       ])
     : null;
   const status = app.lastSuccess ? `${formatKst(app.lastSuccess)} 갱신 · 30초마다 · 읽기 전용` : "불러오는 중";
@@ -167,7 +179,15 @@ function render(root: HTMLElement): void {
     root.append(listView(state));
     return;
   }
-  const scene = h("div", { class: "office-stage" }, [buildScene(state, selectionKey(app.selection), phaseOf(new Date()))]);
+  const svg = buildScene(state, selectionKey(app.selection), phaseOf(new Date()));
+  svg.setAttribute("viewBox", viewBoxAttr(app.camera));
+  const zoom = h("div", { class: "office-zoom", role: "group", "aria-label": "사무실 확대" }, [
+    h("button", { type: "button", "data-action": "zoom-in", "aria-label": "확대" }, ["+"]),
+    h("button", { type: "button", "data-action": "zoom-out", "aria-label": "축소" }, ["−"]),
+    h("button", { type: "button", "data-action": "zoom-reset", "aria-label": "원래 크기" }, ["↺"]),
+  ]);
+  const hint = h("p", { class: "office-touch-hint", "aria-hidden": "true" }, ["두 손가락으로 확대·이동"]);
+  const scene = h("div", { class: `office-stage${app.camera.scale > 1 ? " is-zoomed" : ""}${pinched ? " has-pinched" : ""}` }, [svg, zoom, hint]);
   root.append(h("div", { class: "office-layout" }, [scene, panel(state)]));
   if (focusedKey) (root.querySelector(`[data-select="${CSS.escape(focusedKey)}"]`) as SVGElement | null)?.focus();
 }
@@ -241,6 +261,9 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
     case "pr_left":
       mark(svg, "is-done");
       break;
+    case "note_approved":
+      mark(actor("gardener"), "is-cheer");
+      break;
   }
   return () => {
     for (const [node, name] of marks) node.classList.remove(name);
@@ -306,14 +329,150 @@ async function load(root: HTMLElement): Promise<void> {
   render(root);
 }
 
+// ---- 확대·이동 ----
+function sceneOf(root: HTMLElement): SVGSVGElement | null {
+  return root.querySelector<SVGSVGElement>(".office-scene");
+}
+
+function setCamera(root: HTMLElement, camera: Camera): void {
+  app.camera = camera;
+  sceneOf(root)?.setAttribute("viewBox", viewBoxAttr(camera));
+  root.querySelector(".office-stage")?.classList.toggle("is-zoomed", camera.scale > 1);
+}
+
+// 화면 좌표 → 장면 안의 비율(0~1)
+function fractionOf(svg: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
+  const rect = svg.getBoundingClientRect();
+  return { x: (clientX - rect.left) / Math.max(rect.width, 1), y: (clientY - rect.top) / Math.max(rect.height, 1) };
+}
+
+function scenePoint(svg: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
+  const box = viewBoxOf(app.camera);
+  const f = fractionOf(svg, clientX, clientY);
+  return { x: box.x + f.x * box.width, y: box.y + f.y * box.height };
+}
+
+function attachCamera(root: HTMLElement): { consumeDrag: () => boolean } {
+  const center = () => {
+    const box = viewBoxOf(app.camera);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  root.addEventListener("click", (event) => {
+    const action = (event.target as Element).closest("[data-action]")?.getAttribute("data-action");
+    if (action === "zoom-in") setCamera(root, zoomAt(app.camera, center(), 1.4));
+    else if (action === "zoom-out") setCamera(root, zoomAt(app.camera, center(), 1 / 1.4));
+    else if (action === "zoom-reset") setCamera(root, HOME);
+  });
+
+  // PC 휠: 커서가 가리킨 곳을 중심으로 확대. 끝에 닿으면 휠을 가로채지 않아 페이지가 스크롤된다.
+  root.addEventListener(
+    "wheel",
+    (event) => {
+      const svg = (event.target as Element).closest?.(".office-scene") as SVGSVGElement | null;
+      if (!svg || event.deltaY === 0) return;
+      const factor = Math.exp(-event.deltaY * (event.ctrlKey || event.metaKey ? 0.01 : 0.0015));
+      const next = zoomAt(app.camera, scenePoint(svg, event.clientX, event.clientY), factor);
+      if (next.scale === app.camera.scale) return;
+      event.preventDefault();
+      setCamera(root, next);
+    },
+    { passive: false },
+  );
+
+  // 두 손가락: 벌리고 오므려 확대, 함께 끌어 이동. 한 손가락은 페이지 스크롤과 캐릭터 선택에 둔다.
+  let pinch: Pinch | null = null;
+  const touchInfo = (svg: SVGSVGElement, touches: TouchList) => {
+    const a = fractionOf(svg, touches[0].clientX, touches[0].clientY);
+    const b = fractionOf(svg, touches[1].clientX, touches[1].clientY);
+    const rect = svg.getBoundingClientRect();
+    return {
+      center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      distance: Math.hypot((b.x - a.x) * rect.width, (b.y - a.y) * rect.height),
+    };
+  };
+  root.addEventListener(
+    "touchstart",
+    (event) => {
+      const svg = (event.target as Element).closest?.(".office-scene") as SVGSVGElement | null;
+      if (!svg || event.touches.length < 2) return;
+      event.preventDefault();
+      const { center: c, distance } = touchInfo(svg, event.touches);
+      pinch = { camera: app.camera, center: c, distance };
+      pinched = true;
+      root.querySelector(".office-stage")?.classList.add("has-pinched");
+    },
+    { passive: false },
+  );
+  root.addEventListener(
+    "touchmove",
+    (event) => {
+      const svg = sceneOf(root);
+      if (!pinch || !svg || event.touches.length < 2) return;
+      event.preventDefault();
+      const { center: c, distance } = touchInfo(svg, event.touches);
+      setCamera(root, pinchCamera(pinch, c, distance));
+    },
+    { passive: false },
+  );
+  const endTouch = (event: TouchEvent) => {
+    const svg = sceneOf(root);
+    if (svg && event.touches.length >= 2) {
+      const { center: c, distance } = touchInfo(svg, event.touches);
+      pinch = { camera: app.camera, center: c, distance };
+    } else {
+      pinch = null;
+    }
+  };
+  root.addEventListener("touchend", endTouch);
+  root.addEventListener("touchcancel", endTouch);
+
+  // 마우스: 확대한 상태에서 끌어 이동. 끈 뒤의 클릭은 캐릭터 선택으로 보지 않는다.
+  let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+  let suppressClick = false;
+  root.addEventListener("pointerdown", (event) => {
+    const svg = (event.target as Element).closest?.(".office-scene");
+    if (!svg || event.pointerType !== "mouse" || event.button !== 0 || app.camera.scale <= 1) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  });
+  root.addEventListener("pointermove", (event) => {
+    const svg = sceneOf(root);
+    if (!drag || !svg || drag.id !== event.pointerId) return;
+    const dxPx = event.clientX - drag.x;
+    const dyPx = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dxPx, dyPx) < 4) return;
+    drag.moved = true;
+    const rect = svg.getBoundingClientRect();
+    const box = viewBoxOf(app.camera);
+    setCamera(root, panBy(app.camera, (dxPx / rect.width) * box.width, (dyPx / rect.height) * box.height));
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  const endDrag = (event: PointerEvent) => {
+    if (drag?.id !== event.pointerId) return;
+    suppressClick = drag.moved;
+    drag = null;
+  };
+  root.addEventListener("pointerup", endDrag);
+  root.addEventListener("pointercancel", endDrag);
+  return {
+    consumeDrag: () => {
+      const was = suppressClick;
+      suppressClick = false;
+      return was;
+    },
+  };
+}
+
 function select(root: HTMLElement, key: string): void {
   app.selection = parseSelection(key);
   render(root);
 }
 
 export function startOffice(root: HTMLElement): void {
+  const camera = attachCamera(root);
   root.addEventListener("click", (event) => {
     const target = event.target as Element;
+    if (camera.consumeDrag()) return;
     if (target.closest("[data-action='toggle-view']")) {
       app.view = app.view === "office" ? "list" : "office";
       render(root);

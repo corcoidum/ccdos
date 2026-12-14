@@ -1,4 +1,6 @@
 // 사이버 오피스 1단계 (ADR-0014): 출입 확인과 state 변환. 모든 GitHub 응답은 합성 데이터다.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 import { resetJwksCache, verifyAccessJwt } from "../src/office/access";
@@ -8,6 +10,8 @@ import {
   buildOfficeState,
   ciStateOf,
   lastVerdict,
+  NOTE_ONLY_PATTERN,
+  noteReviewOf,
   ownerOf,
   parseRepos,
   resetOfficeCaches,
@@ -172,6 +176,7 @@ function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
     draft: i === 0,
     updated_at: "2026-12-13T00:00:00Z",
     head: { ref: i === 0 ? "codex/feature" : "claude/docs", sha: `sha${i + 1}` },
+    labels: i === 1 ? [{ name: "approve", description: "SECRET-LABEL" }] : [],
     body: "SECRET-BODY 본문은 응답에 나가면 안 된다",
     user: { login: "synthetic-user", email: "nobody@example.invalid" },
   }));
@@ -189,6 +194,7 @@ function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
     else if (/\/pulls\/\d+$/.test(path)) body = { mergeable_state: "clean", body: "SECRET-BODY" };
     else if (path.endsWith("/check-runs")) body = { check_runs: [{ status: "completed", conclusion: "failure", output: { text: "SECRET-LOG" } }] };
     else if (/\/pulls\/\d+\/commits$/.test(path)) body = [{ sha: "old", commit: { committer: { date: "2026-12-01T00:00:00Z" } } }, { sha: path.includes("/pulls/1/") ? "sha1" : "x", commit: { committer: { date: "2026-12-12T00:00:00Z" } } }];
+    else if (path.endsWith("/files")) body = [{ filename: "vaults/CORCOIDUM-Public/00_Drafts/synthetic.md", patch: "SECRET-PATCH" }, { filename: "content/public/index.json" }];
     else if (path.endsWith("/comments")) body = [{ body: "[Claude → Codex] Round 1\nVERDICT: READY_FOR_HUMAN", created_at: "2026-12-12T01:00:00Z" }];
     else return new Response("{}", { status: 404 });
     return Response.json(body, { headers: { ETag: `"${path}"` } });
@@ -196,7 +202,7 @@ function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
   return { fetchImpl, calls };
 }
 
-const PR_KEYS = ["ageDays", "authorKind", "ci", "draft", "mergeable", "number", "owner", "project", "stale", "title", "url", "verdict"];
+const PR_KEYS = ["ageDays", "authorKind", "ci", "draft", "mergeable", "noteReview", "number", "owner", "project", "stale", "title", "url", "verdict"];
 
 test.describe("office state", () => {
   test.beforeEach(() => resetOfficeCaches());
@@ -214,6 +220,19 @@ test.describe("office state", () => {
       [2, "lead", null],
       [1, "staff", "READY_FOR_HUMAN"],
     ]);
+    expect(state.partial).toBe(false);
+  });
+
+  test("노트 저장소에서는 노트만 바꾼 PR과 approve 라벨을 읽는다", async () => {
+    const { fetchImpl, calls } = syntheticGitHub();
+    const state = await buildOfficeState(parseRepos("openkiki:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
+    // codex PR(#1)은 파일 목록을 읽지 않는다. claude PR(#2)은 노트 PR이고 approve 라벨이 있다.
+    expect(state.prs.map((pr) => [pr.number, pr.noteReview])).toEqual([
+      [2, "approved"],
+      [1, null],
+    ]);
+    expect(calls.filter((call) => call.url.includes("/files")).map((call) => new URL(call.url).pathname)).toEqual(["/repos/example/repo-a/pulls/2/files"]);
+    expect(JSON.stringify(state)).not.toContain("SECRET");
     expect(state.partial).toBe(false);
   });
 
@@ -280,5 +299,25 @@ test.describe("Worker 경로", () => {
   test("정의되지 않은 /api/office/* 는 404", async ({ request }) => {
     const response = await request.get("/api/office/other");
     expect(response.status()).toBe(404);
+  });
+});
+
+test.describe("노트 PR 판별 (approval-evidence.yml NOTE_ONLY_PATTERN과 같은 규칙)", () => {
+  const note = { filename: "vaults/CORCOIDUM-Public/00_Drafts/a.md" };
+  test("노트와 공개 산출물만 바꾸면 노트 PR", () => {
+    expect(noteReviewOf([note, { filename: "content/public/graph.json" }], [])).toBe("waiting");
+    expect(noteReviewOf([note], [{ name: "approve" }])).toBe("approved");
+  });
+  test("코드나 다른 파일이 섞이거나 노트가 없으면 노트 PR이 아니다", () => {
+    expect(noteReviewOf([note, { filename: "site/src/main.ts" }], [{ name: "approve" }])).toBeNull();
+    expect(noteReviewOf([{ filename: "content/public/index.json" }], [])).toBeNull();
+    expect(noteReviewOf([{ filename: "vaults/CORCOIDUM-Core/x.md" }], [])).toBeNull();
+    expect(noteReviewOf([], [])).toBeNull();
+    expect(noteReviewOf(null, [])).toBeNull();
+  });
+  test("워크플로의 패턴과 같다", () => {
+    const workflow = readFileSync(fileURLToPath(new URL("../../.github/workflows/approval-evidence.yml", import.meta.url)), "utf8");
+    const match = workflow.match(/NOTE_ONLY_PATTERN: '([^']+)'/);
+    expect(match?.[1]).toBe(NOTE_ONLY_PATTERN.source.replace(/\\\//g, "/"));
   });
 });
