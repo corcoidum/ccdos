@@ -25,6 +25,7 @@
     "src/galaxy-backdrop.ts",
     "src/office/app.ts",
     "src/office/scene.ts",
-    "src/office/view-model.ts"
+    "src/office/view-model.ts",
+    "src/office/events.ts"
   ]
 }
