@@ -7,7 +7,8 @@ export type AuthorKind = "codex" | "claude" | "gardener" | "human";
 export type CiState = "success" | "failure" | "pending" | "none" | "unknown";
 export type Verdict = "READY_FOR_HUMAN" | "CHANGES_REQUESTED" | null;
 
-export type OfficeProject = { key: string; name: string; color: string; openPrs: number };
+// listFailed: 이번에 이 저장소 PR 목록을 읽지 못했다. 화면은 이 프로젝트의 PR이 "사라졌다"고 보지 않는다.
+export type OfficeProject = { key: string; name: string; color: string; openPrs: number; listFailed?: true };
 
 export type OfficePr = {
   project: string;
@@ -230,7 +231,13 @@ export async function buildOfficeState(
     if (items === null) listFailures += 1;
     listed.push({ repo, items: items ?? [] });
     const look = PROJECT_LOOK[repo.key] ?? { name: repo.key, color: "#8A8A8A" };
-    projects.push({ key: repo.key, name: look.name, color: look.color, openPrs: (items ?? []).length });
+    projects.push({
+      key: repo.key,
+      name: look.name,
+      color: look.color,
+      openPrs: (items ?? []).length,
+      ...(items === null ? { listFailed: true as const } : {}),
+    });
   }
   // 저장소 목록을 하나도 못 읽었으면 보여 줄 것이 없으므로 오류로 돌려준다.
   if (repos.length > 0 && listFailures === repos.length && lastError) throw lastError;

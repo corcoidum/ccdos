@@ -218,7 +218,39 @@ body {
   color: var(--office-muted);
 }
 
-/* 평소의 작은 움직임. 큰 이동은 3단계에서 신호가 있을 때만 붙는다. */
+.office-log {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--office-line);
+}
+
+.office-log h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--office-muted);
+}
+
+.office-log-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.office-log-list time {
+  color: var(--office-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 사건 때만 보이는 표시. 움직임을 줄인 설정에서는 처음부터 붙지 않는다(app.ts). */
+.office-exclaim,
+.office-done-new {
+  opacity: 0;
+}
+
+/* 평소의 작은 움직임과 사건 움직임. 둘 다 움직임을 줄이지 않은 설정에서만 돈다. */
 @media (prefers-reduced-motion: no-preference) {
   .office-led {
     animation: office-blink 2.4s ease-in-out infinite;
@@ -234,6 +266,65 @@ body {
     transform-box: fill-box;
     transform-origin: 50% 100%;
   }
+
+  /* 사건 재생(1.2초). 위치 이동은 팀장 걷기 하나뿐이고 정해진 길만 간다. */
+  .office-actor.is-walk {
+    animation: office-walk 1.2s ease-in-out;
+  }
+  .office-actor.is-arrive .office-figure,
+  .office-actor.is-cheer .office-figure {
+    animation: office-jump 0.6s ease-out 2;
+  }
+  .office-actor.is-bounce .office-figure {
+    animation: office-jump 0.4s ease-out 3;
+  }
+  .office-actor.is-alarm .office-figure {
+    animation: office-shake 0.3s linear 4;
+  }
+  .office-actor.is-alarm .office-exclaim {
+    animation: office-pop 1.2s ease-out;
+  }
+  .office-scene.is-ci-pass .office-rack-led {
+    animation: none;
+    fill: #5cd18b;
+    filter: drop-shadow(0 0 4px #5cd18b);
+  }
+  .office-scene.is-ci-fail .office-rack-led {
+    animation: none;
+    fill: #e5533d;
+    filter: drop-shadow(0 0 4px #e5533d);
+  }
+  .office-scene.is-done .office-done-new {
+    animation: office-pop 1.2s ease-out;
+  }
+  .office-scene.is-stale .office-sticky {
+    animation: office-flash 0.4s linear 3;
+  }
+}
+
+@keyframes office-walk {
+  0% { transform: translate(0, 0); }
+  40%, 60% { transform: translate(var(--office-dx, 0), var(--office-dy, 0)); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes office-jump {
+  40% { transform: translateY(-10px); }
+}
+
+@keyframes office-shake {
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+@keyframes office-pop {
+  0% { opacity: 0; }
+  20%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes office-flash {
+  50% { opacity: 0.4; }
 }
 
 @keyframes office-blink {

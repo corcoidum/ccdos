@@ -136,3 +136,76 @@ test("공개 첫 화면 번들에는 오피스 코드가 없다", async () => {
   // 오피스 chunk는 따로 존재한다.
   expect(readdirSync(`${dist}assets`).some((file) => file.startsWith("office-") && file.endsWith(".js"))).toBe(true);
 });
+
+// 3단계: 사건 재생. 첫 응답과 30초 뒤 응답을 다르게 주고, 시계를 앞으로 돌려 확인한다.
+const beforeReview: OfficeState = {
+  ...syntheticState,
+  generatedAt: "2026-12-14T03:00:00Z",
+  prs: [pr({ project: "esops", number: 4, owner: "lead", ci: "success", authorKind: "codex" })],
+};
+const afterReview: OfficeState = {
+  ...syntheticState,
+  generatedAt: "2026-12-14T03:00:30Z",
+  prs: [pr({ project: "esops", number: 4, owner: "staff", ci: "success", authorKind: "codex", verdict: "CHANGES_REQUESTED" })],
+};
+
+async function openOfficeSequence(page: Page, states: OfficeState[]): Promise<void> {
+  // 한국 시간 낮 12시
+  await page.clock.install({ time: new Date("2026-12-14T03:00:00Z") });
+  let call = 0;
+  await page.route("**/api/office/state", (route) => {
+    const body = states[Math.min(call, states.length - 1)];
+    call += 1;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto("/office");
+}
+
+test("새 state가 오면 팀장이 걸어갔다 온 뒤에 숫자가 바뀌고, 기록에 남는다", async ({ page }) => {
+  await openOfficeSequence(page, [beforeReview, afterReview]);
+  const chips = page.locator(".office-chips");
+  await expect(chips).toContainText("팀장 리뷰 1");
+  await expect(page.locator(".office-scene")).toHaveAttribute("data-phase", "day");
+  await expect(page.locator(".office-log")).toContainText("들어온 뒤로 바뀐 것이 없습니다");
+
+  await page.clock.runFor(30_000);
+  await expect(page.locator('[data-select="lead"]')).toHaveClass(/is-walk/);
+  // 재생 중에는 숫자가 아직 바뀌지 않는다.
+  await expect(chips).toContainText("팀장 리뷰 1");
+
+  await page.clock.runFor(2_000);
+  await expect(chips).toContainText("팀장 리뷰 0");
+  await expect(chips).toContainText("사원 작업 1");
+  await expect(page.locator(".office-log")).toContainText("ESops #4 수정 요청");
+  await expect(page.locator('[data-select="lead"]')).not.toHaveClass(/is-walk/);
+});
+
+test("움직임 줄이기 설정에서는 위치가 움직이지 않고 기록과 숫자만 바뀐다", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openOfficeSequence(page, [beforeReview, afterReview]);
+  await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 1");
+  const idle = await page.locator('[data-select="lead"] .office-figure').evaluate((node) => getComputedStyle(node).animationName);
+  expect(idle).toBe("none");
+
+  await page.clock.runFor(30_000);
+  await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
+  await expect(page.locator(".office-log")).toContainText("ESops #4 수정 요청");
+  const lead = page.locator('[data-select="lead"]');
+  await expect(lead).not.toHaveClass(/is-walk/);
+  expect(await lead.evaluate((node) => getComputedStyle(node).transform)).toBe("none");
+});
+
+test("탭을 비운 사이의 변화는 재생하지 않고 한 줄로 요약한다", async ({ page }) => {
+  await openOfficeSequence(page, [beforeReview, afterReview]);
+  await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 1");
+  await page.evaluate(() => {
+    let hidden = true;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator(".office-log")).toContainText("자리를 비운 동안 1건");
+  await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
+  await expect(page.locator('[data-select="lead"]')).not.toHaveClass(/is-walk/);
+});

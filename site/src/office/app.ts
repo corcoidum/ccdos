@@ -1,5 +1,6 @@
 // 사이버 오피스 화면 (ADR-0014, 설계 문서 9장). 읽기 전용: PR 링크 말고는 아무것도 바꾸지 않는다.
 import "./office.css";
+import { LOG_LIMIT, PLAY_LIMIT, deriveEvents, phaseOf, type OfficeEvent } from "./events";
 import { buildScene } from "./scene";
 import type { OfficePr, OfficeState } from "./state";
 import {
@@ -18,6 +19,9 @@ import {
 
 const POLL_MS = 30_000;
 const STATE_URL = "/api/office/state";
+// 사건 하나의 재생 시간과 다음 사건까지의 쉼(설계 문서 7장: 이동은 1.2초 안)
+const EVENT_MS = 1200;
+const EVENT_GAP_MS = 200;
 
 type ViewMode = "office" | "list";
 
@@ -28,6 +32,8 @@ type AppState = {
   errorDetail: string;
   selection: Selection;
   view: ViewMode;
+  // 이 탭이 열려 있는 동안만 기억하는 사건 기록(새로고침하면 사라진다)
+  log: { at: string; text: string }[];
 };
 
 const app: AppState = {
@@ -37,7 +43,12 @@ const app: AppState = {
   errorDetail: "",
   selection: { kind: "owner", owner: "boss" },
   view: "office",
+  log: [],
 };
+
+// 탭이 숨겨진 사이에 쌓인 변화는 재생하지 않고 한 줄로 요약한다.
+let wasAway = false;
+let loading = false;
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -79,7 +90,14 @@ function panel(state: OfficeState): HTMLElement {
   const list = prs.length
     ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
     : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
-  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, list]);
+  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, list, eventLog()]);
+}
+
+function eventLog(): HTMLElement {
+  const items = app.log.length
+    ? h("ol", { class: "office-log-list" }, app.log.map((entry) => h("li", {}, [h("time", { datetime: entry.at }, [formatKst(entry.at)]), ` ${entry.text}`])))
+    : h("p", { class: "office-empty" }, ["들어온 뒤로 바뀐 것이 없습니다."]);
+  return h("section", { class: "office-log", "aria-label": "방금 일어난 일" }, [h("h3", {}, ["방금 일어난 일"]), items]);
 }
 
 function listView(state: OfficeState): HTMLElement {
@@ -149,7 +167,7 @@ function render(root: HTMLElement): void {
     root.append(listView(state));
     return;
   }
-  const scene = h("div", { class: "office-stage" }, [buildScene(state, selectionKey(app.selection))]);
+  const scene = h("div", { class: "office-stage" }, [buildScene(state, selectionKey(app.selection), phaseOf(new Date()))]);
   root.append(h("div", { class: "office-layout" }, [scene, panel(state)]));
   if (focusedKey) (root.querySelector(`[data-select="${CSS.escape(focusedKey)}"]`) as SVGElement | null)?.focus();
 }
@@ -167,7 +185,101 @@ async function describeFailure(response: Response): Promise<string> {
   return parts.join(" · ");
 }
 
+function reducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+// 지금 화면(바뀌기 전 장면)에 사건 하나의 움직임 class를 붙인다. 되돌리는 함수를 돌려준다.
+function animate(root: HTMLElement, event: OfficeEvent): () => void {
+  const svg = root.querySelector<SVGSVGElement>(".office-scene");
+  if (!svg) return () => undefined;
+  const actor = (key: string) => svg.querySelector<SVGGElement>(`[data-select="${CSS.escape(key)}"]`);
+  const marks: [Element, string][] = [];
+  const mark = (node: Element | null, name: string) => {
+    if (!node) return;
+    node.classList.add(name);
+    marks.push([node, name]);
+  };
+  switch (event.kind) {
+    case "pr_opened":
+      mark(actor(event.actor), "is-arrive");
+      break;
+    case "ci_passed":
+      mark(svg, "is-ci-pass");
+      mark(actor("manager"), "is-cheer");
+      break;
+    case "ci_failed":
+      mark(svg, "is-ci-fail");
+      mark(actor(event.actor), "is-alarm");
+      break;
+    case "reviewed": {
+      // 팀장이 정해진 길로 작성자 자리까지 갔다가 돌아온다.
+      const lead = actor("lead");
+      const target = event.target ? actor(event.target) : null;
+      if (lead && target && target !== lead) {
+        const dx = Number(target.dataset.x) - Number(lead.dataset.x);
+        const dy = Number(target.dataset.y) - Number(lead.dataset.y);
+        lead.style.setProperty("--office-dx", `${Math.round(dx * 0.8)}px`);
+        lead.style.setProperty("--office-dy", `${Math.round(dy * 0.8)}px`);
+        mark(lead, "is-walk");
+      } else {
+        mark(lead, "is-cheer");
+      }
+      break;
+    }
+    case "needs_human":
+      mark(actor("boss"), "is-bounce");
+      break;
+    case "stale":
+      mark(svg, "is-stale");
+      mark(actor("boss"), "is-alarm");
+      break;
+    case "pr_left":
+      mark(svg, "is-done");
+      break;
+  }
+  return () => {
+    for (const [node, name] of marks) node.classList.remove(name);
+  };
+}
+
+async function play(root: HTMLElement, events: OfficeEvent[]): Promise<void> {
+  root.classList.add("is-playing");
+  for (const event of events) {
+    const undo = animate(root, event);
+    await wait(EVENT_MS);
+    undo();
+    await wait(EVENT_GAP_MS);
+  }
+  root.classList.remove("is-playing");
+}
+
+function remember(entries: { at: string; text: string }[]): void {
+  app.log = [...entries.slice().reverse(), ...app.log].slice(0, LOG_LIMIT);
+}
+
+// 새 state를 받으면 사건을 계산하고, 바뀌기 전 장면에서 재생한 뒤에 숫자를 바꾼다(설계 문서 7장).
+async function absorb(root: HTMLElement, next: OfficeState): Promise<void> {
+  const events = deriveEvents(app.data, next);
+  const away = wasAway;
+  wasAway = false;
+  if (events.length > 0) {
+    if (away) remember([{ at: next.generatedAt, text: `자리를 비운 동안 ${events.length}건` }]);
+    else remember(events);
+    const canPlay = !away && !reducedMotion() && app.view === "office" && root.querySelector(".office-scene");
+    if (canPlay) await play(root, events.slice(0, PLAY_LIMIT));
+  }
+  app.data = next;
+}
+
 async function load(root: HTMLElement): Promise<void> {
+  // 재생 중에 또 불러오지 않는다. 다음 폴링에서 다시 읽는다.
+  if (loading) return;
+  loading = true;
   try {
     const response = await fetch(STATE_URL, { headers: { Accept: "application/json" }, credentials: "same-origin" });
     if (response.status === 401 || response.status === 403) {
@@ -179,14 +291,17 @@ async function load(root: HTMLElement): Promise<void> {
       app.error = "failed";
       app.errorDetail = await describeFailure(response);
     } else {
-      app.data = (await response.json()) as OfficeState;
-      app.lastSuccess = app.data.generatedAt;
+      const next = (await response.json()) as OfficeState;
+      await absorb(root, next);
+      app.lastSuccess = next.generatedAt;
       app.error = null;
       app.errorDetail = "";
     }
   } catch {
     app.error = "failed";
     app.errorDetail = "응답을 읽지 못함";
+  } finally {
+    loading = false;
   }
   render(root);
 }
@@ -229,6 +344,8 @@ export function startOffice(root: HTMLElement): void {
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "visible") {
       await load(root);
+    } else if (app.data) {
+      wasAway = true;
     }
     schedule();
   });

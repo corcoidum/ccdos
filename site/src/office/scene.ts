@@ -8,6 +8,7 @@ import {
   staleCount,
   type Selection,
 } from "./view-model";
+import type { DayPhase } from "./events";
 import type { OfficeState } from "./state";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -64,7 +65,16 @@ function box(
 const DESK: [string, string, string] = ["#F3EDE4", "#CFC2B0", "#DCD0BF"];
 const MONITOR: [string, string, string] = ["#2B2F3A", "#22252E", "#2B2F3A"];
 
-function room(): SVGElement {
+// 한국 시간 구간별 창밖 색(하늘, 건물, 해·달)과 실내 덧칠(설계 문서 8장)
+const SKY: Record<DayPhase, { sky: string; city: string; orb: string; shade: string; shadeOpacity: number; lamp: number }> = {
+  morning: { sky: "#F6C9A0", city: "#C98E74", orb: "#FFF1C9", shade: "#F6C9A0", shadeOpacity: 0.04, lamp: 0.06 },
+  day: { sky: "#9CC9E8", city: "#7FA3BF", orb: "#FFF6D5", shade: "#FFFFFF", shadeOpacity: 0, lamp: 0.04 },
+  evening: { sky: "#E9896A", city: "#7A4A5E", orb: "#FFD39A", shade: "#E9896A", shadeOpacity: 0.08, lamp: 0.14 },
+  night: { sky: "#1E2A44", city: "#2C3B5E", orb: "#F6E7B8", shade: "#0B1020", shadeOpacity: 0.18, lamp: 0.22 },
+};
+
+function room(phase: DayPhase): SVGElement {
+  const look = SKY[phase];
   const W = 620;
   const D = 500;
   const H = 230;
@@ -81,17 +91,22 @@ function room(): SVGElement {
   }
   group.append(poly([iso(150, 300), iso(470, 300), iso(470, 470), iso(150, 470)], "#B8573A", { opacity: 0.22 }));
 
-  // 밤 창문과 도시 실루엣
-  group.append(poly([iso(300, 0, 70), iso(540, 0, 70), iso(540, 0, 200), iso(300, 0, 200)], "#1E2A44"));
+  // 창문과 도시 실루엣. 색은 한국 시간 구간을 따른다.
+  group.append(poly([iso(300, 0, 70), iso(540, 0, 70), iso(540, 0, 200), iso(300, 0, 200)], look.sky, { class: "office-sky" }));
   const skyline: [number, number, number][] = [
     [305, 330, 40], [330, 350, 70], [350, 385, 52], [385, 400, 95],
     [400, 440, 60], [440, 465, 82], [465, 500, 45], [500, 535, 66],
   ];
   for (const [a, b, h] of skyline) {
-    group.append(poly([iso(a, 0, 70), iso(b, 0, 70), iso(b, 0, 70 + h), iso(a, 0, 70 + h)], "#2C3B5E"));
+    group.append(poly([iso(a, 0, 70), iso(b, 0, 70), iso(b, 0, 70 + h), iso(a, 0, 70 + h)], look.city));
+    // 밤에는 건물 창에 불이 켜진다.
+    if (phase === "night") {
+      const [wx, wy] = iso((a + b) / 2, 0, 70 + h - 12);
+      group.append(el("rect", { x: wx - 2, y: wy - 2, width: 4, height: 4, fill: "#F2D27A", opacity: 0.8 }));
+    }
   }
-  const [mx, my] = iso(505, 0, 175);
-  group.append(el("circle", { cx: mx, cy: my, r: 9, fill: "#F6E7B8" }));
+  const [mx, my] = iso(phase === "night" ? 505 : phase === "evening" ? 330 : 470, 0, phase === "evening" ? 110 : 175);
+  group.append(el("circle", { cx: mx, cy: my, r: phase === "night" ? 9 : 12, fill: look.orb }));
   const [fx1, fy1] = iso(420, 0, 70);
   const [fx2, fy2] = iso(420, 0, 200);
   group.append(el("line", { x1: fx1, y1: fy1, x2: fx2, y2: fy2, stroke: "#EEE3D3", "stroke-width": 5 }));
@@ -105,6 +120,8 @@ function room(): SVGElement {
   for (const [y, z, color] of notes) {
     group.append(poly([iso(0, y, z), iso(0, y + 28, z), iso(0, y + 28, z - 22), iso(0, y, z - 22)], color));
   }
+  // 목록에서 빠진 PR이 있을 때 잠깐 붙는 새 쪽지. 평소에는 보이지 않는다.
+  group.append(poly([iso(0, 205, 130), iso(0, 228, 130), iso(0, 228, 110), iso(0, 205, 110)], "#FFFDF8", { class: "office-done-new" }));
   group.append(text("#DONE", { x: 430, y: 40, "font-size": 13, "font-weight": 700, fill: "#3B2C22", transform: "rotate(-30 430 40)" }));
   const [cx, cy] = iso(0, 330, 170);
   group.append(el("circle", { cx, cy, r: 16, fill: "#FAF6EF", stroke: "#7A5C45", "stroke-width": 3 }));
@@ -113,7 +130,7 @@ function room(): SVGElement {
   group.append(box(20, 20, 60, 60, 175, ["#5B6475", "#3E4554", "#4B5364"]));
   for (let k = 0; k < 6; k += 1) {
     const [lx, ly] = iso(80, 30 + k * 8, 40 + k * 22);
-    group.append(el("circle", { class: "office-led", cx: lx + 4, cy: ly, r: 2.6, fill: k === 2 ? "#F2B54A" : "#5CD18B" }));
+    group.append(el("circle", { class: "office-led office-rack-led", cx: lx + 4, cy: ly, r: 2.6, fill: k === 2 ? "#F2B54A" : "#5CD18B" }));
   }
   group.append(box(560, 20, 50, 45, 60, ["#C9A27A", "#A57E59", "#B68E67"]));
   for (const [x, y, r, color] of [[575, 35, 18, "#5E9E6E"], [595, 45, 14, "#7DB88A"]] as const) {
@@ -123,7 +140,7 @@ function room(): SVGElement {
   return group;
 }
 
-function furniture(state: OfficeState): SVGElement {
+function furniture(state: OfficeState, phase: DayPhase): SVGElement {
   const group = el("g", { "aria-hidden": "true" });
   // 팀장 책상
   group.append(box(240, 60, 110, 55, 48, DESK), box(270, 70, 40, 6, 32, MONITOR, 48));
@@ -143,7 +160,7 @@ function furniture(state: OfficeState): SVGElement {
   if (stale > 0) {
     const [sx, sy] = iso(485, 135, 40);
     group.append(
-      el("rect", { x: sx - 44, y: sy - 34, width: 88, height: 26, rx: 4, fill: "#F4D35E", stroke: "#7A5C45", "stroke-width": 1 }),
+      el("rect", { class: "office-sticky", x: sx - 44, y: sy - 34, width: 88, height: 26, rx: 4, fill: "#F4D35E", stroke: "#7A5C45", "stroke-width": 1 }),
       text(`결정 대기 ${stale}`, { x: sx, y: sy - 16, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "#3B2C22" }),
     );
   }
@@ -155,7 +172,7 @@ function furniture(state: OfficeState): SVGElement {
   );
   // 스탠드(러그 위, 인물과 겹치지 않는 자리)
   group.append(
-    el("ellipse", { cx: 455, cy: 490, rx: 90, ry: 50, fill: "#F2B54A", opacity: 0.1 }),
+    el("ellipse", { cx: 455, cy: 490, rx: 90, ry: 50, fill: "#F2B54A", opacity: SKY[phase].lamp }),
     el("line", { x1: 455, y1: 525, x2: 455, y2: 450, stroke: "#3B2C22", "stroke-width": 3 }),
     el("ellipse", { cx: 455, cy: 450, rx: 18, ry: 9, fill: "#F2B54A" }),
   );
@@ -232,6 +249,8 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean): SVGElem
     "data-select": key,
     "aria-pressed": selected ? "true" : "false",
     "aria-label": bubbleText ? `${title}, ${bubbleText}` : title,
+    "data-x": actor.x,
+    "data-y": actor.y,
   });
   group.append(
     el("ellipse", { class: "office-ring", cx: actor.x, cy: actor.y, rx: 26, ry: 9 }),
@@ -240,7 +259,16 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean): SVGElem
     nameTag(actor.x, actor.y, actor.label),
   );
   if (bubbleText) group.append(bubble(actor.x, actor.y - 112, bubbleText, actor.bubbleFill));
+  group.append(exclaim(actor.x + 24, actor.y - 92));
   return group;
+}
+
+// CI 실패·멈춤 사건 때만 잠깐 보이는 느낌표
+function exclaim(cx: number, cy: number): SVGElement {
+  return el("g", { class: "office-exclaim", "aria-hidden": "true" }, [
+    el("circle", { cx, cy, r: 11, fill: "#E5533D" }),
+    text("!", { x: cx, y: cy + 5, "text-anchor": "middle", "font-size": 15, "font-weight": 800, fill: "#FFFDF8" }),
+  ]);
 }
 
 export function actorsFor(state: OfficeState): Actor[] {
@@ -318,17 +346,27 @@ function openkikiPile(state: OfficeState, selected: boolean): SVGElement | null 
     nameTag(x, y + 4, project.name),
   );
   if (count) group.append(bubble(x, y - 60, count, "#EEE9F7"));
+  group.setAttribute("data-x", String(x));
+  group.setAttribute("data-y", String(y));
+  group.append(exclaim(x + 26, y - 30));
   return group;
 }
 
-export function buildScene(state: OfficeState, selectedKey: string): SVGElement {
+export function buildScene(state: OfficeState, selectedKey: string, phase: DayPhase = "night"): SVGElement {
   const svg = el("svg", {
     class: "office-scene",
+    "data-phase": phase,
     viewBox: "110 -100 1010 790",
     role: "group",
     "aria-label": "아이소메트릭 사무실. 캐릭터를 누르면 오른쪽에 그 차례의 PR 목록이 나온다.",
   });
-  svg.append(room(), furniture(state));
+  svg.append(room(phase), furniture(state, phase));
+  // 시간대별 실내 덧칠. 캐릭터보다 아래에 두어 캐릭터 색은 그대로 보인다.
+  if (SKY[phase].shadeOpacity > 0) {
+    // 방 윤곽(바닥과 두 벽)만 덮는다.
+    const outline = [iso(0, 500), iso(0, 500, 230), iso(0, 0, 230), iso(620, 0, 230), iso(620, 0), iso(620, 500)];
+    svg.append(poly(outline, SKY[phase].shade, { class: "office-shade", opacity: SKY[phase].shadeOpacity, "pointer-events": "none", "aria-hidden": "true" }));
+  }
   const pile = openkikiPile(state, selectedKey === "project:openkiki");
   if (pile) svg.append(pile);
   for (const actor of actorsFor(state)) {
