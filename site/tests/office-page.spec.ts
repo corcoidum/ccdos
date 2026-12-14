@@ -40,6 +40,7 @@ function pr(overrides: Partial<OfficeState["prs"][number]>): OfficeState["prs"][
     ageDays: 1,
     owner: "boss",
     stale: false,
+    noteReview: null,
     ...overrides,
   };
 }
@@ -208,4 +209,61 @@ test("탭을 비운 사이의 변화는 재생하지 않고 한 줄로 요약한
   await expect(page.locator(".office-log")).toContainText("자리를 비운 동안 1건");
   await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
   await expect(page.locator('[data-select="lead"]')).not.toHaveClass(/is-walk/);
+});
+
+// 4단계: 확대·이동과 정원사 자리
+test("확대 버튼으로 커지고, 30초 갱신 뒤에도 확대가 유지되며, 원래 크기로 돌아간다", async ({ page }) => {
+  await openOfficeSequence(page, [beforeReview, beforeReview]);
+  const scene = page.locator(".office-scene");
+  await expect(scene).toHaveAttribute("viewBox", "110 -100 1010 790");
+  await page.getByRole("button", { name: "확대", exact: true }).click();
+  const zoomed = await scene.getAttribute("viewBox");
+  expect(Number(zoomed?.split(" ")[2])).toBeLessThan(1010);
+  await page.clock.runFor(31_000);
+  await expect(page.locator(".office-scene")).toHaveAttribute("viewBox", zoomed ?? "");
+  await page.getByRole("button", { name: "원래 크기" }).click();
+  await expect(page.locator(".office-scene")).toHaveAttribute("viewBox", "110 -100 1010 790");
+});
+
+test("모바일: 두 손가락을 벌리면 사무실이 커진다", async ({ page }) => {
+  await openOffice(page);
+  const scene = page.locator(".office-scene");
+  await expect(scene).toBeVisible();
+  await expect(page.locator(".office-touch-hint")).toBeVisible();
+  await scene.evaluate((svg) => {
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const touches = (gap: number) => [
+      new Touch({ identifier: 1, target: svg, clientX: cx - gap, clientY: cy }),
+      new Touch({ identifier: 2, target: svg, clientX: cx + gap, clientY: cy }),
+    ];
+    const fire = (type: string, list: Touch[]) =>
+      svg.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: list }));
+    fire("touchstart", touches(20));
+    fire("touchmove", touches(40));
+    fire("touchend", []);
+  });
+  const width = Number((await scene.getAttribute("viewBox"))?.split(" ")[2]);
+  expect(width).toBeCloseTo(505, 0);
+  await expect(page.locator(".office-touch-hint")).toBeHidden();
+  await expectNoHorizontalScroll(page);
+});
+
+test("정원사를 누르면 초안·승인 대기·병합 대기 노트 PR이 보인다", async ({ page }) => {
+  const withNotes: OfficeState = {
+    ...syntheticState,
+    prs: [
+      ...syntheticState.prs,
+      pr({ project: "openkiki", number: 90, owner: "boss", authorKind: "gardener", noteReview: "waiting" }),
+      pr({ project: "openkiki", number: 91, owner: "boss", authorKind: "human", noteReview: "approved" }),
+    ],
+  };
+  await openOffice(page, 200, withNotes);
+  await expect(page.locator(".office-chips")).toContainText("노트 승인 1");
+  await expect(page.locator('[data-select="gardener"]')).toHaveAttribute("aria-label", /승인 대기 1건/);
+  await page.locator('[data-select="gardener"]').click();
+  await expect(page.locator(".office-panel-summary")).toHaveText("초안 1건 · 승인 대기 1건 · 병합 대기 1건");
+  await expect(page.locator(".office-panel")).toContainText("노트 승인 대기");
+  await expect(page.locator(".office-panel")).toContainText("승인됨 · 병합 대기");
 });

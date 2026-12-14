@@ -50,7 +50,8 @@ export function prsFor(state: OfficeState, selection: Selection): OfficePr[] {
     case "project":
       return state.prs.filter((pr) => pr.project === selection.project);
     default:
-      return state.prs.filter((pr) => pr.authorKind === "gardener");
+      // 정원사 자리: 정원사 초안 PR과 공개 노트 승인 PR(설계 문서 14장)
+      return state.prs.filter((pr) => pr.authorKind === "gardener" || pr.noteReview === "waiting" || pr.noteReview === "approved");
   }
 }
 
@@ -91,9 +92,27 @@ export function bubbleFor(state: OfficeState, selection: Selection): string {
       return prs.some((pr) => pr.ci === "failure" || pr.mergeable === "conflict") ? "고치는 중" : `작업 ${n}건`;
     case "project":
       return n ? `${n}건` : "";
-    default:
+    default: {
+      const waiting = noteCounts(state).waiting;
+      if (waiting) return `승인 대기 ${waiting}건`;
       return n ? `초안 ${n}건` : "";
+    }
   }
+}
+
+// 정원사 숫자: 초안 PR, 승인 라벨을 기다리는 노트 PR, 라벨을 받고 병합을 기다리는 노트 PR
+export function noteCounts(state: OfficeState): { drafts: number; waiting: number; approved: number } {
+  const prs = state.prs ?? [];
+  return {
+    drafts: prs.filter((pr) => pr.authorKind === "gardener").length,
+    waiting: prs.filter((pr) => pr.noteReview === "waiting").length,
+    approved: prs.filter((pr) => pr.noteReview === "approved").length,
+  };
+}
+
+export function gardenerSummary(state: OfficeState): string {
+  const { drafts, waiting, approved } = noteCounts(state);
+  return `초안 ${drafts}건 · 승인 대기 ${waiting}건 · 병합 대기 ${approved}건`;
 }
 
 export function staleCount(state: OfficeState): number {

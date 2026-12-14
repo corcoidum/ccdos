@@ -10,7 +10,8 @@ export type OfficeEventKind =
   | "ci_failed"
   | "reviewed"
   | "needs_human"
-  | "stale";
+  | "stale"
+  | "note_approved";
 
 export type OfficeEvent = {
   kind: OfficeEventKind;
@@ -32,7 +33,7 @@ const keyOf = (pr: Pick<OfficePr, "project" | "number">) => `${pr.project}#${pr.
 
 // 새 PR이 나타나는 자리. 정원사 초안은 정원사, 사원 책상이 없는 프로젝트(openkiki 등)는 팀장 책상 옆 서류 더미다.
 export function actorForPr(state: OfficeState, pr: OfficePr): string {
-  if (pr.authorKind === "gardener") return "gardener";
+  if (pr.authorKind === "gardener" || pr.noteReview === "waiting" || pr.noteReview === "approved") return "gardener";
   if (pr.owner !== "staff") return pr.owner;
   return deskProjects(state).some((project) => project.key === pr.project) ? `staff:${pr.project}` : `project:${pr.project}`;
 }
@@ -80,6 +81,10 @@ export function deriveEvents(prev: OfficeState | null, next: OfficeState): Offic
     }
     if (pr.owner === "boss" && old.owner !== "boss") {
       push("needs_human", pr, "boss", `${label(pr)} 사장 결재로 올라옴`);
+    }
+    // 소유자가 approve 라벨을 붙이면 정원사가 기뻐한다(ADR-0010).
+    if (pr.noteReview === "approved" && old.noteReview === "waiting") {
+      push("note_approved", pr, "gardener", `${label(pr)} 공개 노트 승인됨`);
     }
     if (pr.stale && !old.stale) {
       push("stale", pr, "boss", `${label(pr)} ${pr.ageDays}일 멈춤 · 결정 필요`);

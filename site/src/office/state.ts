@@ -6,6 +6,8 @@ export type Owner = "boss" | "lead" | "staff" | "manager";
 export type AuthorKind = "codex" | "claude" | "gardener" | "human";
 export type CiState = "success" | "failure" | "pending" | "none" | "unknown";
 export type Verdict = "READY_FOR_HUMAN" | "CHANGES_REQUESTED" | null;
+// 공개 노트만 바꾸는 PR의 승인 상태(ADR-0010 라벨 승인). 노트 PR이 아니거나 모르면 null.
+export type NoteReview = "waiting" | "approved" | null;
 
 // listFailed: 이번에 이 저장소 PR 목록을 읽지 못했다. 화면은 이 프로젝트의 PR이 "사라졌다"고 보지 않는다.
 export type OfficeProject = { key: string; name: string; color: string; openPrs: number; listFailed?: true };
@@ -23,6 +25,7 @@ export type OfficePr = {
   ageDays: number;
   owner: Owner;
   stale: boolean;
+  noteReview: NoteReview;
 };
 
 export type OfficeState = {
@@ -43,6 +46,11 @@ const PROJECT_LOOK: Record<string, { name: string; color: string }> = {
 };
 
 export const STALE_DAYS = 14;
+// 공개 노트가 있는 저장소의 key. 이 저장소 PR만 바뀐 파일을 읽어 노트 PR인지 본다.
+export const NOTES_REPO_KEY = "openkiki";
+// approval-evidence.yml의 NOTE_ONLY_PATTERN과 같은 규칙이다. 둘을 바꿀 때는 함께 바꾼다.
+export const NOTE_ONLY_PATTERN = /^(vaults\/CORCOIDUM-Public\/.+\.md|content\/public\/(index|graph|glossary|projects)\.json)$/;
+export const APPROVE_LABEL = "approve";
 const STATE_TTL_MS = 30 * 1000;
 // Worker 한 번 실행에서 쓸 GitHub 호출 상한. 무료 요금제 subrequest 한도(50) 안에 머문다.
 export const CALL_BUDGET = 45;
@@ -143,6 +151,7 @@ function kindOf(path: string): string {
   if (/\/pulls\/\d+$/.test(path)) return "detail";
   if (/\/check-runs/.test(path)) return "checks";
   if (/\/comments/.test(path)) return "comments";
+  if (/\/pulls\/\d+\/files/.test(path)) return "files";
   return "other";
 }
 
@@ -190,7 +199,17 @@ type ListedPr = {
   draft?: boolean;
   updated_at: string;
   head: { ref: string; sha: string };
+  labels?: { name?: string }[];
 };
+
+// 바뀐 파일이 모두 공개 노트(와 그 산출물)이고 노트를 하나 이상 바꾸면 노트 PR이다.
+export function noteReviewOf(files: { filename: string }[] | null, labels: ListedPr["labels"]): NoteReview {
+  if (!files || files.length === 0) return null;
+  const notesOnly = files.every((file) => NOTE_ONLY_PATTERN.test(file.filename));
+  const touchesNote = files.some((file) => file.filename.startsWith("vaults/CORCOIDUM-Public/"));
+  if (!notesOnly || !touchesNote) return null;
+  return (labels ?? []).some((label) => label.name === APPROVE_LABEL) ? "approved" : "waiting";
+}
 
 const OWNER_ORDER: Record<Owner, number> = { boss: 0, lead: 1, staff: 2, manager: 3 };
 
@@ -258,6 +277,10 @@ export async function buildOfficeState(
         const comments = head ? await tryGet<IssueComment[]>(`${base}/issues/${item.number}/comments?per_page=100`) : null;
         if (head && comments) verdict = lastVerdict(comments, head.commit.committer.date);
       }
+      // 노트 저장소의 codex가 아닌 PR만 파일 목록을 읽는다(호출 예산 절약).
+      const files = repo.key === NOTES_REPO_KEY && authorKind !== "codex"
+        ? await tryGet<{ filename: string }[]>(`${base}/pulls/${item.number}/files?per_page=100`)
+        : null;
       if (full === null || checks === null) partial = true;
 
       const ci = ciStateOf(checks ? checks.check_runs ?? [] : null);
@@ -279,6 +302,7 @@ export async function buildOfficeState(
         ageDays,
         owner,
         stale,
+        noteReview: noteReviewOf(files, item.labels),
       });
     }
   }
