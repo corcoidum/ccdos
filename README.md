@@ -60,7 +60,7 @@
 | 병합·배포 | 사람의 Merge → `Deploy CCDOS Worker` | 게이트를 통과해야 배포된다 |
 | 완료 기록 | `.github/workflows/done-note.yml` · [런북](docs/runbooks/discord-done-notes.md) | 병합된 PR의 제목·번호·링크·영역만 Discord `#DONE`에 올린다. 본문은 옮기지 않는다 |
 
-코드 작업은 Codex(구현)·Claude(게이트)·사람(승인·병합)이 PR 코멘트로 나눠 맡습니다 — [에이전트 협업 런북](docs/runbooks/agent-collaboration.md).
+코드 작업은 Codex(구현)·Claude(게이트)·사람(승인·병합)이 PR 코멘트로 나눠 맡습니다 — [에이전트 협업 런북](docs/runbooks/agent-collaboration.md). 기획 비서의 주간 제안 카드와 팀장의 예약 리뷰로 이 흐름을 돌리는 규칙은 [직원 자동화 루프 런북](docs/runbooks/staff-automation-loop.md)에 있습니다. 카드 채택(`ready`)과 병합은 사람만 합니다.
 
 ## 안전 경계
 
@@ -80,7 +80,7 @@
 | 공개 기록 | 29 (published 27 · approved 2) |
 | 선언된 관계 | 38 |
 | 공개 용어 | 4 |
-| 아키텍처 결정 기록(ADR) | 14 |
+| 아키텍처 결정 기록(ADR) | 15 |
 | 거버넌스 정책 문서 | 7 |
 | 런북 | 5 |
 | 자동화 스크립트 | 12 |
@@ -172,5 +172,6 @@ scripts/              저장소 수준 검증 도구
 | [0012](docs/adr/0012-project-nodes.md) | 공개 프로젝트 노드 |
 | [0013](docs/adr/0013-project-nodes-in-knowledge-map.md) | 지식 지도에 프로젝트 노드 추가 |
 | [0014](docs/adr/0014-private-cyber-office.md) | 소유자 전용 사이버 오피스는 접근 통제를 edge에 둔다 (제안) |
+| [0015](docs/adr/0015-staff-automation-loop.md) | 직원 자동화 루프 — 에이전트는 제안·구현·리뷰까지, 결재는 사람이 (제안) |
 
 거버넌스 정책은 [`docs/governance/`](docs/governance/)에, 배포 절차는 [Cloudflare Worker 배포 Runbook](docs/runbooks/cloudflare-worker-deploy.md)에, 매일 초안을 준비하는 에이전트의 규칙은 [정원사 Runbook](docs/runbooks/garden-daily-agent.md)에 있습니다. Worker 이름은 `ccdos`입니다.
