@@ -5,6 +5,7 @@ export type Selection =
   | { kind: "owner"; owner: Exclude<Owner, "staff"> }
   | { kind: "staff"; project: string }
   | { kind: "gardener" }
+  | { kind: "planner" }
   | { kind: "project"; project: string };
 
 export const OWNER_LABEL: Record<Owner, string> = {
@@ -36,6 +37,8 @@ export function selectionKey(selection: Selection): string {
       return `staff:${selection.project}`;
     case "project":
       return `project:${selection.project}`;
+    case "planner":
+      return "planner";
     default:
       return "gardener";
   }
@@ -49,6 +52,9 @@ export function prsFor(state: OfficeState, selection: Selection): OfficePr[] {
       return state.prs.filter((pr) => pr.owner === "staff" && pr.project === selection.project);
     case "project":
       return state.prs.filter((pr) => pr.project === selection.project);
+    case "planner":
+      // 기획 비서는 PR이 아니라 plan 이슈 카드를 다룬다. 카드 수는 planTotals로 본다.
+      return [];
     default:
       // 정원사 자리: 정원사 초안 PR과 공개 노트 승인 PR(설계 문서 14장)
       return state.prs.filter((pr) => pr.authorKind === "gardener" || pr.noteReview === "waiting" || pr.noteReview === "approved");
@@ -67,6 +73,8 @@ export function selectionTitle(state: OfficeState, selection: Selection): string
       return `사원 · ${projectName(state, selection.project)}`;
     case "project":
       return `${projectName(state, selection.project)} 전체`;
+    case "planner":
+      return "기획 비서";
     default:
       return "정원사";
   }
@@ -92,6 +100,11 @@ export function bubbleFor(state: OfficeState, selection: Selection): string {
       return prs.some((pr) => pr.ci === "failure" || pr.mergeable === "conflict") ? "고치는 중" : `작업 ${n}건`;
     case "project":
       return n ? `${n}건` : "";
+    case "planner": {
+      const totals = planTotals(state);
+      if (!totals) return "권한 필요";
+      return totals.waiting ? `제안 ${totals.waiting}건` : "대기";
+    }
     default: {
       const waiting = noteCounts(state).waiting;
       if (waiting) return `승인 대기 ${waiting}건`;
@@ -133,4 +146,75 @@ export function formatKst(iso: string): string {
     minute: "2-digit",
     hour12: false,
   }).format(date);
+}
+
+// ---- 예약 근무표 (ADR-0015, docs/runbooks/staff-automation-loop.md 하루 흐름과 같은 값) ----
+// 예약 작업 시각을 바꾸면 여기도 함께 바꾼다.
+export type RoutineRole = "lead" | "planner" | "gardener";
+type Slot = { hour: number; minute: number; weekday?: number }; // weekday: 0=일요일(KST)
+export const ROUTINE_SLOTS: Record<RoutineRole, Slot[]> = {
+  lead: [{ hour: 9, minute: 10 }, { hour: 21, minute: 10 }],
+  planner: [{ hour: 20, minute: 40, weekday: 0 }],
+  gardener: [{ hour: 18, minute: 30 }],
+};
+
+const KST_MS = 9 * 3600_000;
+const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+
+// now 이후 가장 가까운 근무 시각(UTC Date)
+export function nextRun(role: RoutineRole, now: Date): Date {
+  const kstNow = new Date(now.getTime() + KST_MS);
+  let best: number | null = null;
+  for (let day = 0; day <= 7; day += 1) {
+    for (const slot of ROUTINE_SLOTS[role]) {
+      const kst = Date.UTC(kstNow.getUTCFullYear(), kstNow.getUTCMonth(), kstNow.getUTCDate() + day, slot.hour, slot.minute);
+      if (slot.weekday !== undefined && new Date(kst).getUTCDay() !== slot.weekday) continue;
+      const utc = kst - KST_MS;
+      if (utc > now.getTime() && (best === null || utc < best)) best = utc;
+    }
+  }
+  return new Date(best ?? now.getTime());
+}
+
+// "오늘 21:10" · "내일 09:10" · "어제 21:10" · "일 20:40" · 일주일 넘으면 "12/1 09:10"
+export function formatRun(at: Date, now: Date): string {
+  const kst = new Date(at.getTime() + KST_MS);
+  const today = new Date(now.getTime() + KST_MS);
+  const dayDiff = Math.round(
+    (Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) -
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / 86_400_000,
+  );
+  const hm = `${String(kst.getUTCHours()).padStart(2, "0")}:${String(kst.getUTCMinutes()).padStart(2, "0")}`;
+  if (dayDiff === 0) return `오늘 ${hm}`;
+  if (dayDiff === 1) return `내일 ${hm}`;
+  if (dayDiff === -1) return `어제 ${hm}`;
+  if (Math.abs(dayDiff) > 6) return `${kst.getUTCMonth() + 1}/${kst.getUTCDate()} ${hm}`;
+  return `${WEEKDAY[kst.getUTCDay()]} ${hm}`;
+}
+
+export function planTotals(state: OfficeState): { waiting: number; ready: number; lastAt: string | null } | null {
+  const plans = state.routines?.plans;
+  if (!plans) return null;
+  let lastAt: string | null = null;
+  for (const plan of plans) if (plan.lastAt && (!lastAt || plan.lastAt > lastAt)) lastAt = plan.lastAt;
+  return {
+    waiting: plans.reduce((sum, plan) => sum + plan.waiting, 0),
+    ready: plans.reduce((sum, plan) => sum + plan.ready, 0),
+    lastAt,
+  };
+}
+
+// 마지막 근무 흔적. 팀장은 마지막 리뷰 코멘트, 기획 비서는 마지막 카드. 정원사는 흔적을 따로 읽지 않는다.
+export function lastRun(state: OfficeState, role: RoutineRole): string | null {
+  if (role === "lead") return state.routines?.lastReviewAt ?? null;
+  if (role === "planner") return planTotals(state)?.lastAt ?? null;
+  return null;
+}
+
+export function shiftLine(state: OfficeState, role: RoutineRole, now: Date): string {
+  // 정원사는 마지막 근무 흔적을 읽지 않으므로 다음 시각만 보인다.
+  if (role === "gardener") return `다음 ${formatRun(nextRun(role, now), now)}`;
+  const last = lastRun(state, role);
+  const lastText = last ? formatRun(new Date(last), now) : "기록 없음";
+  return `마지막 ${lastText} · 다음 ${formatRun(nextRun(role, now), now)}`;
 }

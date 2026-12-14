@@ -61,7 +61,7 @@ npx wrangler secret delete OPENAI_API_KEY
 
 1. Cloudflare Zero Trust → Access → Applications → Self-hosted로 `/office`와 `/api/office/*`를 보호한다. 정책은 Allow, Include: Emails = 소유자 이메일 하나, 로그인 방법은 One-time PIN.
 2. Application Audience(AUD) 태그와 팀 도메인(`<team>.cloudflareaccess.com`)을 `site/wrangler.jsonc`의 `OFFICE_ACCESS_AUD`·`OFFICE_ACCESS_TEAM_DOMAIN`에 넣는 PR을 만든다. 둘 다 비밀값이 아니다. 소유자 이메일은 저장소에 쓰지 않는다.
-3. GitHub fine-grained token을 만든다. 대상은 `OFFICE_REPOS`의 저장소만, 권한은 `Pull requests`·`Checks`·`Metadata` 읽기, 만료 90일.
+3. GitHub fine-grained token을 만든다. 대상은 `OFFICE_REPOS`의 저장소만, 권한은 `Pull requests`·`Checks`·`Issues`·`Metadata` 읽기, 만료 90일. `Issues` 읽기는 기획 비서의 plan 카드 수에만 쓴다. 이미 등록한 token에 권한을 더할 때는 GitHub의 token 설정에서 권한만 바꾸면 되고, 값이 그대로라 Secret을 다시 넣지 않는다.
 4. `site/`에서 Worker Secret으로 등록한다. 값은 채팅·PR·로그에 남기지 않는다.
 
    ```powershell

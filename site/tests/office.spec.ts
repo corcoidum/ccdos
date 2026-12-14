@@ -195,6 +195,11 @@ function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
     else if (path.endsWith("/check-runs")) body = { check_runs: [{ status: "completed", conclusion: "failure", output: { text: "SECRET-LOG" } }] };
     else if (/\/pulls\/\d+\/commits$/.test(path)) body = [{ sha: "old", commit: { committer: { date: "2026-12-01T00:00:00Z" } } }, { sha: path.includes("/pulls/1/") ? "sha1" : "x", commit: { committer: { date: "2026-12-12T00:00:00Z" } } }];
     else if (path.endsWith("/files")) body = [{ filename: "vaults/CORCOIDUM-Public/00_Drafts/synthetic.md", patch: "SECRET-PATCH" }, { filename: "content/public/index.json" }];
+    else if (path.endsWith("/issues")) body = [
+      { number: 7, title: "SECRET-ISSUE-TITLE", body: "SECRET-BODY", created_at: "2026-12-13T11:40:00Z", labels: [{ name: "plan" }] },
+      { number: 8, title: "SECRET-ISSUE-TITLE", created_at: "2026-12-06T11:40:00Z", labels: [{ name: "plan" }, { name: "ready" }] },
+      { number: 9, created_at: "2026-12-14T00:00:00Z", labels: [{ name: "plan" }], pull_request: { url: "x" } },
+    ];
     else if (path.endsWith("/comments")) body = [{ body: "[Claude → Codex] Round 1\nVERDICT: READY_FOR_HUMAN", created_at: "2026-12-12T01:00:00Z" }];
     else return new Response("{}", { status: 404 });
     return Response.json(body, { headers: { ETag: `"${path}"` } });
@@ -210,7 +215,12 @@ test.describe("office state", () => {
   test("허용 필드만 내보낸다", async () => {
     const { fetchImpl } = syntheticGitHub();
     const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
-    expect(Object.keys(state).sort()).toEqual(["generatedAt", "partial", "projects", "prs"]);
+    expect(Object.keys(state).sort()).toEqual(["generatedAt", "partial", "projects", "prs", "routines"]);
+    // 이슈 제목·본문은 내보내지 않고 숫자와 시각만. PR(#9)은 카드로 세지 않는다.
+    expect(state.routines).toEqual({
+      lastReviewAt: "2026-12-12T01:00:00Z",
+      plans: [{ project: "esops", waiting: 1, ready: 1, lastAt: "2026-12-13T11:40:00Z" }],
+    });
     expect(state.projects).toEqual([{ key: "esops", name: "ESops", color: "#2A9D8F", openPrs: 2 }]);
     for (const pr of state.prs) expect(Object.keys(pr).sort()).toEqual(PR_KEYS);
     const text = JSON.stringify(state);
@@ -243,6 +253,21 @@ test.describe("office state", () => {
     expect(state.prs).toHaveLength(2);
     expect(state.prs.every((pr) => pr.ci === "unknown")).toBe(true);
     expect(JSON.stringify(state)).not.toContain("SECRET");
+  });
+
+  test("plan 이슈를 읽을 권한이 없으면 plans만 null이고 partial은 아니다", async () => {
+    const { fetchImpl } = syntheticGitHub(2, { "/issues$": 403 });
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
+    expect(state.routines.plans).toBeNull();
+    expect(state.partial).toBe(false);
+    expect(state.prs).toHaveLength(2);
+  });
+
+  test("plan 이슈는 PR 세부 상태보다 먼저 읽어 호출 예산에 밀리지 않는다", async () => {
+    const { fetchImpl } = syntheticGitHub(40);
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
+    expect(state.partial).toBe(true);
+    expect(state.routines.plans).toEqual([{ project: "esops", waiting: 1, ready: 1, lastAt: "2026-12-13T11:40:00Z" }]);
   });
 
   test("한 저장소 목록만 실패하면 다른 저장소는 보여 준다", async () => {

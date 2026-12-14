@@ -2,6 +2,9 @@
 // 글자는 모두 textContent로만 넣는다. PR 제목 같은 데이터는 장면에 쓰지 않고 패널에만 쓴다.
 import {
   bubbleFor,
+  formatRun,
+  nextRun,
+  type RoutineRole,
   deskProjects,
   selectionKey,
   selectionTitle,
@@ -236,9 +239,26 @@ type Actor = {
   bubbleFill: string;
   body: (cx: number, cy: number) => SVGElement[];
   motion: string;
+  // 예약 근무가 있는 직원(ADR-0015). 이름표 아래에 다음 근무 시각을 단다.
+  shift?: RoutineRole;
 };
 
-function actorNode(state: OfficeState, actor: Actor, selected: boolean): SVGElement {
+function shiftTag(cx: number, cy: number, label: string): SVGElement {
+  return text(label, {
+    class: "office-shift",
+    x: cx,
+    y: cy + 34,
+    "text-anchor": "middle",
+    "font-size": 10,
+    "font-weight": 600,
+    fill: "#5C4A3C",
+    stroke: "#F6EEE2",
+    "stroke-width": 3,
+    "paint-order": "stroke",
+  });
+}
+
+function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Date): SVGElement {
   const key = selectionKey(actor.selection);
   const title = selectionTitle(state, actor.selection);
   const bubbleText = bubbleFor(state, actor.selection);
@@ -258,6 +278,7 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean): SVGElem
     el("g", { class: "office-figure" }, actor.body(actor.x, actor.y)),
     nameTag(actor.x, actor.y, actor.label),
   );
+  if (actor.shift) group.append(shiftTag(actor.x, actor.y, `다음 ${formatRun(nextRun(actor.shift, now), now)}`));
   if (bubbleText) group.append(bubble(actor.x, actor.y - 112, bubbleText, actor.bubbleFill));
   group.append(exclaim(actor.x + 24, actor.y - 92));
   return group;
@@ -280,7 +301,7 @@ export function actorsFor(state: OfficeState): Actor[] {
     },
     {
       selection: { kind: "owner", owner: "lead" },
-      x: 694, y: 367, label: "팀장 · Claude", bubbleFill: "#FFFDF8", motion: "is-sway",
+      x: 694, y: 367, label: "팀장 · Claude", bubbleFill: "#FFFDF8", motion: "is-sway", shift: "lead",
       body: (cx, cy) => personBody(cx, cy, {
         body: "#C8643B",
         hair: "#5A3B2A",
@@ -292,6 +313,21 @@ export function actorsFor(state: OfficeState): Actor[] {
       }),
     },
   ];
+  // 기획 비서(ADR-0015): 앞쪽 러그 위 빈자리에서 카드를 든 채 서 있다.
+  actors.push({
+    selection: { kind: "planner" },
+    x: 356, y: 520, label: "기획 비서", bubbleFill: "#EEF3FB", motion: "is-sway", shift: "planner",
+    body: (cx, cy) => personBody(cx, cy, {
+      body: "#4F6FA8",
+      hair: "#2E2A3A",
+      accessory: (x, y) => [
+        el("rect", { x: x + 12, y: y - 30, width: 16, height: 20, rx: 2, fill: "#FFFDF8", stroke: "#4F6FA8", "stroke-width": 1.4 }),
+        el("line", { x1: x + 15, y1: y - 24, x2: x + 25, y2: y - 24, stroke: "#C5D3EA", "stroke-width": 1.5 }),
+        el("line", { x1: x + 15, y1: y - 19, x2: x + 25, y2: y - 19, stroke: "#C5D3EA", "stroke-width": 1.5 }),
+        el("rect", { x: x + 15, y: y - 15, width: 6, height: 3, fill: "#F2B54A" }),
+      ],
+    }),
+  });
   const seats: Point[] = [[391, 352], [530, 432], [668, 512]];
   deskProjects(state).forEach((project, i) => {
     const [x, y] = seats[i];
@@ -313,7 +349,7 @@ export function actorsFor(state: OfficeState): Actor[] {
     },
     {
       selection: { kind: "gardener" },
-      x: 967, y: 505, label: "정원사", bubbleFill: "#E9F4EC", motion: "is-sway",
+      x: 967, y: 505, label: "정원사", bubbleFill: "#E9F4EC", motion: "is-sway", shift: "gardener",
       body: (cx, cy) => personBody(cx, cy, {
         body: "#6E9F5A",
         hair: "#7A5232",
@@ -352,7 +388,7 @@ function openkikiPile(state: OfficeState, selected: boolean): SVGElement | null 
   return group;
 }
 
-export function buildScene(state: OfficeState, selectedKey: string, phase: DayPhase = "night"): SVGElement {
+export function buildScene(state: OfficeState, selectedKey: string, phase: DayPhase = "night", now: Date = new Date()): SVGElement {
   const svg = el("svg", {
     class: "office-scene",
     "data-phase": phase,
@@ -370,7 +406,7 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
   const pile = openkikiPile(state, selectedKey === "project:openkiki");
   if (pile) svg.append(pile);
   for (const actor of actorsFor(state)) {
-    svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey));
+    svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey, now));
   }
   return svg;
 }
