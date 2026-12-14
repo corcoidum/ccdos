@@ -25,6 +25,7 @@ type AppState = {
   data: OfficeState | null;
   lastSuccess: string | null;
   error: "unauthorized" | "not-configured" | "failed" | null;
+  errorDetail: string;
   selection: Selection;
   view: ViewMode;
 };
@@ -33,6 +34,7 @@ const app: AppState = {
   data: null,
   lastSuccess: null,
   error: null,
+  errorDetail: "",
   selection: { kind: "owner", owner: "boss" },
   view: "office",
 };
@@ -103,7 +105,7 @@ function header(state: OfficeState | null): HTMLElement {
     : null;
   const status = app.lastSuccess ? `${formatKst(app.lastSuccess)} 갱신 · 30초마다 · 읽기 전용` : "불러오는 중";
   const warning = app.error === "failed" && app.lastSuccess
-    ? h("p", { class: "office-warning", role: "status" }, [`갱신 실패 · 마지막 성공 ${formatKst(app.lastSuccess)}`])
+    ? h("p", { class: "office-warning", role: "status" }, [`갱신 실패(${app.errorDetail || "원인 모름"}) · 마지막 성공 ${formatKst(app.lastSuccess)}`])
     : null;
   const toggle = state
     ? h("button", { type: "button", class: "office-toggle", "data-action": "toggle-view", "aria-pressed": app.view === "list" ? "true" : "false" }, [
@@ -115,7 +117,7 @@ function header(state: OfficeState | null): HTMLElement {
     chips,
     toggle,
     warning,
-    state?.partial ? h("p", { class: "office-warning" }, ["일부 PR의 CI 상태를 읽지 못했습니다(호출 한도)."]) : null,
+    state?.partial ? h("p", { class: "office-warning" }, ["일부 상태를 읽지 못했습니다(GitHub 권한 또는 호출 한도). 읽은 것만 보여 줍니다."]) : null,
   ]);
 }
 
@@ -136,7 +138,9 @@ function render(root: HTMLElement): void {
   }
   if (!app.data) {
     root.append(header(null));
-    if (app.error === "failed") root.append(message("불러오지 못했습니다", "잠시 뒤 다시 시도합니다."));
+    if (app.error === "failed") {
+      root.append(message("불러오지 못했습니다", `잠시 뒤 다시 시도합니다. (${app.errorDetail || "원인 모름"})`));
+    }
     return;
   }
   const state = app.data;
@@ -150,6 +154,19 @@ function render(root: HTMLElement): void {
   if (focusedKey) (root.querySelector(`[data-select="${CSS.escape(focusedKey)}"]`) as SVGElement | null)?.focus();
 }
 
+// 원인을 짐작할 수 있게 상태 코드만 보여 준다. 응답 본문 원문은 쓰지 않는다.
+async function describeFailure(response: Response): Promise<string> {
+  const parts = [`HTTP ${response.status}`];
+  try {
+    const body = (await response.json()) as { githubStatus?: unknown; call?: unknown };
+    if (typeof body.githubStatus === "number") parts.push(`GitHub ${body.githubStatus}`);
+    if (typeof body.call === "string" && /^[a-z]+$/.test(body.call)) parts.push(body.call);
+  } catch {
+    // JSON이 아니면 상태 코드만 쓴다.
+  }
+  return parts.join(" · ");
+}
+
 async function load(root: HTMLElement): Promise<void> {
   try {
     const response = await fetch(STATE_URL, { headers: { Accept: "application/json" }, credentials: "same-origin" });
@@ -160,13 +177,16 @@ async function load(root: HTMLElement): Promise<void> {
       app.error = "not-configured";
     } else if (!response.ok) {
       app.error = "failed";
+      app.errorDetail = await describeFailure(response);
     } else {
       app.data = (await response.json()) as OfficeState;
       app.lastSuccess = app.data.generatedAt;
       app.error = null;
+      app.errorDetail = "";
     }
   } catch {
     app.error = "failed";
+    app.errorDetail = "응답을 읽지 못함";
   }
   render(root);
 }

@@ -13,7 +13,7 @@ import {
   withProviderRetry,
 } from "./answer-policy";
 import { verifyAccessJwt } from "./office/access";
-import { buildOfficeState, parseRepos } from "./office/state";
+import { buildOfficeState, GitHubError, parseRepos } from "./office/state";
 import { excerptOf, type PublicContent, type RankedNote, scopeNotes, searchPublicNotes, tokenize } from "./search";
 
 type RateLimitBinding = {
@@ -378,9 +378,10 @@ async function officeStateRequest(request: Request, env: Env): Promise<Response>
   try {
     const state = await buildOfficeState(repos, env.OFFICE_GITHUB_TOKEN);
     return jsonResponse(state, 200, OFFICE_HEADERS);
-  } catch {
-    // GitHub 오류 원문은 내보내지 않는다.
-    return jsonResponse({ error: "upstream unavailable" }, 502, OFFICE_HEADERS);
+  } catch (error) {
+    // GitHub 오류 원문은 내보내지 않고, 원인 파악에 필요한 상태 코드와 호출 종류만 준다.
+    const detail = error instanceof GitHubError ? { githubStatus: error.status, call: error.kind } : {};
+    return jsonResponse({ error: "upstream unavailable", ...detail }, 502, OFFICE_HEADERS);
   }
 }
 
