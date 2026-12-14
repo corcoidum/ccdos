@@ -336,3 +336,147 @@ test("밤에 할 일이 없는 자리는 졸고 있다", async ({ page }) => {
   await expect(page.locator('[data-select="staff:batong"] .office-zzz')).toHaveCount(1);
   await expect(page.locator('[data-select="staff:esops"]')).toHaveAttribute("data-mood", "worried");
 });
+
+// 7a: 스크린샷도 openOffice의 합성 state만 쓴다. 실제 API 요청은 보내지 않는다.
+const anchors = JSON.parse(
+  readFileSync(new URL("../src/office/art/office-anchors.json", import.meta.url), "utf8"),
+) as typeof import("../src/office/art/office-anchors.json");
+const seats = {
+  boss: anchors.boss,
+  manager: anchors.manager,
+  lead: anchors.lead,
+  planner: anchors.planner,
+  gardener: anchors.gardener,
+  "staff:esops": anchors["staff-0"],
+  "staff:coriops": anchors["staff-1"],
+  "staff:batong": anchors["staff-2"],
+  "project:openkiki": anchors["pile-openkiki"],
+};
+
+for (const layer of ["bg", "fg"]) {
+  test(`3D ${layer}가 404이면 원래 SVG 가구와 버튼으로 함께 복구한다`, async ({ page }) => {
+    let blocked = 0;
+    await page.route(`**/office-${layer}-*.webp`, (route) => {
+      blocked++;
+      return route.fulfill({ status: 404, body: "" });
+    });
+    await openOffice(page);
+    const svg = page.locator(".office-scene");
+    await expect(svg).toHaveAttribute("data-render", "svg");
+    expect(blocked).toBeGreaterThan(0);
+    await expect(svg.locator("image")).toHaveCount(0);
+    await expect(svg.locator(".office-sky")).toBeVisible();
+    await expect(svg.locator(".office-rack-led")).toHaveCount(6);
+    await expect(svg.locator(".office-gauge")).toHaveCount(3);
+    await expect(svg.locator("[data-select]")).toHaveCount(9);
+    const lead = svg.locator('[data-select="lead"]');
+    await expect(lead).toHaveAttribute("data-x", "694");
+    await lead.click();
+    await expect(page.locator("#office-panel-title")).toHaveText("팀장 · Claude");
+    await expect(svg).toHaveAttribute("data-render", "svg");
+  });
+}
+
+test.describe("3D 해상도 전환", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+
+  test("작은 화면도 3배 확대하면 두 층 모두 2x를 쓰고 초기화와 너비 변경을 따른다", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-14T08:30:00Z"));
+    await openOffice(page);
+    const check = async (scale: number) => {
+      for (const layer of ["bg", "fg"]) {
+        await expect(page.locator(`.office-${layer}`)).toHaveAttribute("href", new RegExp(`office-${layer}-evening@${scale}x-`));
+      }
+    };
+    await check(1);
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "확대", exact: true }).click();
+    await check(2);
+    await page.getByRole("button", { name: "원래 크기" }).click();
+    await check(1);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await check(2);
+  });
+});
+
+test.describe("3D 고밀도 모바일", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+
+  test("기본 확대율에서도 물리 픽셀 폭이 1010을 넘으면 2배본을 고른다", async ({ page }) => {
+    await openOffice(page);
+    await expect(page.locator(".office-bg")).toHaveAttribute("href", /@2x-/);
+    await expect(page.locator(".office-fg")).toHaveAttribute("href", /@2x-/);
+  });
+});
+
+for (const { mode, hour, width, density, light } of [
+  { mode: "day", hour: "03", width: 1440, density: 1, light: "day" },
+  { mode: "night", hour: "14", width: 1440, density: 1, light: "evening" },
+  { mode: "mobile", hour: "22", width: 390, density: 2, light: "day" },
+]) {
+  test.describe(`3D 사무실 ${mode}`, () => {
+    const mobile = width === 390;
+    test.use({
+      viewport: { width, height: mobile ? 844 : 900 },
+      isMobile: mobile, hasTouch: mobile, deviceScaleFactor: density,
+    });
+
+    test("합성 장면의 레이어 순서와 의자·바닥 대비 클릭 중심 오차를 확인한다", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const generatedAt = `2026-12-14T${hour}:00:00Z`;
+      await page.clock.setFixedTime(new Date(generatedAt));
+      await openOffice(page, 200, {
+        ...syntheticState,
+        generatedAt,
+        prs: syntheticState.prs.map((pr) => ({
+          ...pr,
+          title: `합성 작업 ${pr.number}`,
+          noteReview: pr.project === "openkiki" ? "waiting" : null,
+        })),
+      });
+      const scene = page.locator(".office-scene");
+      await expect(scene).toHaveAttribute("data-phase", mobile ? "morning" : mode);
+      for (const layer of ["bg", "fg"]) {
+        const image = scene.locator(`.office-${layer}`);
+        await expect(image).toHaveAttribute("href", new RegExp(`office-${layer}-${light}@${mobile ? 1 : 2}x-`));
+        await image.evaluate((node) => (node as SVGImageElement).decode());
+      }
+      await expect(scene.locator(".office-shade")).toHaveCount(mode === "night" ? 1 : 0);
+      expect(await scene.evaluate((svg) => {
+        const order = [".office-sky", ".office-bg", ".office-indicators", ".office-figure", ".office-fg", ".office-bubble"];
+        const nodes = order.map((selector) => svg.querySelector(selector)!);
+        return nodes.every((node, i) => !i || (nodes[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
+      })).toBeTruthy();
+      await expect(scene.locator(".office-captions use")).toHaveCount(3);
+      await expect(scene.locator(".office-captions use").first()).toBeVisible();
+      expect(await scene.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
+      await expectNoHorizontalScroll(page);
+      await expect(scene.locator("[data-select]")).toHaveCount(Object.keys(seats).length);
+      let maxError = 0;
+      for (const [key, anchor] of Object.entries(seats)) {
+        const actor = scene.locator(`[data-select="${key}"]`);
+        const result = await actor.evaluate((node, anchor) => {
+          const matrix = (node as SVGGElement).ownerSVGElement!.getScreenCTM()!;
+          const point = new DOMPoint(anchor.x, anchor.y).matrixTransform(matrix);
+          const hit = document.elementFromPoint(point.x, point.y)?.closest("[data-select]")?.getAttribute("data-select");
+          const rect = node.getBoundingClientRect();
+          const center = new DOMPoint(rect.x + rect.width / 2, rect.y + rect.height / 2).matrixTransform(matrix.inverse());
+          return { hit, error: Math.hypot(center.x - anchor.x, center.y - anchor.y) };
+        }, anchor);
+        expect(result.hit, key).toBe(key);
+        expect(result.error, key).toBeLessThanOrEqual(12);
+        maxError = Math.max(result.error, maxError);
+      }
+      if (process.env.OFFICE_EVIDENCE === "1") {
+        console.log(`${mode}: max center error ${maxError.toFixed(3)}px`);
+        await page.screenshot({
+          path: fileURLToPath(new URL(`../../docs/design-evidence/cyber-office-stage7a-${mode}.jpg`, import.meta.url)),
+          quality: 92, fullPage: true,
+        });
+      }
+      await scene.locator('[data-select="lead"]').press("Space");
+      await expect(page.locator("#office-panel-title")).toHaveText("팀장 · Claude");
+      await page.getByRole("button", { name: "목록 보기" }).click();
+      await expect(page.locator(".office-list-section")).toHaveCount(4);
+    });
+  });
+}
