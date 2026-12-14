@@ -12,11 +12,14 @@ import {
   gardenerSummary,
   noteCounts,
   ownerCounts,
+  planTotals,
   projectName,
   prsFor,
   safePrUrl,
   selectionKey,
   selectionTitle,
+  shiftLine,
+  type RoutineRole,
   type Selection,
 } from "./view-model";
 
@@ -73,6 +76,7 @@ function parseSelection(key: string): Selection {
   if (key === "boss" || key === "lead" || key === "manager") return { kind: "owner", owner: key };
   if (key.startsWith("staff:")) return { kind: "staff", project: key.slice(6) };
   if (key.startsWith("project:")) return { kind: "project", project: key.slice(8) };
+  if (key === "planner") return { kind: "planner" };
   return { kind: "gardener" };
 }
 
@@ -93,15 +97,48 @@ function prItem(state: OfficeState, pr: OfficePr): HTMLLIElement {
   ]);
 }
 
+// 예약 근무가 있는 자리(ADR-0015)
+function routineRoleOf(selection: Selection): RoutineRole | null {
+  if (selection.kind === "planner" || selection.kind === "gardener") return selection.kind;
+  if (selection.kind === "owner" && selection.owner === "lead") return "lead";
+  return null;
+}
+
+// 기획 비서 자리: 프로젝트별 plan 카드 수. 이슈 내용은 받지 않고 숫자만 보인다.
+function planList(state: OfficeState): HTMLElement {
+  const plans = state.routines?.plans ?? null;
+  if (!plans) return h("p", { class: "office-empty" }, ["Issues 읽기 권한이 필요합니다(토큰 설정). 권한을 더하면 카드 수가 보입니다."]);
+  return h(
+    "ul",
+    { class: "office-plan-list" },
+    plans.map((plan) => h("li", {}, [h("span", {}, [projectName(state, plan.project)]), h("span", {}, [`제안 ${plan.waiting} · 채택 ${plan.ready}`])])),
+  );
+}
+
 function panel(state: OfficeState): HTMLElement {
-  const prs = prsFor(state, app.selection);
-  const heading = h("h2", { id: "office-panel-title" }, [selectionTitle(state, app.selection)]);
-  const summaryText = app.selection.kind === "gardener" ? gardenerSummary(state) : bubbleFor(state, app.selection) || "표시할 PR이 없습니다";
+  const selection = app.selection;
+  const prs = prsFor(state, selection);
+  const heading = h("h2", { id: "office-panel-title" }, [selectionTitle(state, selection)]);
+  const summaryText = selection.kind === "gardener"
+    ? gardenerSummary(state)
+    : selection.kind === "planner"
+      ? planSummary(state)
+      : bubbleFor(state, selection) || "표시할 PR이 없습니다";
   const summary = h("p", { class: "office-panel-summary" }, [summaryText]);
-  const list = prs.length
-    ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
-    : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
-  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, list, eventLog()]);
+  const role = routineRoleOf(selection);
+  const shift = role ? h("p", { class: "office-shift-line" }, [`근무표 · ${shiftLine(state, role, new Date())}`]) : null;
+  const list = selection.kind === "planner"
+    ? planList(state)
+    : prs.length
+      ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
+      : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
+  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, shift, list, eventLog()]);
+}
+
+function planSummary(state: OfficeState): string {
+  const totals = planTotals(state);
+  if (!totals) return "plan 카드를 읽지 못했습니다";
+  return `제안 ${totals.waiting}건 · 채택 대기 ${totals.ready}건 · 채택은 사람이 ready 라벨로`;
 }
 
 function eventLog(): HTMLElement {
@@ -262,7 +299,11 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
       mark(svg, "is-done");
       break;
     case "note_approved":
-      mark(actor("gardener"), "is-cheer");
+    case "plan_adopted":
+      mark(actor(event.actor), "is-cheer");
+      break;
+    case "plan_proposed":
+      mark(actor("planner"), "is-bounce");
       break;
   }
   return () => {

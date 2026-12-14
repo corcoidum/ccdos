@@ -279,6 +279,23 @@ openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 
   - 승인 판단은 그대로 사람이 한다. 오피스는 읽기만 하고 라벨을 붙이거나 떼지 않는다.
 - 시안 대비 화면: [데스크톱 확대](../design-evidence/cyber-office-stage4-desktop.jpg) · [모바일](../design-evidence/cyber-office-stage4-mobile.jpg) (합성 데이터).
 
+### 단계 5 — 근무표와 기획 비서 자리
+
+[ADR-0015](../adr/0015-staff-automation-loop.md)로 예약 직원(팀장 리뷰·기획 비서)이 생기면서 더한 단계다(2026-12-14). 새 저장소나 기록 없이 GitHub에 이미 남는 흔적만 읽는다.
+
+- 근무표
+  - 팀장·기획 비서·정원사 이름표 아래에 "다음 오늘 21:10"처럼 다음 근무 시각을 단다. 패널에는 "근무표 · 마지막 X · 다음 Y"가 나온다.
+  - 시각은 화면 상수(`ROUTINE_SLOTS`)이고 [직원 자동화 루프 런북](../runbooks/staff-automation-loop.md) 하루 흐름과 같은 값이다. 예약 작업 시각을 바꾸면 둘 다 고친다.
+  - 팀장의 "마지막"은 열린 PR에 남은 가장 최근 `[Claude → Codex]` 코멘트 시각이다. 닫힌 PR의 리뷰는 보지 않으므로 근사값이다. 정원사는 마지막 흔적을 읽지 않고 다음 시각만 보인다.
+- 기획 비서 자리
+  - 앞쪽 러그 위에 카드를 든 캐릭터를 둔다. 말풍선은 "제안 N건".
+  - Worker는 저장소마다 `plan` 라벨이 붙은 열린 이슈 목록을 한 번 읽는다(저장소당 호출 1개). PR 세부 상태보다 먼저 읽어 호출 예산에 밀리지 않게 한다.
+  - 응답에는 프로젝트별 숫자만 넣는다: `waiting`(ready 전), `ready`(사람이 채택), 마지막 카드 시각. 이슈 제목·본문·작성자는 넣지 않는다.
+  - token에 `Issues` 읽기 권한이 없으면 `routines.plans`가 `null`이고 화면은 "권한 필요"로 보인다. PR 화면에는 영향이 없으므로 partial 경고는 띄우지 않는다.
+  - 제안이 늘면 `plan_proposed`(기획 비서 점프), `ready`가 늘면 `plan_adopted`(기획 비서 환호). 앞뒤 중 한쪽이라도 `null`이면 비교하지 않는다.
+  - 채택은 그대로 사람이 `ready` 라벨로 한다. 오피스는 라벨을 바꾸지 않는다.
+- 시안 대비 화면: [데스크톱](../design-evidence/cyber-office-stage5-desktop.jpg) · [모바일](../design-evidence/cyber-office-stage5-mobile.jpg) (합성 데이터).
+
 ## 11. 결정과 남은 질문
 
 소유자 결정 (2026-12-14)
@@ -300,7 +317,7 @@ openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 
 
 1. Cloudflare Zero Trust → Access → Applications → Self-hosted: 도메인의 `/office`와 `/api/office/*` 두 경로. 정책 Allow, Include: Emails = 소유자 이메일. 로그인 방법 One-time PIN.
 2. 생성된 Application Audience(AUD) 값과 팀 도메인을 `wrangler.jsonc` vars에 넣는 PR을 Codex에게 요청(둘 다 비밀 아님).
-3. GitHub → Fine-grained token: 대상 저장소 4개만, `Pull requests`·`Checks`·`Metadata` 읽기. 만료 90일.
+3. GitHub → Fine-grained token: 대상 저장소 4개만, `Pull requests`·`Checks`·`Issues`·`Metadata` 읽기. 만료 90일. (`Issues`는 단계 5 기획 비서 카드 수용. 이미 만든 token은 권한만 더하면 되고 Secret을 다시 넣지 않는다.)
 4. `npx wrangler secret put OFFICE_GITHUB_TOKEN` (값은 채팅·PR·커밋에 붙여 넣지 않는다).
 5. 배포 뒤 시크릿 창에서 `/office` → PIN 요구, `*.workers.dev/api/office/state` → `401` 확인.
 

@@ -408,3 +408,29 @@ body {
     font-size: 19px;
   }
 }
+
+/* 근무표와 기획 비서(ADR-0015) */
+.office-shift-line {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--office-muted);
+}
+
+.office-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.office-plan-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #eef3fb;
+  color: #2e2a3a;
+  font-size: 14px;
+}

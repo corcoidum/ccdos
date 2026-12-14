@@ -1,7 +1,7 @@
 // 사이버 오피스 사건 계산 (설계 문서 4장·7장·8장). 두 번의 state를 비교해 "무슨 일이 있었는지"만 만든다.
 // DOM을 만지지 않는 순수 함수라서 단위 테스트로 표의 경우를 모두 확인한다.
 import type { OfficePr, OfficeState } from "./state";
-import { deskProjects, projectName } from "./view-model";
+import { deskProjects, planTotals, projectName } from "./view-model";
 
 export type OfficeEventKind =
   | "pr_opened"
@@ -11,7 +11,9 @@ export type OfficeEventKind =
   | "reviewed"
   | "needs_human"
   | "stale"
-  | "note_approved";
+  | "note_approved"
+  | "plan_proposed"
+  | "plan_adopted";
 
 export type OfficeEvent = {
   kind: OfficeEventKind;
@@ -102,6 +104,14 @@ export function deriveEvents(prev: OfficeState | null, next: OfficeState): Offic
       actor: "done",
       text: `${projectName(prev, old.project)} #${old.number} 목록에서 빠짐(병합 또는 닫힘)`,
     });
+  }
+  // 기획 비서 카드(ADR-0015). 두 번 모두 읽었을 때만 비교한다. 권한이 없던 때와 비교하면 거짓 사건이 된다.
+  const oldPlans = planTotals(prev);
+  const newPlans = planTotals(next);
+  if (oldPlans && newPlans) {
+    const plan = (kind: OfficeEventKind, text: string) => events.push({ kind, project: "", number: 0, at, actor: "planner", text });
+    if (newPlans.waiting > oldPlans.waiting) plan("plan_proposed", `기획 비서 새 제안 ${newPlans.waiting - oldPlans.waiting}건`);
+    if (newPlans.ready > oldPlans.ready) plan("plan_adopted", `plan 카드 ${newPlans.ready - oldPlans.ready}건 채택됨(ready)`);
   }
   return events;
 }

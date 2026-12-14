@@ -22,6 +22,13 @@ const syntheticState: OfficeState = {
     pr({ project: "coriops", number: 21, owner: "lead", authorKind: "codex", url: "https://example.invalid/not-github" }),
     pr({ project: "openkiki", number: 85, owner: "manager", ci: "pending", authorKind: "claude" }),
   ],
+  routines: {
+    lastReviewAt: "2026-12-14T00:12:00Z",
+    plans: [
+      { project: "esops", waiting: 2, ready: 1, lastAt: "2026-12-13T11:40:00Z" },
+      { project: "coriops", waiting: 0, ready: 0, lastAt: null },
+    ],
+  },
 };
 
 function pr(overrides: Partial<OfficeState["prs"][number]>): OfficeState["prs"][number] {
@@ -266,4 +273,39 @@ test("정원사를 누르면 초안·승인 대기·병합 대기 노트 PR이 �
   await expect(page.locator(".office-panel-summary")).toHaveText("초안 1건 · 승인 대기 1건 · 병합 대기 1건");
   await expect(page.locator(".office-panel")).toContainText("노트 승인 대기");
   await expect(page.locator(".office-panel")).toContainText("승인됨 · 병합 대기");
+});
+
+// 5단계: 근무표와 기획 비서 (ADR-0015)
+test("기획 비서를 누르면 프로젝트별 plan 카드 수와 근무표가 보인다", async ({ page }) => {
+  // 한국 시간 월요일 12:00
+  await page.clock.install({ time: new Date("2026-12-14T03:00:00Z") });
+  await openOffice(page);
+  await expect(page.locator('[data-select="lead"] .office-shift')).toHaveText("다음 오늘 21:10");
+  await expect(page.locator('[data-select="gardener"] .office-shift')).toHaveText("다음 오늘 18:30");
+  const planner = page.locator('[data-select="planner"]');
+  await expect(planner.locator(".office-shift")).toHaveText("다음 일 20:40");
+  await expect(planner).toHaveAttribute("aria-label", /제안 2건/);
+  await planner.click();
+  await expect(page.locator("#office-panel-title")).toHaveText("기획 비서");
+  await expect(page.locator(".office-panel-summary")).toHaveText("제안 2건 · 채택 대기 1건 · 채택은 사람이 ready 라벨로");
+  await expect(page.locator(".office-shift-line")).toHaveText("근무표 · 마지막 어제 20:40 · 다음 일 20:40");
+  await expect(page.locator(".office-plan-list li")).toHaveText([/ESops\s*제안 2 · 채택 1/, /CoriOps\s*제안 0 · 채택 0/]);
+  await page.locator('[data-select="lead"]').click();
+  await expect(page.locator(".office-shift-line")).toHaveText("근무표 · 마지막 오늘 09:12 · 다음 오늘 21:10");
+  await expectNoHorizontalScroll(page);
+});
+
+test("Issues 읽기 권한이 없으면 기획 비서는 권한 필요로 보이고 경고 띠는 뜨지 않는다", async ({ page }) => {
+  await openOffice(page, 200, { ...syntheticState, routines: { lastReviewAt: null, plans: null } });
+  const planner = page.locator('[data-select="planner"]');
+  await expect(planner).toHaveAttribute("aria-label", /권한 필요/);
+  await planner.click();
+  await expect(page.locator(".office-panel")).toContainText("Issues 읽기 권한이 필요합니다");
+  await expect(page.locator(".office-warning")).toHaveCount(0);
+});
+
+test("routines가 없는 예전 응답도 화면을 그린다", async ({ page }) => {
+  const { routines: _omit, ...legacy } = syntheticState;
+  await openOffice(page, 200, legacy);
+  await expect(page.locator('[data-select="planner"]')).toHaveAttribute("aria-label", /권한 필요/);
 });

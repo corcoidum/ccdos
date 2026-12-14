@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import { deriveEvents, phaseOf } from "../src/office/events";
+import { formatRun, nextRun, shiftLine } from "../src/office/view-model";
 import type { OfficePr, OfficeState } from "../src/office/state";
 
 function pr(overrides: Partial<OfficePr> = {}): OfficePr {
@@ -25,7 +26,7 @@ function pr(overrides: Partial<OfficePr> = {}): OfficePr {
   };
 }
 
-function state(prs: OfficePr[], at = "2026-12-14T03:00:00Z", failed: string[] = []): OfficeState {
+function state(prs: OfficePr[], at = "2026-12-14T03:00:00Z", failed: string[] = [], plans: OfficeState["routines"]["plans"] = []): OfficeState {
   return {
     generatedAt: at,
     partial: failed.length > 0,
@@ -36,6 +37,7 @@ function state(prs: OfficePr[], at = "2026-12-14T03:00:00Z", failed: string[] = 
       { key: "openkiki", name: "openkiki", color: "#7A6FB0", openPrs: 0 },
     ].map((project) => (failed.includes(project.key) ? { ...project, listFailed: true as const } : project)),
     prs,
+    routines: { lastReviewAt: null, plans },
   };
 }
 
@@ -133,5 +135,59 @@ test.describe("한국 시간 조명", () => {
     expect(phaseOf(at(19))).toBe("evening");
     expect(phaseOf(at(20))).toBe("night");
     expect(phaseOf(at(0))).toBe("night");
+  });
+});
+
+test.describe("기획 비서 사건 (ADR-0015)", () => {
+  const plans = (waiting: number, ready: number) => [{ project: "esops", waiting, ready, lastAt: "2026-12-13T11:40:00Z" }];
+
+  test("제안이 늘면 plan_proposed, ready가 늘면 plan_adopted", () => {
+    const events = deriveEvents(state([], undefined, [], plans(1, 0)), state([], "2026-12-14T03:00:30Z", [], plans(2, 1)));
+    expect(events.map((event) => [event.kind, event.actor, event.text])).toEqual([
+      ["plan_proposed", "planner", "기획 비서 새 제안 1건"],
+      ["plan_adopted", "planner", "plan 카드 1건 채택됨(ready)"],
+    ]);
+  });
+
+  test("권한이 없던 때(plans null)와는 비교하지 않는다", () => {
+    expect(deriveEvents(state([], undefined, [], null), state([], "2026-12-14T03:00:30Z", [], plans(3, 0)))).toEqual([]);
+    expect(deriveEvents(state([], undefined, [], plans(3, 0)), state([], "2026-12-14T03:00:30Z", [], null))).toEqual([]);
+  });
+
+  test("카드가 줄어드는 것(닫힘)은 사건이 아니다", () => {
+    expect(deriveEvents(state([], undefined, [], plans(3, 1)), state([], "2026-12-14T03:00:30Z", [], plans(1, 0)))).toEqual([]);
+  });
+});
+
+test.describe("근무표 시각 (한국 시간)", () => {
+  // 2026-12-14는 월요일
+  const kst = (day: number, hour: number, minute = 0) => new Date(Date.UTC(2026, 11, day, hour - 9, minute));
+
+  test("팀장은 09:10과 21:10, 경계 시각 자체는 다음 근무로 넘긴다", () => {
+    expect(nextRun("lead", kst(14, 8, 0))).toEqual(kst(14, 9, 10));
+    expect(nextRun("lead", kst(14, 9, 10))).toEqual(kst(14, 21, 10));
+    expect(nextRun("lead", kst(14, 22, 0))).toEqual(kst(15, 9, 10));
+  });
+
+  test("기획 비서는 일요일 20:40만", () => {
+    expect(nextRun("planner", kst(14, 12))).toEqual(kst(20, 20, 40));
+    expect(nextRun("planner", kst(20, 20, 41))).toEqual(kst(27, 20, 40));
+  });
+
+  test("한국 날짜 기준으로 오늘·내일·요일을 적는다", () => {
+    const now = kst(14, 23, 30);
+    expect(formatRun(kst(15, 9, 10), now)).toBe("내일 09:10");
+    expect(formatRun(kst(14, 21, 10), now)).toBe("오늘 21:10");
+    expect(formatRun(kst(20, 20, 40), now)).toBe("일 20:40");
+    expect(formatRun(kst(1, 9, 10), now)).toBe("12/1 09:10");
+  });
+
+  test("근무표 한 줄: 마지막 흔적이 없으면 기록 없음, 정원사는 다음 시각만", () => {
+    const now = kst(14, 12);
+    const base = state([]);
+    expect(shiftLine(base, "lead", now)).toBe("마지막 기록 없음 · 다음 오늘 21:10");
+    const reviewed = { ...base, routines: { lastReviewAt: kst(14, 9, 12).toISOString(), plans: [] } };
+    expect(shiftLine(reviewed, "lead", now)).toBe("마지막 오늘 09:12 · 다음 오늘 21:10");
+    expect(shiftLine(base, "gardener", now)).toBe("다음 오늘 18:30");
   });
 });

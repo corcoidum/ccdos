@@ -28,11 +28,19 @@ export type OfficePr = {
   noteReview: NoteReview;
 };
 
+// 기획 비서 카드(ADR-0015): 저장소별 plan 이슈 수. waiting = 사람이 아직 채택하지 않음, ready = 채택됨
+export type OfficePlan = { project: string; waiting: number; ready: number; lastAt: string | null };
+
+// 예약 근무의 흔적. 새 저장소 없이 GitHub에 남은 기록에서 읽는다.
+// plans가 null이면 이슈를 읽지 못했다(대개 token에 Issues 읽기 권한이 없음).
+export type OfficeRoutines = { lastReviewAt: string | null; plans: OfficePlan[] | null };
+
 export type OfficeState = {
   generatedAt: string;
   partial: boolean; // 호출 예산을 넘어 일부 PR의 세부 상태를 못 읽었으면 true
   projects: OfficeProject[];
   prs: OfficePr[];
+  routines: OfficeRoutines;
 };
 
 export type RepoConfig = { key: string; owner: string; repo: string };
@@ -86,6 +94,37 @@ export function ciStateOf(runs: CheckRun[] | null): CiState {
 }
 
 type IssueComment = { body?: string | null; created_at?: string };
+
+// 팀장 리뷰 코멘트 중 가장 최근 시각
+export function lastReviewAt(comments: IssueComment[]): string | null {
+  let latest: string | null = null;
+  for (const comment of comments) {
+    if (!(comment.body ?? "").includes("[Claude → Codex]") || !comment.created_at) continue;
+    if (!latest || comment.created_at > latest) latest = comment.created_at;
+  }
+  return latest;
+}
+
+export const PLAN_LABEL = "plan";
+export const READY_LABEL = "ready";
+
+type ListedIssue = { created_at?: string; labels?: { name?: string }[]; pull_request?: unknown };
+
+// plan 이슈 목록 → 채택 전/채택 수. PR은 issues API에도 나오므로 뺀다.
+export function planCountOf(project: string, issues: ListedIssue[]): OfficePlan {
+  let waiting = 0;
+  let ready = 0;
+  let lastAt: string | null = null;
+  for (const issue of issues) {
+    if (issue.pull_request) continue;
+    const names = (issue.labels ?? []).map((label) => label.name);
+    if (!names.includes(PLAN_LABEL)) continue;
+    if (names.includes(READY_LABEL)) ready += 1;
+    else waiting += 1;
+    if (issue.created_at && (!lastAt || issue.created_at > lastAt)) lastAt = issue.created_at;
+  }
+  return { project, waiting, ready, lastAt };
+}
 
 // 마지막 커밋 이후 남은 Claude 리뷰 판정만 유효하다.
 export function lastVerdict(comments: IssueComment[], headTime: string): Verdict {
@@ -151,6 +190,7 @@ function kindOf(path: string): string {
   if (/\/pulls\/\d+$/.test(path)) return "detail";
   if (/\/check-runs/.test(path)) return "checks";
   if (/\/comments/.test(path)) return "comments";
+  if (/\/issues\?/.test(path)) return "issues";
   if (/\/pulls\/\d+\/files/.test(path)) return "files";
   return "other";
 }
@@ -258,9 +298,28 @@ export async function buildOfficeState(
       ...(items === null ? { listFailed: true as const } : {}),
     });
   }
+
   // 저장소 목록을 하나도 못 읽었으면 보여 줄 것이 없으므로 오류로 돌려준다.
   if (repos.length > 0 && listFailures === repos.length && lastError) throw lastError;
 
+  // 기획 비서 카드 수(저장소당 1회). PR 세부 상태보다 먼저 읽어 호출 예산에 밀리지 않게 한다.
+  // 권한이 없어 못 읽는 것은 화면 경고(partial) 대신 plans: null로만 알린다.
+  let plans: OfficePlan[] | null = [];
+  for (const repo of repos) {
+    let issues: ListedIssue[] | null = null;
+    try {
+      issues = await gh.get<ListedIssue[]>(`repos/${repo.owner}/${repo.repo}/issues?state=open&labels=${PLAN_LABEL}&per_page=100`);
+    } catch (error) {
+      if (!(error instanceof GitHubError)) throw error;
+    }
+    if (issues === null) {
+      plans = null;
+      break;
+    }
+    plans.push(planCountOf(repo.key, issues));
+  }
+
+  let latestReview: string | null = null;
   for (const { repo, items } of listed) {
     const base = `repos/${repo.owner}/${repo.repo}`;
     for (const item of items) {
@@ -276,6 +335,8 @@ export async function buildOfficeState(
         const head = commits?.find((entry) => entry.sha === item.head.sha) ?? commits?.at(-1);
         const comments = head ? await tryGet<IssueComment[]>(`${base}/issues/${item.number}/comments?per_page=100`) : null;
         if (head && comments) verdict = lastVerdict(comments, head.commit.committer.date);
+        const reviewed = comments ? lastReviewAt(comments) : null;
+        if (reviewed && (!latestReview || reviewed > latestReview)) latestReview = reviewed;
       }
       // 노트 저장소의 codex가 아닌 PR만 파일 목록을 읽는다(호출 예산 절약).
       const files = repo.key === NOTES_REPO_KEY && authorKind !== "codex"
@@ -308,7 +369,13 @@ export async function buildOfficeState(
   }
 
   prs.sort((a, b) => OWNER_ORDER[a.owner] - OWNER_ORDER[b.owner] || b.ageDays - a.ageDays || a.number - b.number);
-  const state: OfficeState = { generatedAt: new Date(nowMs).toISOString(), partial, projects, prs };
+  const state: OfficeState = {
+    generatedAt: new Date(nowMs).toISOString(),
+    partial,
+    projects,
+    prs,
+    routines: { lastReviewAt: latestReview, plans },
+  };
   stateCache = { key: cacheKey, at: nowMs, state };
   return state;
 }
