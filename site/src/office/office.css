@@ -308,6 +308,9 @@ body {
   .office-led {
     animation: office-blink 2.4s ease-in-out infinite;
   }
+  .office-zzz {
+    animation: office-zzz 2.8s ease-in-out infinite;
+  }
   .office-actor.is-bob .office-figure {
     animation: office-bob 3.2s ease-in-out infinite;
   }
@@ -410,8 +413,10 @@ body {
 }
 
 /* 근무표와 기획 비서(ADR-0015) */
-.office-shift-line {
-  margin: 0 0 12px;
+.office-shift-line,
+.office-stage-line,
+.office-mood-line {
+  margin: 0 0 8px;
   font-size: 13px;
   color: var(--office-muted);
 }
@@ -433,4 +438,8 @@ body {
   background: #eef3fb;
   color: #2e2a3a;
   font-size: 14px;
+}
+
+@keyframes office-zzz {
+  50% { opacity: 0.35; transform: translate(2px, -3px); }
 }

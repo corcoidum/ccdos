@@ -1,5 +1,6 @@
 // 사이버 오피스 화면 모델. state JSON을 캐릭터·패널이 쓰는 값으로 바꾼다. DOM을 만지지 않는다.
 import type { CiState, OfficePr, OfficeProject, OfficeState, Owner } from "./state";
+import type { DayPhase } from "./events";
 
 export type Selection =
   | { kind: "owner"; owner: Exclude<Owner, "staff"> }
@@ -217,4 +218,40 @@ export function shiftLine(state: OfficeState, role: RoutineRole, now: Date): str
   const last = lastRun(state, role);
   const lastText = last ? formatRun(new Date(last), now) : "기록 없음";
   return `마지막 ${lastText} · 다음 ${formatRun(nextRun(role, now), now)}`;
+}
+
+// ---- 책상 진행 게이지와 표정 (설계 문서 10장 단계 6) ----
+
+// PR이 지나가는 순서: 사원 작업 → 실장 CI → 팀장 리뷰 → 사장 결재
+export const STAGE_ORDER: Owner[] = ["staff", "manager", "lead", "boss"];
+export const STAGE_LABEL: Record<Owner, string> = { staff: "작업", manager: "CI", lead: "리뷰", boss: "결재" };
+
+// 한 프로젝트의 열린 PR을 단계별로 센다. 순서는 STAGE_ORDER와 같다.
+export function stageCounts(state: OfficeState, project: string): number[] {
+  const prs = state.prs.filter((pr) => pr.project === project);
+  return STAGE_ORDER.map((owner) => prs.filter((pr) => pr.owner === owner).length);
+}
+
+export function stageLine(state: OfficeState, project: string): string {
+  const counts = stageCounts(state, project);
+  return STAGE_ORDER.map((owner, i) => `${STAGE_LABEL[owner]} ${counts[i]}`).join(" → ");
+}
+
+export type Mood = "happy" | "calm" | "worried" | "sleepy";
+export const MOOD_LABEL: Record<Mood, string> = { happy: "기분 좋음", calm: "집중", worried: "걱정", sleepy: "조는 중" };
+
+// 표정은 숫자를 다시 보여 주는 장식이다. 판단 근거는 늘 패널의 PR 목록이다.
+// 걱정: 내 자리의 PR에 CI 실패·충돌·14일 멈춤이 있거나, 기획 비서가 카드를 못 읽을 때
+// 집중: 할 일이 있을 때 / 기분 좋음: 할 일이 없을 때 / 조는 중: 밤인데 할 일이 없을 때
+export function moodFor(state: OfficeState, selection: Selection, phase: DayPhase): Mood {
+  if (selection.kind === "planner") {
+    const totals = planTotals(state);
+    if (!totals) return "worried";
+    if (totals.waiting) return "calm";
+    return phase === "night" ? "sleepy" : "happy";
+  }
+  const prs = prsFor(state, selection);
+  if (prs.some((pr) => pr.ci === "failure" || pr.mergeable === "conflict" || pr.stale)) return "worried";
+  if (prs.length) return "calm";
+  return phase === "night" ? "sleepy" : "happy";
 }
