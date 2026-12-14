@@ -21,7 +21,7 @@
 | 입장 | `/office`, Cloudflare Access 이메일 일회용 PIN (소유자 이메일만 허용) |
 | 데이터 | Worker `/api/office/state` — JWT 재검증 후 GitHub REST를 읽기 전용 token으로 조회 |
 | 실시간 | 브라우저 30초 폴링, Worker 30초 캐시. 이전 상태와 비교해 사건(event)을 만들고 그 사건이 애니메이션을 움직인다 |
-| 렌더링 | three.js `OrthographicCamera` 아이소메트릭, 코드로 만든 low-poly 도형. 외부 모델·이미지·CDN 없음 |
+| 렌더링 | 코드로 그리는 아이소메트릭 SVG(2단계에서 three.js 대신 채택, 아래 구현 메모). 외부 모델·이미지·CDN 없음 |
 | 조작 | 보기 전용. 캐릭터를 누르면 해당 PR 목록과 GitHub 링크 |
 | 접근성 | `prefers-reduced-motion`이면 정지 화면, 같은 정보를 목록 보기로 제공 |
 | 공개 범위 | 내비게이션·사이트맵·지식 지도 제외, `noindex`, 번들 분리 |
@@ -227,6 +227,13 @@ openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 
 - 데이터 `401`이면 사무실 대신 "입장 권한이 없습니다"만 표시
 - Playwright: 데스크톱 1440×900, 모바일 390×844에서 가로 스크롤 없음, 캐릭터 클릭 시 패널 변경
 - `<meta name="robots" content="noindex">` 존재
+
+구현 메모 (단계 2, 2026-12-14)
+
+- 렌더링은 three.js 대신 **코드로 만드는 SVG**로 했다. 장면이 정지된 아이소메트릭 도형뿐이라 WebGL이 필요 없고, 캐릭터를 버튼(`role="button"`, 키보드 Enter)으로 만들기 쉽고, 오피스 번들이 15KB(gzip 6KB)로 작다. 3단계 애니메이션도 CSS·SVG transform으로 충분하다고 보고, 부족하면 그때 다시 정한다.
+- `/office`는 별도 HTML entry(`site/office.html`, `site/vite.config.ts`)다. Cloudflare 정적 자산의 기본 HTML 처리로 `/office` 요청에 `office.html`이 나간다. 공개 `index.html` 번들에는 오피스 코드가 없다(테스트로 확인).
+- 검색 노출 금지는 `<meta name="robots">`와 `public/_headers`의 `X-Robots-Tag` 두 겹이다.
+- 시안 대비 화면: [데스크톱](../design-evidence/cyber-office-stage2-desktop.jpg) · [모바일](../design-evidence/cyber-office-stage2-mobile.jpg) (합성 데이터).
 
 ### 단계 3 — 사건과 애니메이션
 

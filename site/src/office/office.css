@@ -1,0 +1,266 @@
+/* 사이버 오피스 — 밤 사무실. 공개 사이트 CSS와 섞이지 않게 별도 entry에서만 불러온다. */
+:root {
+  --office-bg: #161b27;
+  --office-ink: #f4ede3;
+  --office-muted: #b9b2a6;
+  --office-card: #222838;
+  --office-line: #343c50;
+  --office-accent: #f2b54a;
+  --office-alert: #ff8a73;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 45% 45%, #2b2a2e 0%, var(--office-bg) 70%) fixed, var(--office-bg);
+  color: var(--office-ink);
+  font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+#office {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.office-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 12px;
+}
+
+.office-title h1 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+.office-status {
+  margin: 2px 0 0;
+  color: var(--office-muted);
+  font-size: 13px;
+}
+
+.office-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-chips li {
+  padding: 6px 12px;
+  border: 1px solid var(--office-line);
+  border-radius: 999px;
+  background: var(--office-card);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.office-toggle {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--office-line);
+  border-radius: 10px;
+  background: var(--office-card);
+  color: var(--office-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.office-warning {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--office-accent);
+  font-size: 13px;
+}
+
+.office-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 16px;
+  align-items: start;
+}
+
+.office-stage {
+  min-width: 0;
+}
+
+.office-scene {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.office-actor {
+  cursor: pointer;
+  outline: none;
+}
+
+.office-ring {
+  fill: none;
+  stroke: var(--office-accent);
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.office-actor.is-selected .office-ring,
+.office-actor:focus-visible .office-ring {
+  opacity: 1;
+}
+
+.office-actor:focus-visible .office-ring {
+  stroke-dasharray: 6 4;
+}
+
+.office-panel,
+.office-list-section {
+  padding: 16px;
+  border: 1px solid var(--office-line);
+  border-radius: 14px;
+  background: var(--office-card);
+}
+
+.office-panel h2,
+.office-list-section h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.office-panel-summary {
+  margin: 4px 0 12px;
+  color: var(--office-muted);
+  font-size: 14px;
+}
+
+.office-pr-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-pr {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1a2030;
+  overflow-wrap: anywhere;
+}
+
+.office-pr a {
+  color: var(--office-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5b6475;
+  text-underline-offset: 3px;
+}
+
+.office-pr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.office-pr-tags span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #2c3346;
+  color: var(--office-muted);
+  font-size: 12px;
+}
+
+.office-pr-tags span.is-alert {
+  color: var(--office-alert);
+}
+
+.office-empty {
+  margin: 0;
+  color: var(--office-muted);
+  font-size: 14px;
+}
+
+.office-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.office-list-section h2 {
+  margin-bottom: 12px;
+}
+
+.office-message {
+  max-width: 480px;
+  margin: 20vh auto 0;
+  text-align: center;
+}
+
+.office-message h1 {
+  font-size: 22px;
+}
+
+.office-message p {
+  color: var(--office-muted);
+}
+
+/* 평소의 작은 움직임. 큰 이동은 3단계에서 신호가 있을 때만 붙는다. */
+@media (prefers-reduced-motion: no-preference) {
+  .office-led {
+    animation: office-blink 2.4s ease-in-out infinite;
+  }
+  .office-actor.is-bob .office-figure {
+    animation: office-bob 3.2s ease-in-out infinite;
+  }
+  .office-actor.is-type .office-figure {
+    animation: office-tap 1.6s ease-in-out infinite;
+  }
+  .office-actor.is-sway .office-figure {
+    animation: office-sway 4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+}
+
+@keyframes office-blink {
+  50% { opacity: 0.35; }
+}
+
+@keyframes office-bob {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes office-tap {
+  50% { transform: translateY(-1.5px); }
+}
+
+@keyframes office-sway {
+  25% { transform: rotate(-2deg); }
+  75% { transform: rotate(2deg); }
+}
+
+@media (max-width: 719px) {
+  .office-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office-toggle {
+    margin-left: 0;
+  }
+  .office-title h1 {
+    font-size: 19px;
+  }
+}
