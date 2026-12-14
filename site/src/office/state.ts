@@ -126,6 +126,25 @@ export function resetOfficeCaches(): void {
 
 export type GitHubFetch = (url: string, init: RequestInit) => Promise<Response>;
 
+// GitHub 오류. 응답 본문은 담지 않고 상태 코드와 호출 종류만 남긴다.
+export class GitHubError extends Error {
+  constructor(
+    readonly status: number,
+    readonly kind: string,
+  ) {
+    super(`github ${status} ${kind}`);
+  }
+}
+
+function kindOf(path: string): string {
+  if (/\/pulls\?/.test(path)) return "list";
+  if (/\/pulls\/\d+\/commits/.test(path)) return "commits";
+  if (/\/pulls\/\d+$/.test(path)) return "detail";
+  if (/\/check-runs/.test(path)) return "checks";
+  if (/\/comments/.test(path)) return "comments";
+  return "other";
+}
+
 class GitHubReader {
   calls = 0;
   constructor(
@@ -152,7 +171,7 @@ class GitHubReader {
     if (cached) headers["If-None-Match"] = cached.etag;
     const response = await this.fetchImpl(url, { headers });
     if (response.status === 304 && cached) return cached.data as T;
-    if (!response.ok) throw new Error(`github ${response.status}`);
+    if (!response.ok) throw new GitHubError(response.status, kindOf(path));
     const data = (await response.json()) as T;
     const etag = response.headers.get("ETag");
     if (etag) {
@@ -192,25 +211,45 @@ export async function buildOfficeState(
 
   // 목록을 먼저 모두 읽고, 남은 예산으로 PR 세부 상태를 읽는다.
   const listed: { repo: RepoConfig; items: ListedPr[] }[] = [];
+  let lastError: GitHubError | null = null;
+  // 한 호출의 실패가 전체 응답을 막지 않게 한다. 실패한 자리는 partial로 표시한다.
+  const tryGet = async <T,>(path: string): Promise<T | null> => {
+    try {
+      return await gh.get<T>(path);
+    } catch (error) {
+      if (!(error instanceof GitHubError)) throw error;
+      lastError = error;
+      partial = true;
+      return null;
+    }
+  };
+
+  let listFailures = 0;
   for (const repo of repos) {
-    const items = await gh.get<ListedPr[]>(`repos/${repo.owner}/${repo.repo}/pulls?state=open&per_page=50`);
-    if (items === null) partial = true;
+    const items = await tryGet<ListedPr[]>(`repos/${repo.owner}/${repo.repo}/pulls?state=open&per_page=50`);
+    if (items === null) listFailures += 1;
     listed.push({ repo, items: items ?? [] });
     const look = PROJECT_LOOK[repo.key] ?? { name: repo.key, color: "#8A8A8A" };
     projects.push({ key: repo.key, name: look.name, color: look.color, openPrs: (items ?? []).length });
   }
+  // 저장소 목록을 하나도 못 읽었으면 보여 줄 것이 없으므로 오류로 돌려준다.
+  if (repos.length > 0 && listFailures === repos.length && lastError) throw lastError;
 
   for (const { repo, items } of listed) {
     const base = `repos/${repo.owner}/${repo.repo}`;
     for (const item of items) {
       const authorKind = authorKindOf(item.head.ref);
-      const full = await gh.get<{ mergeable_state?: string }>(`${base}/pulls/${item.number}`);
-      const checks = await gh.get<{ check_runs: CheckRun[] }>(`${base}/commits/${item.head.sha}/check-runs?per_page=100`);
+      const full = await tryGet<{ mergeable_state?: string }>(`${base}/pulls/${item.number}`);
+      const checks = await tryGet<{ check_runs: CheckRun[] }>(`${base}/commits/${item.head.sha}/check-runs?per_page=100`);
       let verdict: Verdict = null;
       if (authorKind === "codex") {
-        const commit = await gh.get<{ commit: { committer: { date: string } } }>(`${base}/commits/${item.head.sha}`);
-        const comments = commit ? await gh.get<IssueComment[]>(`${base}/issues/${item.number}/comments?per_page=100`) : null;
-        if (commit && comments) verdict = lastVerdict(comments, commit.commit.committer.date);
+        // 머리 커밋 시각은 PR 커밋 목록에서 읽는다(Pull requests 읽기 권한만으로 된다).
+        const commits = await tryGet<{ sha: string; commit: { committer: { date: string } } }[]>(
+          `${base}/pulls/${item.number}/commits?per_page=100`,
+        );
+        const head = commits?.find((entry) => entry.sha === item.head.sha) ?? commits?.at(-1);
+        const comments = head ? await tryGet<IssueComment[]>(`${base}/issues/${item.number}/comments?per_page=100`) : null;
+        if (head && comments) verdict = lastVerdict(comments, head.commit.committer.date);
       }
       if (full === null || checks === null) partial = true;
 

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { resetJwksCache, verifyAccessJwt } from "../src/office/access";
 import {
   CALL_BUDGET,
+  GitHubError,
   buildOfficeState,
   ciStateOf,
   lastVerdict,
@@ -162,7 +163,7 @@ test.describe("다음 차례 규칙", () => {
 });
 
 // 합성 GitHub API. 응답에 허용 필드 밖의 값(본문, 사용자 정보)을 일부러 섞는다.
-function syntheticGitHub(prCount = 2) {
+function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
   const calls: { url: string; ifNoneMatch?: string }[] = [];
   const pulls = Array.from({ length: prCount }, (_, i) => ({
     number: i + 1,
@@ -180,11 +181,14 @@ function syntheticGitHub(prCount = 2) {
     expect(headers.Authorization).toBe("Bearer synthetic-token");
     if (headers["If-None-Match"]) return new Response(null, { status: 304 });
     const path = new URL(url).pathname;
+    for (const [pattern, status] of Object.entries(failing)) {
+      if (new RegExp(pattern).test(path)) return Response.json({ message: "SECRET-ERROR-BODY" }, { status });
+    }
     let body: unknown;
     if (path.endsWith("/pulls")) body = pulls;
     else if (/\/pulls\/\d+$/.test(path)) body = { mergeable_state: "clean", body: "SECRET-BODY" };
     else if (path.endsWith("/check-runs")) body = { check_runs: [{ status: "completed", conclusion: "failure", output: { text: "SECRET-LOG" } }] };
-    else if (/\/commits\/[^/]+$/.test(path)) body = { commit: { committer: { date: "2026-12-12T00:00:00Z" } } };
+    else if (/\/pulls\/\d+\/commits$/.test(path)) body = [{ sha: "old", commit: { committer: { date: "2026-12-01T00:00:00Z" } } }, { sha: path.includes("/pulls/1/") ? "sha1" : "x", commit: { committer: { date: "2026-12-12T00:00:00Z" } } }];
     else if (path.endsWith("/comments")) body = [{ body: "[Claude → Codex] Round 1\nVERDICT: READY_FOR_HUMAN", created_at: "2026-12-12T01:00:00Z" }];
     else return new Response("{}", { status: 404 });
     return Response.json(body, { headers: { ETag: `"${path}"` } });
@@ -211,6 +215,30 @@ test.describe("office state", () => {
       [1, "staff", "READY_FOR_HUMAN"],
     ]);
     expect(state.partial).toBe(false);
+  });
+
+  test("일부 호출이 권한 오류여도 나머지는 보여 주고 partial로 표시한다", async () => {
+    const { fetchImpl } = syntheticGitHub(2, { "/check-runs$": 403, "/pulls/\\d+/commits$": 403 });
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
+    expect(state.partial).toBe(true);
+    expect(state.prs).toHaveLength(2);
+    expect(state.prs.every((pr) => pr.ci === "unknown")).toBe(true);
+    expect(JSON.stringify(state)).not.toContain("SECRET");
+  });
+
+  test("한 저장소 목록만 실패하면 다른 저장소는 보여 준다", async () => {
+    const { fetchImpl } = syntheticGitHub(1, { "/repo-b/pulls$": 404 });
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a,batong:example/repo-b"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
+    expect(state.partial).toBe(true);
+    expect(state.projects.map((p) => [p.key, p.openPrs])).toEqual([["esops", 1], ["batong", 0]]);
+  });
+
+  test("모든 저장소 목록이 실패하면 상태 코드와 호출 종류를 담은 오류를 던진다", async () => {
+    const { fetchImpl } = syntheticGitHub(1, { "/pulls$": 401 });
+    const error = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS }).catch((e) => e);
+    expect(error).toBeInstanceOf(GitHubError);
+    expect([error.status, error.kind]).toEqual([401, "list"]);
+    expect(String(error.message)).not.toContain("SECRET");
   });
 
   test("30초 안에는 다시 부르지 않고, 그 뒤에는 ETag로 조건부 요청한다", async () => {
