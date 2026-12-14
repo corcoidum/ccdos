@@ -209,6 +209,12 @@ openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 
 - 응답 헤더 `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`
 - 기존 `npm run build`·테스트 통과, 공개 `/api/answer` 동작 변화 없음
 
+구현 메모 (단계 1, 2026-12-14)
+
+- `OFFICE_GITHUB_TOKEN`은 `secrets.required`에 넣지 않았다. 넣으면 secret 등록 전 배포와 로컬 테스트 서버가 막힌다. 대신 token이 없으면 `503`을 돌려준다.
+- 한 번 갱신에 쓰는 GitHub 호출은 최대 45회(`CALL_BUDGET`)다. Workers 무료 요금제의 요청당 subrequest 한도(50) 안에 머물기 위해서다. 넘으면 남은 PR은 `ci: "unknown"`으로 두고 응답에 `partial: true`를 붙인다.
+- PR별 호출은 상세·check 2회, Codex PR은 판정 확인용 커밋·코멘트 2회를 더한다.
+
 ### 단계 2 — 정지 화면
 
 - `/office` 라우트, 별도 chunk로 lazy-load (`import()`), 공개 내비게이션·사이트맵·지식 지도에 없음.

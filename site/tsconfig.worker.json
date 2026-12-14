@@ -11,5 +11,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["src/worker.ts", "src/search.ts", "src/answer-policy.ts", "worker-configuration.d.ts"]
+  "include": ["src/worker.ts", "src/search.ts", "src/answer-policy.ts", "src/office/access.ts", "src/office/state.ts", "worker-configuration.d.ts"]
 }
