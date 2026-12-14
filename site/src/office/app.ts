@@ -2,6 +2,7 @@
 import "./office.css";
 import { HOME, panBy, pinchCamera, viewBoxAttr, viewBoxOf, zoomAt, type Camera, type Pinch } from "./camera";
 import { LOG_LIMIT, PLAY_LIMIT, deriveEvents, phaseOf, type OfficeEvent } from "./events";
+import { updateSceneArt } from "./office-art";
 import { buildScene } from "./scene";
 import type { OfficePr, OfficeState } from "./state";
 import {
@@ -234,6 +235,7 @@ function render(root: HTMLElement): void {
   const hint = h("p", { class: "office-touch-hint", "aria-hidden": "true" }, ["두 손가락으로 확대·이동"]);
   const scene = h("div", { class: `office-stage${app.camera.scale > 1 ? " is-zoomed" : ""}${pinched ? " has-pinched" : ""}` }, [svg, zoom, hint]);
   root.append(h("div", { class: "office-layout" }, [scene, panel(state)]));
+  updateSceneArt(svg, app.camera.scale);
   if (focusedKey) (root.querySelector(`[data-select="${CSS.escape(focusedKey)}"]`) as SVGElement | null)?.focus();
 }
 
@@ -268,6 +270,13 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
     if (!node) return;
     node.classList.add(name);
     marks.push([node, name]);
+    // 인물과 앞가림 위의 이름표·느낌표가 한 동작으로 보이게 한다.
+    const key = node.getAttribute("data-select");
+    const caption = key && svg.querySelector(`[data-caption="${CSS.escape(key)}"]`);
+    if (caption) {
+      caption.classList.add(name);
+      marks.push([caption, name]);
+    }
   };
   switch (event.kind) {
     case "pr_opened":
@@ -288,8 +297,9 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
       if (lead && target && target !== lead) {
         const dx = Number(target.dataset.x) - Number(lead.dataset.x);
         const dy = Number(target.dataset.y) - Number(lead.dataset.y);
-        lead.style.setProperty("--office-dx", `${Math.round(dx * 0.8)}px`);
-        lead.style.setProperty("--office-dy", `${Math.round(dy * 0.8)}px`);
+        // 두 레이어에서 동일한 이동 거리를 상속한다.
+        svg.style.setProperty("--office-dx", `${Math.round(dx * 0.8)}px`);
+        svg.style.setProperty("--office-dy", `${Math.round(dy * 0.8)}px`);
         mark(lead, "is-walk");
       } else {
         mark(lead, "is-cheer");
@@ -385,7 +395,11 @@ function sceneOf(root: HTMLElement): SVGSVGElement | null {
 
 function setCamera(root: HTMLElement, camera: Camera): void {
   app.camera = camera;
-  sceneOf(root)?.setAttribute("viewBox", viewBoxAttr(camera));
+  const svg = sceneOf(root);
+  if (svg) {
+    svg.setAttribute("viewBox", viewBoxAttr(camera));
+    updateSceneArt(svg, camera.scale);
+  }
   root.querySelector(".office-stage")?.classList.toggle("is-zoomed", camera.scale > 1);
 }
 
@@ -519,6 +533,10 @@ function select(root: HTMLElement, key: string): void {
 
 export function startOffice(root: HTMLElement): void {
   const camera = attachCamera(root);
+  window.addEventListener("resize", () => {
+    const svg = sceneOf(root);
+    if (svg) updateSceneArt(svg, app.camera.scale);
+  });
   root.addEventListener("click", (event) => {
     const target = event.target as Element;
     if (camera.consumeDrag()) return;
@@ -527,8 +545,9 @@ export function startOffice(root: HTMLElement): void {
       render(root);
       return;
     }
-    const actor = target.closest("[data-select]");
-    if (actor) select(root, actor.getAttribute("data-select") ?? "boss");
+    const key = target.closest("[data-select]")?.getAttribute("data-select")
+      ?? target.closest("[data-caption]")?.getAttribute("data-caption");
+    if (key) select(root, key);
   });
   root.addEventListener("keydown", (event) => {
     const actor = (event.target as Element).closest?.("[data-select]");
