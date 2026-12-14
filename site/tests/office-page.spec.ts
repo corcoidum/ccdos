@@ -309,3 +309,30 @@ test("routines가 없는 예전 응답도 화면을 그린다", async ({ page })
   await openOffice(page, 200, legacy);
   await expect(page.locator('[data-select="planner"]')).toHaveAttribute("aria-label", /권한 필요/);
 });
+
+// 6단계: 책상 진행 게이지와 표정
+test("책상 게이지는 프로젝트 PR을 단계별로 켜고, 표정은 차례 상태를 따른다", async ({ page }) => {
+  // 한국 시간 낮 12시
+  await page.clock.install({ time: new Date("2026-12-14T03:00:00Z") });
+  await openOffice(page);
+  await expect(page.locator('[data-gauge="esops"]')).toHaveAttribute("data-stages", "1,0,0,1");
+  await expect(page.locator('[data-gauge="coriops"]')).toHaveAttribute("data-stages", "0,0,1,1");
+  await expect(page.locator('[data-gauge="esops"] .office-gauge-cell.is-lit')).toHaveCount(2);
+  await expect(page.locator('[data-gauge="openkiki"]')).toHaveCount(0);
+  await expect(page.locator('[data-select="staff:esops"]')).toHaveAttribute("data-mood", "worried");
+  await expect(page.locator('[data-select="boss"]')).toHaveAttribute("data-mood", "worried");
+  await expect(page.locator('[data-select="lead"]')).toHaveAttribute("data-mood", "calm");
+  await expect(page.locator('[data-select="staff:batong"]')).toHaveAttribute("data-mood", "happy");
+  await page.locator('[data-select="staff:esops"]').click();
+  await expect(page.locator(".office-stage-line")).toHaveText("진행 · 작업 1 → CI 0 → 리뷰 0 → 결재 1");
+  await expect(page.locator(".office-mood-line")).toHaveText("표정 · 걱정");
+});
+
+test("밤에 할 일이 없는 자리는 졸고 있다", async ({ page }) => {
+  // 한국 시간 밤 11시
+  await page.clock.install({ time: new Date("2026-12-14T14:00:00Z") });
+  await openOffice(page);
+  await expect(page.locator('[data-select="staff:batong"]')).toHaveAttribute("data-mood", "sleepy");
+  await expect(page.locator('[data-select="staff:batong"] .office-zzz')).toHaveCount(1);
+  await expect(page.locator('[data-select="staff:esops"]')).toHaveAttribute("data-mood", "worried");
+});

@@ -10,6 +10,8 @@ import {
   bubbleFor,
   formatKst,
   gardenerSummary,
+  MOOD_LABEL,
+  moodFor,
   noteCounts,
   ownerCounts,
   planTotals,
@@ -19,6 +21,7 @@ import {
   selectionKey,
   selectionTitle,
   shiftLine,
+  stageLine,
   type RoutineRole,
   type Selection,
 } from "./view-model";
@@ -127,12 +130,17 @@ function panel(state: OfficeState): HTMLElement {
   const summary = h("p", { class: "office-panel-summary" }, [summaryText]);
   const role = routineRoleOf(selection);
   const shift = role ? h("p", { class: "office-shift-line" }, [`근무표 · ${shiftLine(state, role, new Date())}`]) : null;
+  // 책상 게이지와 같은 숫자(설계 문서 10장 단계 6)
+  const stages = selection.kind === "staff" || selection.kind === "project"
+    ? h("p", { class: "office-stage-line" }, [`진행 · ${stageLine(state, selection.project)}`])
+    : null;
+  const mood = selection.kind === "project" ? null : h("p", { class: "office-mood-line" }, [`표정 · ${MOOD_LABEL[moodFor(state, selection, phaseOf(new Date()))]}`]);
   const list = selection.kind === "planner"
     ? planList(state)
     : prs.length
       ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
       : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
-  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, shift, list, eventLog()]);
+  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, stages, shift, mood, list, eventLog()]);
 }
 
 function planSummary(state: OfficeState): string {

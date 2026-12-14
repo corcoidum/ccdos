@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import { deriveEvents, phaseOf } from "../src/office/events";
-import { formatRun, nextRun, shiftLine } from "../src/office/view-model";
+import { formatRun, moodFor, nextRun, shiftLine, stageCounts, stageLine } from "../src/office/view-model";
 import type { OfficePr, OfficeState } from "../src/office/state";
 
 function pr(overrides: Partial<OfficePr> = {}): OfficePr {
@@ -189,5 +189,40 @@ test.describe("근무표 시각 (한국 시간)", () => {
     const reviewed = { ...base, routines: { lastReviewAt: kst(14, 9, 12).toISOString(), plans: [] } };
     expect(shiftLine(reviewed, "lead", now)).toBe("마지막 오늘 09:12 · 다음 오늘 21:10");
     expect(shiftLine(base, "gardener", now)).toBe("다음 오늘 18:30");
+  });
+});
+
+test.describe("책상 게이지와 표정 (단계 6)", () => {
+  const prs = [
+    pr({ project: "esops", number: 1, owner: "staff", ci: "failure" }),
+    pr({ project: "esops", number: 2, owner: "lead" }),
+    pr({ project: "esops", number: 3, owner: "lead" }),
+    pr({ project: "esops", number: 4, owner: "boss" }),
+    pr({ project: "coriops", number: 5, owner: "manager", ci: "pending" }),
+  ];
+
+  test("프로젝트별로 작업 → CI → 리뷰 → 결재 순서로 센다", () => {
+    const s = state(prs);
+    expect(stageCounts(s, "esops")).toEqual([1, 0, 2, 1]);
+    expect(stageCounts(s, "batong")).toEqual([0, 0, 0, 0]);
+    expect(stageLine(s, "coriops")).toBe("작업 0 → CI 1 → 리뷰 0 → 결재 0");
+  });
+
+  test("CI 실패·충돌·멈춤이면 걱정, 할 일이 있으면 집중, 없으면 낮엔 기분 좋음·밤엔 조는 중", () => {
+    const s = state(prs);
+    expect(moodFor(s, { kind: "staff", project: "esops" }, "day")).toBe("worried");
+    expect(moodFor(s, { kind: "owner", owner: "lead" }, "day")).toBe("calm");
+    expect(moodFor(s, { kind: "staff", project: "batong" }, "day")).toBe("happy");
+    expect(moodFor(s, { kind: "staff", project: "batong" }, "night")).toBe("sleepy");
+    const conflict = state([pr({ project: "esops", number: 9, owner: "boss", mergeable: "conflict" })]);
+    expect(moodFor(conflict, { kind: "owner", owner: "boss" }, "day")).toBe("worried");
+    const stale = state([pr({ project: "esops", number: 9, owner: "boss", stale: true, ageDays: 20 })]);
+    expect(moodFor(stale, { kind: "owner", owner: "boss" }, "night")).toBe("worried");
+  });
+
+  test("기획 비서: 카드를 못 읽으면 걱정, 제안이 있으면 집중", () => {
+    expect(moodFor(state([], undefined, [], null), { kind: "planner" }, "day")).toBe("worried");
+    expect(moodFor(state([], undefined, [], [{ project: "esops", waiting: 1, ready: 0, lastAt: null }]), { kind: "planner" }, "day")).toBe("calm");
+    expect(moodFor(state([]), { kind: "planner" }, "night")).toBe("sleepy");
   });
 });

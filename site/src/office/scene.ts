@@ -1,6 +1,11 @@
 // 아이소메트릭 사무실 장면. 외부 그림 없이 코드로 SVG를 만든다(시안: docs/design-evidence/cyber-office-concept.jpg).
 // 글자는 모두 textContent로만 넣는다. PR 제목 같은 데이터는 장면에 쓰지 않고 패널에만 쓴다.
 import {
+  STAGE_LABEL,
+  STAGE_ORDER,
+  moodFor,
+  stageCounts,
+  type Mood,
   bubbleFor,
   formatRun,
   nextRun,
@@ -143,6 +148,30 @@ function room(phase: DayPhase): SVGElement {
   return group;
 }
 
+// 책상 오른쪽 옆면의 진행 게이지 4칸: 작업 → CI → 리뷰 → 결재. PR이 있는 칸만 프로젝트 색으로 켠다.
+function stageGauge(state: OfficeState, project: string, color: string, faceX: number): SVGElement {
+  const counts = stageCounts(state, project);
+  const group = el("g", { class: "office-gauge", "data-gauge": project, "data-stages": counts.join(",") });
+  STAGE_ORDER.forEach((owner, i) => {
+    const y1 = 238 + i * 11;
+    const y2 = y1 + 9;
+    const lit = counts[i] > 0;
+    group.append(
+      poly([iso(faceX, y1, 16), iso(faceX, y2, 16), iso(faceX, y2, 30), iso(faceX, y1, 30)], lit ? color : "#E6DCCD", {
+        class: lit ? "office-gauge-cell is-lit" : "office-gauge-cell",
+        stroke: "#B9AA95",
+        "stroke-width": 0.6,
+        "data-stage": STAGE_LABEL[owner],
+      }),
+    );
+    if (counts[i] > 1) {
+      const [tx, ty] = iso(faceX, (y1 + y2) / 2, 23);
+      group.append(text(String(counts[i]), { x: tx, y: ty + 3, "text-anchor": "middle", "font-size": 8, "font-weight": 700, fill: "#FFFDF8" }));
+    }
+  });
+  return group;
+}
+
 function furniture(state: OfficeState, phase: DayPhase): SVGElement {
   const group = el("g", { "aria-hidden": "true" });
   // 팀장 책상
@@ -156,6 +185,7 @@ function furniture(state: OfficeState, phase: DayPhase): SVGElement {
     group.append(box(x + 92, 236, 6, 6, 52, ["#8A7766", "#6E5E50", "#7E6C5D"], 48));
     const [fx, fy] = iso(x + 95, 236, 100);
     group.append(poly([[fx, fy], [fx + 30, fy + 6], [fx + 30, fy + 22], [fx, fy + 16]], project.color));
+    group.append(stageGauge(state, project.key, project.color, x + 110));
   });
   // 회의 탁자와 결정 대기 포스트잇
   group.append(box(430, 100, 110, 70, 40, ["#8C6A4E", "#6F5340", "#7D5F48"]));
@@ -207,25 +237,59 @@ function nameTag(cx: number, cy: number, label: string): SVGElement {
   });
 }
 
-function personBody(cx: number, cy: number, look: PersonLook): SVGElement[] {
+// 표정: 눈과 입, 그리고 걱정이면 땀방울, 조는 중이면 "z"
+function face(cx: number, cy: number, mood: Mood): SVGElement[] {
+  const ink = { fill: "none", stroke: "#2B2420", "stroke-width": 1.6, "stroke-linecap": "round" };
+  const eyes = mood === "sleepy"
+    ? [
+        el("path", { d: `M${cx - 9},${cy - 48} q3,2 6,0`, ...ink }),
+        el("path", { d: `M${cx + 3},${cy - 48} q3,2 6,0`, ...ink }),
+      ]
+    : [
+        el("circle", { class: "office-eye", cx: cx - 6, cy: cy - 48, r: 2.2, fill: "#2B2420" }),
+        el("circle", { class: "office-eye", cx: cx + 6, cy: cy - 48, r: 2.2, fill: "#2B2420" }),
+      ];
+  const mouth: Record<Mood, string> = {
+    happy: `M${cx - 5},${cy - 41} q5,5 10,0`,
+    calm: `M${cx - 3},${cy - 40} h6`,
+    worried: `M${cx - 4},${cy - 38} q4,-4 8,0`,
+    sleepy: `M${cx - 2},${cy - 40} q2,2 4,0`,
+  };
+  const extra: SVGElement[] = [];
+  if (mood === "worried") {
+    extra.push(el("path", { d: `M${cx + 15},${cy - 62} q4,6 0,8 q-4,-2 0,-8z`, fill: "#8FC3E8", stroke: "#5E97C2", "stroke-width": 0.8 }));
+  }
+  if (mood === "sleepy") {
+    extra.push(text("z", { class: "office-zzz", x: cx + 16, y: cy - 66, "font-size": 12, "font-weight": 700, fill: "#6E7FA8" }));
+  }
+  return [...eyes, el("path", { class: "office-mouth", d: mouth[mood], ...ink }), ...extra];
+}
+
+function personBody(cx: number, cy: number, look: PersonLook, mood: Mood = "calm"): SVGElement[] {
   return [
     el("rect", { x: cx - 14, y: cy - 34, width: 28, height: 32, rx: 12, fill: look.body }),
     el("circle", { cx, cy: cy - 50, r: 17, fill: "#F6D7BF" }),
     el("path", { d: `M${cx - 17},${cy - 52} Q${cx},${cy - 78} ${cx + 17},${cy - 52} Q${cx + 8},${cy - 62} ${cx - 17},${cy - 52}Z`, fill: look.hair }),
-    el("circle", { class: "office-eye", cx: cx - 6, cy: cy - 48, r: 2.2, fill: "#2B2420" }),
-    el("circle", { class: "office-eye", cx: cx + 6, cy: cy - 48, r: 2.2, fill: "#2B2420" }),
+    ...face(cx, cy, mood),
     el("circle", { cx: cx - 10, cy: cy - 42, r: 3, fill: "#F29E8E", opacity: 0.7 }),
     el("circle", { cx: cx + 10, cy: cy - 42, r: 3, fill: "#F29E8E", opacity: 0.7 }),
     ...(look.accessory ? look.accessory(cx, cy) : []),
   ];
 }
 
-function robotBody(cx: number, cy: number): SVGElement[] {
+// 실장 로봇은 눈 색으로 표정을 낸다: 걱정이면 빨강, 조는 중이면 가는 선
+function robotBody(cx: number, cy: number, mood: Mood = "calm"): SVGElement[] {
+  const eye = mood === "worried" ? "#E5533D" : "#5CD18B";
+  const eyes = mood === "sleepy"
+    ? [
+        el("rect", { x: cx - 9, y: cy - 50, width: 6, height: 1.6, fill: "#5CD18B" }),
+        el("rect", { x: cx + 3, y: cy - 50, width: 6, height: 1.6, fill: "#5CD18B" }),
+      ]
+    : [el("circle", { cx: cx - 6, cy: cy - 50, r: 3, fill: eye }), el("circle", { cx: cx + 6, cy: cy - 50, r: 3, fill: eye })];
   return [
     el("rect", { x: cx - 16, y: cy - 42, width: 32, height: 40, rx: 14, fill: "#9AA5B4" }),
     el("rect", { x: cx - 13, y: cy - 60, width: 26, height: 22, rx: 9, fill: "#C3CCD7" }),
-    el("circle", { cx: cx - 6, cy: cy - 50, r: 3, fill: "#5CD18B" }),
-    el("circle", { cx: cx + 6, cy: cy - 50, r: 3, fill: "#5CD18B" }),
+    ...eyes,
     el("line", { x1: cx, y1: cy - 60, x2: cx, y2: cy - 70, stroke: "#7A8594", "stroke-width": 2 }),
     el("circle", { class: "office-led", cx, cy: cy - 72, r: 4, fill: "#F2B54A" }),
   ];
@@ -237,7 +301,7 @@ type Actor = {
   y: number;
   label: string;
   bubbleFill: string;
-  body: (cx: number, cy: number) => SVGElement[];
+  body: (cx: number, cy: number, mood: Mood) => SVGElement[];
   motion: string;
   // 예약 근무가 있는 직원(ADR-0015). 이름표 아래에 다음 근무 시각을 단다.
   shift?: RoutineRole;
@@ -258,8 +322,9 @@ function shiftTag(cx: number, cy: number, label: string): SVGElement {
   });
 }
 
-function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Date): SVGElement {
+function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Date, phase: DayPhase): SVGElement {
   const key = selectionKey(actor.selection);
+  const mood = moodFor(state, actor.selection, phase);
   const title = selectionTitle(state, actor.selection);
   const bubbleText = bubbleFor(state, actor.selection);
   const group = el("g", {
@@ -267,6 +332,7 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Dat
     role: "button",
     tabindex: 0,
     "data-select": key,
+    "data-mood": mood,
     "aria-pressed": selected ? "true" : "false",
     "aria-label": bubbleText ? `${title}, ${bubbleText}` : title,
     "data-x": actor.x,
@@ -275,7 +341,7 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Dat
   group.append(
     el("ellipse", { class: "office-ring", cx: actor.x, cy: actor.y, rx: 26, ry: 9 }),
     el("ellipse", { cx: actor.x, cy: actor.y, rx: 18, ry: 6, fill: "#000", opacity: 0.15 }),
-    el("g", { class: "office-figure" }, actor.body(actor.x, actor.y)),
+    el("g", { class: "office-figure" }, actor.body(actor.x, actor.y, mood)),
     nameTag(actor.x, actor.y, actor.label),
   );
   if (actor.shift) group.append(shiftTag(actor.x, actor.y, `다음 ${formatRun(nextRun(actor.shift, now), now)}`));
@@ -302,7 +368,7 @@ export function actorsFor(state: OfficeState): Actor[] {
     {
       selection: { kind: "owner", owner: "lead" },
       x: 694, y: 367, label: "팀장 · Claude", bubbleFill: "#FFFDF8", motion: "is-sway", shift: "lead",
-      body: (cx, cy) => personBody(cx, cy, {
+      body: (cx, cy, mood) => personBody(cx, cy, {
         body: "#C8643B",
         hair: "#5A3B2A",
         accessory: (x, y) => [
@@ -310,14 +376,14 @@ export function actorsFor(state: OfficeState): Actor[] {
           el("rect", { x: x + 2, y: y - 46, width: 9, height: 6, rx: 3, fill: "none", stroke: "#2B2420", "stroke-width": 1.6 }),
           el("rect", { x: x + 12, y: y - 24, width: 14, height: 18, rx: 2, fill: "#F3EDE4", stroke: "#7A5C45", "stroke-width": 1.2 }),
         ],
-      }),
+      }, mood),
     },
   ];
   // 기획 비서(ADR-0015): 앞쪽 러그 위 빈자리에서 카드를 든 채 서 있다.
   actors.push({
     selection: { kind: "planner" },
     x: 356, y: 520, label: "기획 비서", bubbleFill: "#EEF3FB", motion: "is-sway", shift: "planner",
-    body: (cx, cy) => personBody(cx, cy, {
+    body: (cx, cy, mood) => personBody(cx, cy, {
       body: "#4F6FA8",
       hair: "#2E2A3A",
       accessory: (x, y) => [
@@ -326,7 +392,7 @@ export function actorsFor(state: OfficeState): Actor[] {
         el("line", { x1: x + 15, y1: y - 19, x2: x + 25, y2: y - 19, stroke: "#C5D3EA", "stroke-width": 1.5 }),
         el("rect", { x: x + 15, y: y - 15, width: 6, height: 3, fill: "#F2B54A" }),
       ],
-    }),
+    }, mood),
   });
   const seats: Point[] = [[391, 352], [530, 432], [668, 512]];
   deskProjects(state).forEach((project, i) => {
@@ -334,27 +400,27 @@ export function actorsFor(state: OfficeState): Actor[] {
     actors.push({
       selection: { kind: "staff", project: project.key },
       x, y, label: `사원 · ${project.name}`, bubbleFill: "#FFFDF8", motion: "is-type",
-      body: (cx, cy) => personBody(cx, cy, { body: project.color, hair: i === 1 ? "#4A3426" : "#2B2420" }),
+      body: (cx, cy, mood) => personBody(cx, cy, { body: project.color, hair: i === 1 ? "#4A3426" : "#2B2420" }, mood),
     });
   });
   actors.push(
     {
       selection: { kind: "owner", owner: "boss" },
       x: 586, y: 605, label: "사장", bubbleFill: "#FCE9C9", motion: "",
-      body: (cx, cy) => personBody(cx, cy, {
+      body: (cx, cy, mood) => personBody(cx, cy, {
         body: "#22325A",
         hair: "#3B2C22",
         accessory: (x, y) => [el("rect", { x: x + 16, y: y - 33, width: 10, height: 16, rx: 3, fill: "#C8643B" })],
-      }),
+      }, mood),
     },
     {
       selection: { kind: "gardener" },
       x: 967, y: 505, label: "정원사", bubbleFill: "#E9F4EC", motion: "is-sway", shift: "gardener",
-      body: (cx, cy) => personBody(cx, cy, {
+      body: (cx, cy, mood) => personBody(cx, cy, {
         body: "#6E9F5A",
         hair: "#7A5232",
         accessory: (x, y) => [el("path", { d: `M${x + 16},${y - 25} h14 v10 h-14z M${x + 30},${y - 22} l10,-6`, fill: "#8FB7C9", stroke: "#5E7F8E", "stroke-width": 1.5 })],
-      }),
+      }, mood),
     },
   );
   return actors;
@@ -406,7 +472,7 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
   const pile = openkikiPile(state, selectedKey === "project:openkiki");
   if (pile) svg.append(pile);
   for (const actor of actorsFor(state)) {
-    svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey, now));
+    svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey, now, phase));
   }
   return svg;
 }
