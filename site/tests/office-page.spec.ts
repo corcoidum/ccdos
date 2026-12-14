@@ -1,0 +1,138 @@
+// 사이버 오피스 2단계 (ADR-0014): 정지 화면. /api/office/state는 합성 state로 바꿔 끼운다.
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { OfficeState } from "../src/office/state";
+
+const syntheticState: OfficeState = {
+  generatedAt: "2026-12-14T12:40:00Z",
+  partial: false,
+  projects: [
+    { key: "esops", name: "ESops", color: "#2A9D8F", openPrs: 2 },
+    { key: "coriops", name: "CoriOps", color: "#3C8D5A", openPrs: 2 },
+    { key: "batong", name: "BATONG", color: "#E07A3F", openPrs: 0 },
+    { key: "openkiki", name: "openkiki", color: "#7A6FB0", openPrs: 1 },
+  ],
+  prs: [
+    pr({ project: "esops", number: 3, owner: "boss", verdict: "READY_FOR_HUMAN", authorKind: "codex", ageDays: 2 }),
+    pr({ project: "coriops", number: 17, owner: "boss", stale: true, ageDays: 20, title: "<img src=x onerror=alert(1)> 합성 제목" }),
+    pr({ project: "esops", number: 4, owner: "staff", ci: "failure", authorKind: "codex" }),
+    pr({ project: "coriops", number: 21, owner: "lead", authorKind: "codex", url: "https://example.invalid/not-github" }),
+    pr({ project: "openkiki", number: 85, owner: "manager", ci: "pending", authorKind: "claude" }),
+  ],
+};
+
+function pr(overrides: Partial<OfficeState["prs"][number]>): OfficeState["prs"][number] {
+  const number = overrides.number ?? 1;
+  const project = overrides.project ?? "esops";
+  return {
+    project,
+    number,
+    title: `합성 PR ${number}`,
+    url: `https://github.com/example/${project}/pull/${number}`,
+    draft: true,
+    authorKind: "claude",
+    ci: "success",
+    mergeable: "clean",
+    verdict: null,
+    ageDays: 1,
+    owner: "boss",
+    stale: false,
+    ...overrides,
+  };
+}
+
+async function openOffice(page: Page, status = 200, body: object = syntheticState): Promise<void> {
+  await page.route("**/api/office/state", (route) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
+  );
+  await page.goto("/office");
+}
+
+async function expectNoHorizontalScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("오피스는 검색 노출 금지 표시를 달고 있다", async ({ page }) => {
+  await openOffice(page);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page).toHaveTitle("CORCOIDUM 오피스");
+});
+
+test("데이터가 401이면 사무실 대신 권한 없음만 보여 준다", async ({ page }) => {
+  await openOffice(page, 401, { error: "unauthorized" });
+  await expect(page.getByRole("heading", { name: "입장 권한이 없습니다" })).toBeVisible();
+  await expect(page.locator(".office-scene")).toHaveCount(0);
+});
+
+test("설정 전(503)에는 준비 중 안내를 보여 준다", async ({ page }) => {
+  await openOffice(page, 503, { error: "office is not configured" });
+  await expect(page.getByRole("heading", { name: "아직 준비 중입니다" })).toBeVisible();
+});
+
+test("모바일: 가로 스크롤 없이 사무실과 패널을 보여 주고, 캐릭터를 누르면 패널이 바뀐다", async ({ page }) => {
+  await openOffice(page);
+  await expect(page.locator(".office-scene")).toBeVisible();
+  await expect(page.locator(".office-chips")).toContainText("사장 결재 2");
+  await expect(page.locator("#office-panel-title")).toHaveText("사장");
+  await expectNoHorizontalScroll(page);
+
+  await page.locator('[data-select="staff:esops"]').click();
+  await expect(page.locator("#office-panel-title")).toHaveText("사원 · ESops");
+  await expect(page.locator(".office-panel")).toContainText("ESops #4 합성 PR 4");
+  await expect(page.locator('[data-select="staff:esops"]')).toHaveAttribute("aria-pressed", "true");
+});
+
+test("PR 제목은 글자로만 들어가고, GitHub가 아닌 주소는 링크가 되지 않는다", async ({ page }) => {
+  await openOffice(page);
+  await expect(page.locator(".office-panel")).toContainText("<img src=x onerror=alert(1)> 합성 제목");
+  await expect(page.locator(".office-panel img")).toHaveCount(0);
+  await expect(page.locator(".office-panel")).toContainText("20일 멈춤");
+
+  await page.locator('[data-select="lead"]').click();
+  await expect(page.locator(".office-panel a")).toHaveCount(0);
+  await expect(page.locator(".office-panel")).toContainText("CoriOps #21");
+});
+
+test("키보드로 캐릭터를 고르고, 목록 보기로 전환할 수 있다", async ({ page }) => {
+  await openOffice(page);
+  await page.locator('[data-select="manager"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#office-panel-title")).toHaveText("실장 · 자동화");
+
+  await page.getByRole("button", { name: "목록 보기" }).click();
+  await expect(page.locator(".office-list-section")).toHaveCount(4);
+  await expect(page.locator(".office-scene")).toHaveCount(0);
+  await page.getByRole("button", { name: "사무실 보기" }).click();
+  await expect(page.locator(".office-scene")).toBeVisible();
+});
+
+test.describe("데스크톱", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+
+  test("사무실과 오른쪽 패널이 나란히 놓이고 가로 스크롤이 없다", async ({ page }) => {
+    await openOffice(page);
+    const stage = await page.locator(".office-stage").boundingBox();
+    const panel = await page.locator(".office-panel").boundingBox();
+    expect(stage && panel && panel.x > stage.x + stage.width - 1).toBeTruthy();
+    await expectNoHorizontalScroll(page);
+    await page.locator('[data-select="project:openkiki"]').click();
+    await expect(page.locator("#office-panel-title")).toHaveText("openkiki 전체");
+  });
+});
+
+test("공개 첫 화면 번들에는 오피스 코드가 없다", async () => {
+  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+  const indexHtml = readFileSync(`${dist}index.html`, "utf8");
+  expect(indexHtml).not.toContain("office");
+  const referenced = [...indexHtml.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]);
+  expect(referenced.length).toBeGreaterThan(0);
+  for (const file of referenced) {
+    expect(readFileSync(`${dist}assets/${file}`, "utf8")).not.toContain("/api/office/state");
+  }
+  // 오피스 chunk는 따로 존재한다.
+  expect(readdirSync(`${dist}assets`).some((file) => file.startsWith("office-") && file.endsWith(".js"))).toBe(true);
+});
