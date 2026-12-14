@@ -80,7 +80,7 @@
 | 공개 기록 | 29 (published 27 · approved 2) |
 | 선언된 관계 | 38 |
 | 공개 용어 | 4 |
-| 아키텍처 결정 기록(ADR) | 11 |
+| 아키텍처 결정 기록(ADR) | 14 |
 | 거버넌스 정책 문서 | 7 |
 | 런북 | 5 |
 | 자동화 스크립트 | 12 |
@@ -169,5 +169,8 @@ scripts/              저장소 수준 검증 도구
 | [0009](docs/adr/0009-public-glossary-nodes.md) | 승인된 공개 용어 node와 본문 용어 표시 |
 | [0010](docs/adr/0010-label-approval-evidence.md) | 라벨로 표시한 사람의 승인을 기계가 받아 적는다 |
 | [0011](docs/adr/0011-automatic-done-notes.md) | 병합된 PR은 #DONE에 자동으로 기록한다 |
+| [0012](docs/adr/0012-project-nodes.md) | 공개 프로젝트 노드 |
+| [0013](docs/adr/0013-project-nodes-in-knowledge-map.md) | 지식 지도에 프로젝트 노드 추가 |
+| [0014](docs/adr/0014-private-cyber-office.md) | 소유자 전용 사이버 오피스는 접근 통제를 edge에 둔다 (제안) |
 
 거버넌스 정책은 [`docs/governance/`](docs/governance/)에, 배포 절차는 [Cloudflare Worker 배포 Runbook](docs/runbooks/cloudflare-worker-deploy.md)에, 매일 초안을 준비하는 에이전트의 규칙은 [정원사 Runbook](docs/runbooks/garden-daily-agent.md)에 있습니다. Worker 이름은 `ccdos`입니다.

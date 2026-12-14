@@ -1,0 +1,277 @@
+# 사이버 오피스 설계안
+
+**상태:** 설계 제안 — 구현은 Codex, 승인·배포·접근 설정은 사람
+**결정 기록:** [ADR-0014](../adr/0014-private-cyber-office.md)
+**시안 이미지:** [`docs/design-evidence/cyber-office-concept.jpg`](../design-evidence/cyber-office-concept.jpg)
+
+![사이버 오피스 시안 — 밤 시간대 아이소메트릭 사무실](../design-evidence/cyber-office-concept.jpg)
+
+## 1. 목적
+
+여러 저장소에서 동시에 진행되는 Pull Request를 "지금 누구 차례인가"로 한눈에 본다. 표 대신 작은 사무실을 두고, 역할마다 캐릭터를 앉혀 실제 GitHub 신호가 바뀔 때만 움직이게 한다.
+
+- 보는 사람: 소유자 1명 (소유자 결정, 11장)
+- 대상 프로젝트: ESops(`endoscopy-os`), CoriOps(`coriops-nexus`), BATONG(`clinic-msg`), openkiki(`ccdos`)
+- 하지 않는 것: 병합·승인·라벨 같은 쓰기 동작, 환자·직원·기관 데이터 표시, 공개 지식 지도와의 연결
+
+## 2. 결정 요약
+
+| 항목 | 결정 |
+| --- | --- |
+| 입장 | `/office`, Cloudflare Access 이메일 일회용 PIN (소유자 이메일만 허용) |
+| 데이터 | Worker `/api/office/state` — JWT 재검증 후 GitHub REST를 읽기 전용 token으로 조회 |
+| 실시간 | 브라우저 30초 폴링, Worker 30초 캐시. 이전 상태와 비교해 사건(event)을 만들고 그 사건이 애니메이션을 움직인다 |
+| 렌더링 | three.js `OrthographicCamera` 아이소메트릭, 코드로 만든 low-poly 도형. 외부 모델·이미지·CDN 없음 |
+| 조작 | 보기 전용. 캐릭터를 누르면 해당 PR 목록과 GitHub 링크 |
+| 접근성 | `prefers-reduced-motion`이면 정지 화면, 같은 정보를 목록 보기로 제공 |
+| 공개 범위 | 내비게이션·사이트맵·지식 지도 제외, `noindex`, 번들 분리 |
+
+## 3. 보안 설계
+
+### 3.1 왜 "비밀 링크 + 비밀번호"를 화면에서 하면 안 되는가
+
+이 저장소와 배포 번들은 공개다. 경로 이름과 화면 코드는 누구나 읽는다. 브라우저에서 비밀번호를 비교하면 비교 코드가 번들에 들어가고, 화면에 띄울 데이터도 이미 내려온 뒤다. **보호 대상은 화면이 아니라 데이터**이므로 문은 서버 쪽에 있어야 한다.
+
+### 3.2 선택지
+
+| 선택지 | 방식 | 판단 |
+| --- | --- | --- |
+| A. 클라이언트 비밀번호 | 번들 안에서 해시 비교 | **채택 안 함** — 보호가 되지 않음 |
+| B. Worker Basic Auth | 비밀번호를 Worker secret으로, `/office*`·`/api/office/*`를 Worker가 막음 | 예비안 — 대입 방어·세션·로그아웃을 직접 만들어야 함 |
+| C. Cloudflare Access | 사이트 앞단에서 이메일 PIN, Worker가 JWT 재검증 | **채택** — 저장소에 비밀번호 없음, 로그인 관리를 Cloudflare가 맡음 |
+
+소유자가 말한 "비밀번호로 입장"은 C에서 **메일로 받는 6자리 PIN**이 된다. 소유자는 이 방식으로 정했다(2026-12-14). B는 Access를 쓸 수 없게 될 때만 쓰며, 그 경우 rate limit(분당 5회)과 실패 기록을 함께 구현한다.
+
+### 3.3 이중 확인
+
+```mermaid
+sequenceDiagram
+  participant B as 브라우저
+  participant A as Cloudflare Access
+  participant W as Worker (ccdos)
+  participant G as GitHub REST
+  B->>A: GET /office
+  A-->>B: 이메일 PIN 로그인 (소유자 이메일만)
+  A->>W: 요청 + Cf-Access-Jwt-Assertion
+  W-->>B: /office 화면 번들
+  B->>A: GET /api/office/state (30초마다)
+  A->>W: 요청 + JWT
+  W->>W: JWT 서명·aud·만료 검증 (실패 → 401, 데이터 없음)
+  W->>G: 읽기 전용 token으로 조회 (캐시 30초, ETag)
+  G-->>W: PR·check 정보
+  W-->>B: 허용 필드만 담은 state JSON
+```
+
+- Worker 검증은 `*.workers.dev`처럼 Access를 거치지 않는 주소로 들어오는 경우를 막는다. JWT가 없거나 틀리면 화면 번들은 받아도 데이터는 받지 못한다.
+- JWT 검증은 WebCrypto(RS256)와 Access 공개키(`https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`)로 한다. 새 라이브러리를 넣지 않는다. 공개키는 1시간 캐시한다.
+- GitHub token은 fine-grained, 대상 저장소 4개에 한정, 권한은 `Pull requests: Read`·`Checks: Read`·`Metadata: Read`만 준다.
+- 응답 헤더: `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`.
+
+### 3.4 데이터 최소화
+
+state JSON에는 아래 허용 필드만 넣는다. PR 본문·코멘트 원문·파일 diff·작성자 이메일은 넣지 않는다.
+
+```json
+{
+  "generatedAt": "2026-12-14T12:40:00Z",
+  "projects": [
+    { "key": "esops", "name": "ESops", "color": "#2A9D8F", "openPrs": 2 }
+  ],
+  "prs": [
+    {
+      "project": "esops",
+      "number": 4,
+      "title": "합성 예시 — 범위 문서 정리",
+      "url": "https://github.com/<owner>/<repo>/pull/4",
+      "draft": true,
+      "authorKind": "claude",
+      "ci": "failure",
+      "mergeable": "clean",
+      "verdict": "READY_FOR_HUMAN",
+      "ageDays": 3,
+      "owner": "boss"
+    }
+  ]
+}
+```
+
+`owner`(다음 차례)는 Worker가 정한다. 규칙은 이미 쓰고 있는 관제실 수집 규칙과 같다.
+
+| 조건 (위에서부터 먼저 맞는 것) | 다음 차례 |
+| --- | --- |
+| 충돌 또는 CI 실패 | 작성자 쪽 — Codex면 사원, 그 외 팀장 |
+| Codex PR인데 Claude 판정 코멘트 없음 | 팀장(Claude) |
+| 마지막 판정이 `CHANGES_REQUESTED` | 사원(Codex) |
+| CI 진행 중 | 실장(자동화) |
+| 그 밖 (`READY_FOR_HUMAN` 포함) | 사장(사람) |
+| 14일 이상 변화 없음 | 사장 + "N일 멈춤 · 병합 또는 닫기 결정" 표시 |
+
+### 3.5 호출 예산
+
+- 저장소 4개 × (open PR 목록 1 + PR별 check 1 + 최근 코멘트 1). PR 15개 기준 1회 갱신에 약 50회.
+- Worker 캐시 30초와 ETag 조건부 요청(304는 rate limit을 소모하지 않음)으로 실제 호출은 시간당 수백 회 수준. GitHub 한도 5,000회/시간의 10% 이내를 목표로 한다.
+- 브라우저 탭이 숨겨지면(`visibilitychange`) 폴링을 멈춘다.
+
+## 4. 사건(event) 만들기
+
+브라우저는 직전 state와 새 state를 비교해 사건 큐를 만들고, 애니메이션은 큐에서 하나씩 꺼내 재생한다. 처음 입장할 때는 사건을 만들지 않고 현재 자세만 잡는다.
+
+| 비교 결과 | 사건 | 화면 |
+| --- | --- | --- |
+| 새 PR 등장 | `pr_opened` | 해당 프로젝트 사원 책상에 서류가 올라옴 |
+| CI 진행 → 성공 | `ci_passed` | 서버 랙 초록 불, 실장이 엄지 |
+| CI 진행 → 실패 | `ci_failed` | 서버 랙 빨간 불, 작성자 쪽 캐릭터 머리 위 "!" |
+| 판정 코멘트 추가 | `reviewed` | 팀장이 사원 책상으로 걸어가 쪽지를 놓고 돌아옴 |
+| `owner`가 사장으로 바뀜 | `needs_human` | 서류가 사장 결재함으로 이동, 결재 숫자 +1 |
+| PR 병합 | `merged` | 도장 → #DONE 보드에 쪽지가 붙음 |
+| PR 닫힘(병합 아님) | `closed` | 서류가 파쇄기로 |
+| 14일 정체 | `stale` | 서류에 먼지, 회의 탁자에 "결정 대기" 포스트잇 |
+
+사건은 화면 오른쪽 "방금 일어난 일" 목록에도 시간과 함께 남는다. 목록은 브라우저 메모리에만 있고 저장하지 않는다.
+
+## 5. 공간 구성
+
+시안 이미지를 기준으로 한 방 하나, 구역은 아래와 같다.
+
+| 구역 | 놓인 것 | 의미 |
+| --- | --- | --- |
+| 사원 책상 ×3 | 모니터, 프로젝트 깃발(ESops 청록 `#2A9D8F`, CoriOps 초록 `#3C8D5A`, BATONG 주황 `#E07A3F`) | 프로젝트별 구현 작업 |
+| 팀장 책상 | 듀얼 모니터, 클립보드 | 리뷰·설계 게이트 |
+| 사장 책상 | 결재함 3단, 스탠드 | 사람의 승인·병합 판단 |
+| 서버 랙 | LED 줄 | CI·자동화 상태 |
+| 회의 탁자 | 포스트잇 | 사람이 정할 QUESTION, 정체 PR |
+| #DONE 보드 | 코르크 보드 쪽지 | 최근 병합 |
+| 창문 | 도시 실루엣, 하늘 | 한국 시간에 따라 아침·낮·저녁·밤 |
+| 화분 선반 | 화분, 물뿌리개 | 정원사(공개 기록 초안 에이전트) 자리 |
+
+openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 표시한다. 프로젝트가 늘면 사원 책상을 한 줄 추가한다(최대 6).
+
+## 6. 캐릭터
+
+머리가 큰 2.5등신, 둥근 몸통, 점 눈과 볼 터치. 얼굴 표정 대신 자세와 소품으로 상태를 보여 준다. 실존 인물을 닮게 만들지 않는다.
+
+| 역할 | 실제 주체 | 생김새 | 평소 동작 | 바쁠 때 |
+| --- | --- | --- | --- | --- |
+| 사장 | 소유자(사람) | 테라코타 니트, 머그컵 | 서류 넘기기 | 결재 숫자 배지가 커지고 머리 위 말풍선 "결재 N건" |
+| 팀장 · Claude | Claude 세션 | 둥근 안경, 클립보드 | 자리에서 메모 | 사원 책상으로 걸어감 |
+| 사원 · Codex ×3 | Codex 세션 | 프로젝트 색 상의 | 타이핑 | 빠른 타이핑, 모니터에 코드 줄 흐름 |
+| 실장 · 자동화 | CI·예약 작업 | 작은 로봇, 초록 눈 | 둥실 떠 있음 | 서버 랙 앞으로 이동, 눈 색이 CI 결과 |
+| 정원사 | 공개 기록 초안 에이전트 | 밀짚모자, 물뿌리개 | 화분에 물 주기 | 새 초안 PR이 있으면 서류를 들고 사장에게 |
+
+캐릭터 이름표는 역할과 프로젝트만 쓴다(예: "사원 · CoriOps"). 사람 이름은 쓰지 않는다.
+
+## 7. 애니메이션 규칙
+
+- **신호가 있을 때만 크게 움직인다.** 평소에는 2~4초 주기의 작은 동작(숨쉬기, 깜빡임)만.
+- 한 번에 사건 하나. 큐가 길면 3개까지만 재생하고 나머지는 목록에만 남긴다.
+- 이동은 책상 사이 고정 경로(격자 칸 단위)로만 하고, 걷기 1.2초 이내.
+- 숫자는 애니메이션이 끝난 뒤에 바뀐다. 숫자와 말풍선이 서로 다른 값을 보여 주는 순간을 만들지 않는다.
+- `prefers-reduced-motion: reduce`이면 이동·흔들림을 끄고 자세와 숫자만 바꾼다.
+- 탭이 숨겨진 동안 쌓인 사건은 돌아왔을 때 한 줄 요약("자리를 비운 동안 3건")으로 보여 준다.
+
+## 8. 분위기
+
+| 한국 시간 | 창밖 | 실내 조명 |
+| --- | --- | --- |
+| 06–09 | 옅은 주황 하늘 | 창가 쪽 밝게 |
+| 09–17 | 푸른 하늘, 구름 천천히 | 전체 고르게 |
+| 17–20 | 노을 | 따뜻한 색 온도 |
+| 20–06 | 밤, 도시 불빛, 달 | 스탠드와 모니터 불빛 위주, 서버 LED 강조 |
+
+- 팔레트: 공개 사이트의 플라스터 `#F4EDE3`·테라코타 계열을 바닥과 벽에, 밤에는 배경 `#161B27`.
+- 글꼴: 공개 사이트와 같은 IBM Plex Sans KR.
+- 소리는 없다(소유자 결정, 11장).
+
+## 9. 화면과 상호작용
+
+- **데스크톱:** 왼쪽 사무실, 오른쪽 380px 패널(선택한 캐릭터의 PR 목록, "방금 일어난 일"). 상단 칩에 역할별 숫자.
+- **모바일(폭 720px 미만):** 사무실을 위, 패널을 아래 시트로. 두 손가락 확대·이동은 지식 지도와 같은 방식.
+- 캐릭터·책상을 누르면 패널이 그 역할의 PR로 바뀐다. PR 항목은 GitHub로 가는 링크 하나뿐이다.
+- 목록 보기 버튼: 사무실 없이 역할별 표. 스크린 리더는 이 목록을 읽는다.
+- 마지막 갱신 시각과 "30초마다 갱신 · 읽기 전용"을 항상 보인다. 갱신 실패 시 화면을 지우지 않고 "마지막 성공 HH:MM" 경고만 띄운다.
+
+## 10. 구현 단계 (Codex 작업지시서)
+
+각 단계는 별도 `codex/*` 브랜치·PR이다. Claude가 리뷰 라운드를 돌리고, 병합은 사람이 한다.
+
+### 단계 1 — 문(gate)과 데이터
+
+- `site/src/office/access.ts`: Access JWT 검증 (WebCrypto RS256, JWKS 1시간 캐시, `aud`·`exp`·`iss` 확인).
+- `site/src/office/state.ts`: GitHub REST 조회, 허용 필드 변환, `owner` 규칙, 30초 캐시·ETag.
+- `worker.ts`: `/api/office/state` 라우팅. 그 외 `/api/office/*`는 404.
+- `wrangler.jsonc`: `secrets.required`에 `OFFICE_GITHUB_TOKEN`, `vars`에 `OFFICE_ACCESS_AUD`·`OFFICE_ACCESS_TEAM_DOMAIN`·`OFFICE_REPOS`.
+
+수용 기준
+
+- JWT 없음·서명 틀림·`aud` 다름·만료 → 모두 `401`, 본문에 PR 정보 없음 (단위 테스트)
+- 허용 필드 외 키가 응답에 없음 (스냅샷 테스트, 합성 GitHub 응답 사용)
+- `owner` 규칙 표의 6개 경우 각각 테스트
+- 응답 헤더 `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`
+- 기존 `npm run build`·테스트 통과, 공개 `/api/answer` 동작 변화 없음
+
+### 단계 2 — 정지 화면
+
+- `/office` 라우트, 별도 chunk로 lazy-load (`import()`), 공개 내비게이션·사이트맵·지식 지도에 없음.
+- 사무실 장면(방·가구·캐릭터)을 코드로 생성. 시안 이미지의 구도와 색을 따른다.
+- 패널, 상단 칩, 목록 보기, 갱신 시각.
+
+수용 기준
+
+- 공개 첫 화면 번들 크기 변화 없음 (빌드 결과 비교)
+- 데이터 `401`이면 사무실 대신 "입장 권한이 없습니다"만 표시
+- Playwright: 데스크톱 1440×900, 모바일 390×844에서 가로 스크롤 없음, 캐릭터 클릭 시 패널 변경
+- `<meta name="robots" content="noindex">` 존재
+
+### 단계 3 — 사건과 애니메이션
+
+- state 비교 → 사건 큐, 7장 규칙대로 재생.
+- 한국 시간 조명 4단계.
+- `prefers-reduced-motion`, 탭 숨김 시 폴링 중지.
+
+수용 기준
+
+- 사건 생성 함수 단위 테스트: 4장 표의 8개 경우
+- 처음 입장 시 사건 0개
+- reduced-motion 에뮬레이션에서 위치 이동 없음
+
+## 11. 결정과 남은 질문
+
+소유자 결정 (2026-12-14)
+
+| 항목 | 결정 |
+| --- | --- |
+| 입장 방식 | 이메일 일회용 PIN (Cloudflare Access) |
+| 들어올 수 있는 사람 | 소유자만 |
+| 소리 | 없음 |
+
+남은 질문 (정하기 전까지 권장안으로 구현)
+
+| QUESTION | 선택지 | 권장 |
+| --- | --- | --- |
+| 사건 기록 보존 | ① 브라우저 메모리만 ② 하루치 Worker 저장 | ① |
+| 대상 저장소 | 4개 고정 또는 변수로 추가 가능 | 변수 `OFFICE_REPOS` |
+
+## 12. 사람이 할 일 (설정)
+
+1. Cloudflare Zero Trust → Access → Applications → Self-hosted: 도메인의 `/office`와 `/api/office/*` 두 경로. 정책 Allow, Include: Emails = 소유자 이메일. 로그인 방법 One-time PIN.
+2. 생성된 Application Audience(AUD) 값과 팀 도메인을 `wrangler.jsonc` vars에 넣는 PR을 Codex에게 요청(둘 다 비밀 아님).
+3. GitHub → Fine-grained token: 대상 저장소 4개만, `Pull requests`·`Checks`·`Metadata` 읽기. 만료 90일.
+4. `npx wrangler secret put OFFICE_GITHUB_TOKEN` (값은 채팅·PR·커밋에 붙여 넣지 않는다).
+5. 배포 뒤 시크릿 창에서 `/office` → PIN 요구, `*.workers.dev/api/office/state` → `401` 확인.
+
+## 13. 위험
+
+| 위험 | 대응 |
+| --- | --- |
+| Access 정책 누락 상태로 배포 | Worker JWT 검증이 데이터 응답을 막음 (단계 1 수용 기준) |
+| token 유출 | 읽기 전용·저장소 4개 한정·90일 만료, secret으로만 보관 |
+| 비공개 PR 제목에 민감한 말 | 대상 저장소 규칙상 실데이터 금지. 오피스는 본문·코멘트 원문을 가져오지 않음 |
+| 공개 번들 비대화 | `/office` chunk 분리, 첫 화면 번들 크기 비교를 수용 기준에 넣음 |
+| 애니메이션이 정보를 가림 | 숫자·목록이 항상 보이고, 목록 보기와 reduced-motion 제공 |
+| GitHub 한도 소진 | 30초 캐시 + ETag, 탭 숨김 시 폴링 중지 |
+
+## 14. 나중에
+
+- GitHub webhook → Durable Object → SSE로 30초 지연을 수 초로 줄이기 (실측 필요 시 별도 ADR)
+- 프로젝트별 방(층) 분리
+- 정원사 초안 PR 수와 공개 노트 승인 대기 수 표시
