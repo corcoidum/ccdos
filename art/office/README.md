@@ -1,8 +1,8 @@
-# 사이버 오피스 7a 렌더
+# 사이버 오피스 7a·7b 렌더
 
-선정된 점토풍 사무실을 `render.py`에서 기본 메시와 절차 재질로 구성한다. 외부 모델·폰트·이미지·상태 데이터는 읽지 않는다. 시계에는 눈금만 있다. 직원과 동적 표시는 웹 화면의 SVG다.
+점토풍 사무실은 `render.py`, 직원은 `staff.py`에서 기본 메시와 절차 재질로 구성한다. 외부 모델·폰트·이미지·상태 데이터는 읽지 않는다. 시계에는 눈금만 있다. 이름표·말풍선 등 동적 표시는 웹 화면의 SVG다.
 
-## 재현
+## 배경과 앞가림 재현 (7a)
 
 저장소 루트에서 실행한다. 확인한 환경은 Blender 5.3.0, Node.js와 `site/package-lock.json`의 sharp 0.34.5다. sharp는 기존 개발 도구가 설치한 패키지로, 웹 번들에서 사용하지 않는다.
 
@@ -22,6 +22,35 @@ git status --short site/src/office/art
 - 내보내기는 낮·저녁 좌표 일치, RGBA 크기, 창 12칸과 주요 가림 지점, 조명 간 알파 일치, 파일별 용량을 검사한 뒤 `site/src/office/art/`의 WebP 8개와 `office-anchors.json`을 갱신한다.
 - 색과 압축 크기는 Blender·코덱 버전에 따라 달라질 수 있다. 2배는 원본, 1배는 같은 PNG의 Lanczos2 축소본이다. WebP 품질은 94부터 2씩 낮춰 2배 400,000바이트, 1배 150,000바이트 이하로 맞춘다. 알파 품질은 100이다.
 
+## 직원 재현 (7b)
+
+위와 같은 `BLENDER`, `OUT`과 `site`의 sharp를 사용한다. 직원만 다시 만들 때는 배경 렌더를 생략할 수 있다.
+
+```sh
+for phase in day evening; do
+  "$BLENDER" -b -t 7 --factory-startup -noaudio --python-exit-code 1 \
+    -P art/office/render.py -- "$phase" "$OUT" --sprites || break
+done
+node art/office/export.cjs "$OUT" --sprites
+```
+
+Windows에서는 별도 가상환경의 Python 3.13과 `bpy==5.3.0`으로도 렌더할 수 있다. 아래는 PowerShell에서 확인한 경로다. 가상환경과 중간 PNG는 저장소 밖에 둔다.
+
+```powershell
+$outDir = Join-Path $env:TEMP ("office-" + [guid]::NewGuid())
+python -m venv "$outDir\venv"
+$python = "$outDir\venv\Scripts\python.exe"
+& $python -m pip install bpy==5.3.0
+& $python art/office/render.py -- day $outDir --sprites
+& $python art/office/render.py -- evening $outDir --sprites
+node art/office/export.cjs $outDir --sprites
+```
+
+- `seat_at()`이 기록한 각 자리의 3D 위치에서 7a의 카메라 방향·픽셀 크기와 낮·저녁 조명을 유지한다. 방의 메시를 뺀 뒤 인형 하나씩 투명 배경으로 렌더한다. 저녁에는 방의 반사광이 빠지는 만큼 노출을 0.65 EV 높인다.
+- [sprites.json](sprites.json)의 공통 프레임은 2배 152×192px, 왼쪽 위부터 발 중앙까지 (76, 168)px다. 화면에서는 크기와 오프셋을 모두 2로 나눠 1배 좌표에 맞춘다.
+- 사장·팀장·사원 셋은 무릎을 굽혀 앉고, 기획 비서·정원사·실장 로봇은 선다. `staff-0..2`는 사원의 옷 색을 구별하는 키다. 프로젝트 순서가 바뀌어도 해당 프로젝트의 색으로 고른다.
+- 내보내기는 RGBA 크기, 가장자리 잘림, 빈 프레임, 역할·조명별 표정 중복과 총량 600,000바이트를 검사하고 `site/src/office/art/office-sprite-{역할}-{표정}-{조명}.webp` 64장을 갱신한다. WebP 품질은 94, 알파 품질은 100이다.
+
 ## 카메라와 레이어
 
 - 620 × 500, 벽 230. 1단위는 1cm다. 정투영 카메라 방향은 (−1, 1, −1)이며 바닥 축의 화면 기울기는 ±30°다. 2020 × 1580 RGBA, Cycles 24 samples, denoise, AgX High Contrast, 재질 난수 seed 17을 쓴다.
@@ -35,7 +64,7 @@ cd site
 npm run typecheck
 npm run build
 npx playwright test --trace off
-# 합성 장면의 증거 JPG 3장을 다시 만들 때만 실행
+# 7b 합성 장면의 증거 JPG 3장을 다시 만들 때만 실행
 OFFICE_EVIDENCE=1 npx playwright test tests/office-page.spec.ts --trace off
 ```
 

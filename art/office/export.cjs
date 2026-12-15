@@ -24,7 +24,41 @@ async function encode(name, scale) {
   throw new Error(`${name} @${scale}x exceeds ${limit} bytes`);
 }
 
-async function main() {
+async function sprites() {
+  const { frame, roles, moods } = require("./sprites.json");
+  const { width, height, footX, footY } = frame;
+  assert(width <= 160 && height <= 220 && footX > 0 && footX < width && footY > 0 && footY < height);
+  const files = new Map();
+  let total = 0;
+  for (const role of Object.keys(roles)) {
+    for (const phase of ["day", "evening"]) {
+      const frames = [];
+      for (const mood of moods) {
+        const name = `office-sprite-${role}-${mood}-${phase}`;
+        const input = sharp(path.join(source, name + ".png"));
+        const meta = await input.metadata();
+        assert(meta.width === width && meta.height === height && meta.hasAlpha, name);
+        const webp = await input.webp({ quality: 94, alphaQuality: 100, effort: 6, smartSubsample: true }).toBuffer();
+        const alpha = await sharp(webp).extractChannel(3).raw().toBuffer();
+        assert(alpha.includes(255), `${name} 빈 프레임`);
+        const clipped = alpha.some((a, i) => {
+          const edge = i < width || i >= alpha.length - width || i % width === 0 || i % width === width - 1;
+          return edge && a > 0;
+        });
+        assert(!clipped, `${name} 프레임 경계에서 잘림`);
+        assert(!frames.some((prev) => prev.equals(webp)), `${name} 중복 표정`);
+        frames.push(webp);
+        files.set(name, webp);
+        total += webp.length;
+      }
+    }
+  }
+  assert(total <= 600000, `${total} bytes exceeds sprite budget`);
+  for (const [name, data] of files) fs.writeFileSync(path.join(dest, name + ".webp"), data);
+  console.log(files.size, "sprites,", total, "bytes");
+}
+
+async function room() {
   const anchors = readAnchors("day");
   assert.deepEqual(anchors, readAnchors("evening"));
   const files = new Map();
@@ -64,6 +98,7 @@ async function main() {
   fs.writeFileSync(path.join(dest, "office-anchors.json"), JSON.stringify(anchors, null, 2) + "\n");
 }
 
+const main = process.argv.includes("--sprites") ? sprites : room;
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
