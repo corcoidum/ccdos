@@ -21,6 +21,7 @@ export const ANCHORS = {
   flags: [positions["flag-0"], positions["flag-1"], positions["flag-2"]],
   sticky: positions.sticky,
   coffee: positions.coffee,
+  coffeeStop: positions["coffee-stop"],
   board: face(positions["done-board"]),
   leds: positions["server-led"],
   window: face(positions.window),

@@ -41,7 +41,7 @@ function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function el(tag: string, attrs: Attrs = {}, children: (SVGElement | null)[] = []): SVGElement {
+export function el(tag: string, attrs: Attrs = {}, children: (SVGElement | null)[] = []): SVGElement {
   const node = document.createElementNS(SVG_NS, tag) as SVGElement;
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   for (const child of children) if (child) node.append(child);
@@ -426,7 +426,7 @@ function figure(state: OfficeState, actor: Actor, phase: DayPhase, mood: Mood, r
   }
   const { width, height, footX, footY, href } = sprite;
   const image = el("image", {
-    class: "office-sprite", x: x - footX, y: y - footY, width, height, "aria-hidden": "true",
+    class: "office-sprite", "data-role": sprite.role, x: x - footX, y: y - footY, width, height, "aria-hidden": "true",
   });
   // 한 인형의 파일이 없어도 자리·포커스·나머지 방은 그대로 둔다.
   image.addEventListener("error", fallback, { once: true });

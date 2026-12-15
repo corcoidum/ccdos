@@ -1,6 +1,7 @@
 // 사이버 오피스 화면 (ADR-0014, 설계 문서 9장). 읽기 전용: PR 링크 말고는 아무것도 바꾸지 않는다.
 import "./office.css";
 import { ANCHORS } from "./anchors";
+import { coffeeBreaks } from "./coffee-breaks";
 import { createJazzPlayer } from "./jazz";
 import { HOME, MAX_ZOOM, clampCamera, panBy, pinchCamera, viewBoxAttr, viewBoxOf, zoomAt, type Camera, type Pinch } from "./camera";
 import { LOG_LIMIT, PLAY_LIMIT, deriveEvents, phaseOf, type OfficeEvent } from "./events";
@@ -240,8 +241,16 @@ function message(title: string, body: string): HTMLElement {
   return h("div", { class: "office-message", role: "alert" }, [h("h1", {}, [title]), h("p", {}, [body])]);
 }
 
+let breaks: ReturnType<typeof coffeeBreaks>;
+
 function render(root: HTMLElement): void {
-  const focusedKey = (document.activeElement as Element | null)?.getAttribute?.("data-select") ?? null;
+  const focus = document.activeElement?.getAttribute("data-select");
+  draw(root);
+  breaks.sync();
+  if (focus) root.querySelector<SVGElement>(`[data-select="${CSS.escape(focus)}"]`)?.focus();
+}
+
+function draw(root: HTMLElement): void {
   const coffeeFocused = document.activeElement?.matches(".office-coffee");
   const jazzFocus = jazz.element.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   root.replaceChildren();
@@ -282,7 +291,6 @@ function render(root: HTMLElement): void {
   root.append(h("div", { class: "office-layout" }, [scene, panel(state)]));
   setCamera(root, app.camera);
   if (coffeeFocused) coffee.focus({ preventScroll: true });
-  if (focusedKey) (root.querySelector(`[data-select="${CSS.escape(focusedKey)}"]`) as SVGElement | null)?.focus();
 }
 
 // 원인을 짐작할 수 있게 상태 코드만 보여 준다. 응답 본문 원문은 쓰지 않는다.
@@ -313,7 +321,8 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
   const actor = (key: string) => svg.querySelector<SVGGElement>(`[data-select="${CSS.escape(key)}"]`);
   const marks: [Element, string][] = [];
   const mark = (node: Element | null, name: string) => {
-    if (!node) return;
+    // 이동 중인 인형의 위치는 휴식 동작이 관리한다. 사건 기록과 숫자는 항상 갱신한다.
+    if (!node || node.hasAttribute("data-break")) return;
     node.classList.add(name);
     marks.push([node, name]);
     // 인물과 앞가림 위의 이름표·느낌표가 한 동작으로 보이게 한다.
@@ -586,6 +595,7 @@ function select(root: HTMLElement, key: string): void {
 }
 
 export function startOffice(root: HTMLElement): void {
+  breaks = coffeeBreaks(root);
   const camera = attachCamera(root);
   let resizePending = false;
   window.addEventListener("resize", () => {

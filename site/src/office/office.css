@@ -185,8 +185,23 @@ body {
   touch-action: pan-y;
 }
 
-/* 창가를 보는 동안 업무 표시는 잠시 접는다. 일반 확대·이동 시 바로 복원한다. */
-.office-stage.is-coffee [data-render="3d"] :is(.office-actor, .office-captions, .office-indicators) {
+/* 이동 중에는 발과 그림자, 선택 영역이 인형을 따라간다. */
+.office-captions .is-obscuring {
+  visibility: hidden;
+}
+
+.office-actor[data-break] .office-figure {
+  display: none;
+}
+
+.office-actor[data-break] .office-hit {
+  rx: 22px;
+  ry: 38px;
+  transform: translateY(-32px);
+}
+
+/* 창가에서는 커피를 마시러 오는 직원만 보인다. */
+.office-stage.is-coffee [data-render="3d"] :is(.office-actor:not([data-break]), .office-captions, .office-indicators) {
   display: none;
 }
 
@@ -470,7 +485,7 @@ body {
     transform-origin: 50% 100%;
   }
 
-  /* 사건 재생(1.2초). 위치 이동은 팀장 걷기 하나뿐이고 정해진 길만 간다. */
+  /* 사건 재생(1.2초). 커피 휴식 중인 직원은 업무 이동을 겹쳐 재생하지 않는다. */
   .office-actor.is-walk,
   .office-captions .is-walk {
     animation: office-walk 1.2s ease-in-out;

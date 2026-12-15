@@ -305,6 +305,141 @@ test("커피 코너에서는 화면 갱신 뒤에도 업무 표시를 접어 두
   await expect(page.locator(".office-indicators")).toBeVisible();
 });
 
+async function waitForCoffee(page: Page) {
+  await page.clock.install({ time: new Date("2026-12-15T03:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-15T03:00:01Z"));
+  await openOffice(page);
+  await expect(page.locator(".office-bg")).toBeVisible();
+  await page.clock.fastForward(20_100);
+}
+
+test("직원이 일어나 걸어가 잔을 들고, 클릭과 상태 갱신 뒤에도 자기 자리로 돌아온다", async ({ page }) => {
+  const sheets: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("office-break-")) sheets.push(request.url());
+  });
+  await waitForCoffee(page);
+  const actor = page.locator('[data-select="staff:batong"]');
+  const moving = page.locator("[data-break]");
+  await expect(actor).toHaveAttribute("data-break", "stand");
+  await expect(moving).toHaveCount(1);
+  await expect(actor.locator(".office-figure")).toBeHidden();
+  const hit = actor.locator(".office-hit");
+  const home = await hit.boundingBox();
+  await page.clock.fastForward(3400);
+  await expect(actor).toHaveAttribute("data-break", "walk");
+  expect((await hit.boundingBox())!.x).toBeGreaterThan(home!.x);
+  await actor.press("Enter");
+  await expect(page.locator("#office-panel-title")).toHaveText("사원 · BATONG");
+  await expect(actor).toBeFocused();
+  await expect(actor).toHaveAttribute("data-break", "walk");
+  await page.clock.fastForward(5600);
+  await expect(actor).toHaveAttribute("data-break", "sip");
+  await expect(actor.locator(".office-break")).toHaveAttribute("viewBox", "1288 1456 184 208");
+  await expect(page.locator(".office-steam")).toBeHidden();
+  await page.getByRole("button", { name: "커피 한잔", exact: true }).click();
+  await expect(actor).toBeVisible();
+  if (process.env.OFFICE_EVIDENCE === "break") {
+    await page.locator(".office-bg").evaluate((node) => (node as SVGImageElement).decode());
+    await page.locator(".office-scene").screenshot({
+      path: fileURLToPath(new URL("../../docs/design-evidence/cyber-office-coffee-sip.jpg", import.meta.url)), quality: 93,
+    });
+  }
+  const refreshed = page.waitForResponse("**/api/office/state");
+  await page.clock.fastForward(1750);
+  await refreshed;
+  await expect(actor).toHaveAttribute("data-break", "place");
+  await page.getByRole("button", { name: "전체 보기", exact: true }).click();
+  await page.clock.fastForward(3500);
+  await expect(actor).toHaveAttribute("data-break", "back");
+  await expect(page.locator(".office-steam")).toBeVisible();
+  await page.clock.fastForward(5700);
+  await expect(moving).toHaveCount(0);
+  await expect(actor).not.toHaveAttribute("transform", /./);
+  await expect(actor.locator(".office-sprite")).toBeVisible();
+  await expect(actor).toHaveAttribute("aria-pressed", "true");
+  expect(sheets).toHaveLength(1);
+  expect(sheets[0]).toContain("office-break-staff-2-day-");
+
+  // 가장 긴 대기 시간을 지나도 동시에 방문하는 직원은 한 명이다.
+  await page.clock.fastForward(151_000);
+  await expect(page.locator('[data-select="staff:coriops"]')).toHaveAttribute("data-break", "stand");
+  await expect(moving).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(moving).toHaveCount(0);
+  await expect(page.locator(".office-sprite:visible")).toHaveCount(8);
+});
+
+test("동작 로딩 중 장면이 갱신돼도 사원 세 명과 팀장이 한 명씩 왕복한다", async ({ page }) => {
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => { resume = resolve; });
+  const requested = page.waitForRequest("**/office-break-*.webp");
+  await page.route("**/office-break-*.webp", async (route) => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  await waitForCoffee(page);
+  await requested;
+  const refreshed = page.waitForResponse("**/api/office/state");
+  await page.clock.fastForward(10_000);
+  await refreshed;
+  await page.locator('[data-select="lead"]').press("Enter");
+  resume();
+  const moving = page.locator("[data-break]");
+  for (const [index, key] of ["staff:batong", "staff:coriops", "staff:esops", "lead"].entries()) {
+    if (index) await page.clock.fastForward(151_000);
+    await expect(moving).toHaveCount(1);
+    await expect(moving).toHaveAttribute("data-select", key);
+    await page.clock.fastForward([9000, 11000, 13000, 8300][index]);
+    await expect(moving).toHaveAttribute("data-break", "sip");
+    await page.clock.fastForward(16_000);
+    await expect(moving).toHaveCount(0);
+    await expect(page.locator(".office-break")).toHaveCount(0);
+    await expect(page.locator(".office-sprite:visible")).toHaveCount(8);
+  }
+});
+
+test("휴식 도중 목록으로 전환하면 잔과 자리를 복원하고 숨은 탭에서는 새로 출발하지 않는다", async ({ page }) => {
+  await waitForCoffee(page);
+  await expect(page.locator("[data-break]")).toHaveCount(1);
+  await page.clock.fastForward(9000);
+  await expect(page.locator(".office-steam")).toBeHidden();
+  await page.getByRole("button", { name: "목록 보기" }).click();
+  await page.getByRole("button", { name: "사무실 보기" }).click();
+  await expect(page.locator(".office-steam")).toBeVisible();
+  await expect(page.locator(".office-sprite:visible")).toHaveCount(8);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.clock.fastForward(23_000);
+  await expect(page.locator("[data-break]")).toHaveCount(0);
+});
+
+test("움직임 줄이기 설정에서는 휴식 타이머와 동작 이미지 요청이 없다", async ({ page }) => {
+  let requests = 0;
+  page.on("request", (request) => { if (request.url().includes("office-break-")) requests++; });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await waitForCoffee(page);
+  await page.clock.fastForward(180_000);
+  await expect(page.locator("[data-break]")).toHaveCount(0);
+  expect(requests).toBe(0);
+});
+
+test("휴식 동작 이미지가 없어도 기존 직원이 그대로 앉아 있고 선택할 수 있다", async ({ page }) => {
+  const failed = page.waitForResponse("**/office-break-*.webp");
+  await page.route("**/office-break-*.webp", (route) => route.fulfill({ status: 404 }));
+  await waitForCoffee(page);
+  expect((await failed).status()).toBe(404);
+  await page.clock.fastForward(5000);
+  await expect(page.locator("[data-break]")).toHaveCount(0);
+  const actor = page.locator('[data-select="staff:batong"]');
+  await expect(actor.locator(".office-sprite")).toBeVisible();
+  await actor.click();
+  await expect(actor).toHaveAttribute("aria-pressed", "true");
+});
+
 // 4단계: 확대·이동과 정원사 자리
 test("확대 버튼으로 커지고, 30초 갱신 뒤에도 확대가 유지되며, 원래 크기로 돌아간다", async ({ page }) => {
   await openOfficeSequence(page, [beforeReview, beforeReview]);

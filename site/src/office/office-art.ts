@@ -24,7 +24,7 @@ const sprites = import.meta.glob<string>("./art/office-sprite-*.webp", {
 });
 const staff = ["staff-0", "staff-1", "staff-2"] as const;
 
-function lightFor(phase?: string): keyof typeof ART {
+export function lightFor(phase?: string): keyof typeof ART {
   return phase === "night" || phase === "evening" ? "evening" : "day";
 }
 
@@ -39,7 +39,16 @@ export function spriteFor(state: OfficeState, selection: Selection, phase: DayPh
   }
   const href = sprites[`./art/office-sprite-${role}-${mood}-${lightFor(phase)}.webp`];
   if (!href) return null;
-  return { href, width: frame.width / 2, height: frame.height / 2, footX: frame.footX / 2, footY: frame.footY / 2 };
+  return { href, role, width: frame.width / 2, height: frame.height / 2, footX: frame.footX / 2, footY: frame.footY / 2 };
+}
+
+const breakArt = import.meta.glob<string>(["./art/office-break-*.webp", "./art/office-row-*.webp", "./art/office-saucer-*.webp"], {
+  eager: true, import: "default", query: "?no-inline",
+});
+
+export function coffeeArt(role: string, phase?: string) {
+  const url = (name: string) => breakArt[`./art/office-${name}-${lightFor(phase)}.webp`];
+  return { sheet: url(`break-${role}`), saucer: url("saucer"), row: url("row") };
 }
 
 // 실제 SVG 표시 폭을 읽을 수 있도록 DOM에 붙인 뒤, 확대 또는 리사이즈 때 호출한다.
