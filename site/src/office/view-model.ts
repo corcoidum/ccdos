@@ -1,5 +1,5 @@
 // 사이버 오피스 화면 모델. state JSON을 캐릭터·패널이 쓰는 값으로 바꾼다. DOM을 만지지 않는다.
-import type { CiState, OfficePr, OfficeProject, OfficeState, Owner } from "./state";
+import type { CiState, DayKind, OfficeDay, OfficeDayItem, OfficePr, OfficeProject, OfficeState, Owner } from "./state";
 import type { DayPhase } from "./events";
 
 export type Selection =
@@ -254,4 +254,64 @@ export function moodFor(state: OfficeState, selection: Selection, phase: DayPhas
   if (prs.some((pr) => pr.ci === "failure" || pr.mergeable === "conflict" || pr.stale)) return "worried";
   if (prs.length) return "calm";
   return phase === "night" ? "sleepy" : "happy";
+}
+
+// ---- 오늘 업무 일지 (설계 문서 10장 단계 8) ----
+
+export const DAY_KIND_LABEL: Record<DayKind, string> = {
+  opened: "새 PR",
+  merged: "병합",
+  closed: "닫힘",
+  reviewed_ready: "리뷰 통과",
+  reviewed_changes: "수정 요청",
+  plan_proposed: "기획 비서 제안",
+};
+
+// 일지 링크는 PR과 plan 이슈만 허용한다.
+export function safeDayUrl(url: string): string | null {
+  return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull|issues)\/\d+$/.test(url) ? url : null;
+}
+
+export function todayOf(state: OfficeState): OfficeDay | null {
+  return state.today ?? null;
+}
+
+export type DayTotals = { merged: number; opened: number; reviewed: number; plans: number; closed: number };
+
+export function dayTotals(day: OfficeDay | null): DayTotals {
+  const totals: DayTotals = { merged: 0, opened: 0, reviewed: 0, plans: 0, closed: 0 };
+  for (const item of day?.items ?? []) {
+    if (item.kind === "merged") totals.merged += 1;
+    else if (item.kind === "opened") totals.opened += 1;
+    else if (item.kind === "closed") totals.closed += 1;
+    else if (item.kind === "plan_proposed") totals.plans += 1;
+    else totals.reviewed += 1;
+  }
+  return totals;
+}
+
+// 한 줄 요약. 0인 항목은 뺀다.
+export function daySummary(day: OfficeDay | null): string {
+  if (!day) return "오늘 기록을 읽지 못했습니다";
+  const totals = dayTotals(day);
+  const parts = [
+    totals.merged ? `병합 ${totals.merged}` : "",
+    totals.opened ? `새 PR ${totals.opened}` : "",
+    totals.reviewed ? `리뷰 ${totals.reviewed}` : "",
+    totals.plans ? `제안 ${totals.plans}` : "",
+    totals.closed ? `닫힘 ${totals.closed}` : "",
+  ].filter(Boolean);
+  const body = parts.length ? parts.join(" · ") : "아직 기록이 없습니다";
+  return day.complete ? body : `${body} · 일부 기록을 읽지 못함`;
+}
+
+// 저녁·밤에는 같은 일지를 "마감 요약"으로 부른다.
+export function dayHeading(phase: DayPhase): string {
+  return phase === "evening" || phase === "night" ? "오늘 마감 요약" : "오늘 업무 일지";
+}
+
+export function dayItemText(state: OfficeState, item: OfficeDayItem): string {
+  const label = `${projectName(state, item.project)} #${item.number}`;
+  const title = item.title ? ` ${item.title}` : "";
+  return `${DAY_KIND_LABEL[item.kind]} · ${label}${title}`;
 }

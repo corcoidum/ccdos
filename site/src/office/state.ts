@@ -35,12 +35,29 @@ export type OfficePlan = { project: string; waiting: number; ready: number; last
 // plans가 null이면 이슈를 읽지 못했다(대개 token에 Issues 읽기 권한이 없음).
 export type OfficeRoutines = { lastReviewAt: string | null; plans: OfficePlan[] | null };
 
+// 오늘 업무 일지(설계 문서 10장 단계 8). 저장소를 새로 두지 않고 GitHub에 남은 시각에서 다시 만든다.
+// reviewed_*: 열린 Codex PR에 오늘 남은 팀장 판정. plan_proposed: 오늘 열린 plan 이슈(제목은 싣지 않는다).
+export type DayKind = "opened" | "merged" | "closed" | "reviewed_ready" | "reviewed_changes" | "plan_proposed";
+export type OfficeDayItem = {
+  kind: DayKind;
+  project: string;
+  number: number;
+  at: string;
+  title: string | null;
+  url: string;
+  authorKind: AuthorKind | null;
+};
+// date: 한국 날짜(YYYY-MM-DD). complete가 false면 일부 기록을 읽지 못해 빠졌을 수 있다.
+export type OfficeDay = { date: string; items: OfficeDayItem[]; complete: boolean };
+
 export type OfficeState = {
   generatedAt: string;
   partial: boolean; // 호출 예산을 넘어 일부 PR의 세부 상태를 못 읽었으면 true
   projects: OfficeProject[];
   prs: OfficePr[];
   routines: OfficeRoutines;
+  // 단계 8부터 서버는 늘 채운다. 화면은 이 필드가 없는 예전 응답도 그린다.
+  today?: OfficeDay;
 };
 
 export type RepoConfig = { key: string; owner: string; repo: string };
@@ -105,10 +122,73 @@ export function lastReviewAt(comments: IssueComment[]): string | null {
   return latest;
 }
 
+// 한국 시간(UTC+9, 서머타임 없음) 하루의 시작 시각(UTC ms)과 날짜 문자열
+const KST_OFFSET_MS = 9 * 3_600_000;
+export function kstDay(nowMs: number): { start: number; date: string } {
+  const shifted = nowMs + KST_OFFSET_MS;
+  const start = shifted - (((shifted % 86_400_000) + 86_400_000) % 86_400_000) - KST_OFFSET_MS;
+  return { start, date: new Date(start + KST_OFFSET_MS).toISOString().slice(0, 10) };
+}
+
+const isToday = (value: string | null | undefined, start: number) => Boolean(value) && Date.parse(value!) >= start;
+
+// 일지에 남는 항목 수 상한. 화면은 최근 것부터 보인다.
+export const DAY_ITEM_LIMIT = 40;
+// 닫힌 PR 목록은 저장소당 한 번, 최근 수정 순으로 이만큼만 읽는다.
+export const CLOSED_PAGE = 30;
+
+type ClosedPr = {
+  number: number;
+  title: string;
+  html_url: string;
+  created_at?: string;
+  updated_at?: string;
+  closed_at?: string | null;
+  merged_at?: string | null;
+  head: { ref: string };
+};
+
+// 닫힌 PR 목록 → 오늘 열림·병합·닫힘 항목. 오늘 열고 오늘 병합한 PR은 두 줄이 된다.
+export function closedDayItems(project: string, items: ClosedPr[], start: number): OfficeDayItem[] {
+  const out: OfficeDayItem[] = [];
+  for (const pr of items) {
+    const base = { project, number: pr.number, title: String(pr.title).slice(0, 200), url: pr.html_url, authorKind: authorKindOf(pr.head.ref) };
+    if (isToday(pr.created_at, start)) out.push({ ...base, kind: "opened", at: pr.created_at! });
+    if (isToday(pr.merged_at, start)) out.push({ ...base, kind: "merged", at: pr.merged_at! });
+    else if (isToday(pr.closed_at, start)) out.push({ ...base, kind: "closed", at: pr.closed_at! });
+  }
+  return out;
+}
+
+// 목록이 한 쪽을 꽉 채웠고 마지막 항목도 오늘 수정됐으면, 더 오래된 쪽에 오늘 기록이 남아 있을 수 있다.
+export function closedPageMayContinue(items: ClosedPr[], start: number): boolean {
+  return items.length >= CLOSED_PAGE && isToday(items.at(-1)?.updated_at, start);
+}
+
+// 팀장 리뷰 코멘트 중 오늘 남은 판정
+export function reviewDayItems(pr: Pick<OfficePr, "project" | "number" | "title" | "url" | "authorKind">, comments: IssueComment[], start: number): OfficeDayItem[] {
+  const out: OfficeDayItem[] = [];
+  for (const comment of comments) {
+    const body = comment.body ?? "";
+    if (!body.includes("[Claude → Codex]") || !body.includes("VERDICT:") || !isToday(comment.created_at, start)) continue;
+    const ready = (body.split("VERDICT:").pop() ?? "").includes("READY_FOR_HUMAN");
+    out.push({ kind: ready ? "reviewed_ready" : "reviewed_changes", project: pr.project, number: pr.number, at: comment.created_at!, title: pr.title, url: pr.url, authorKind: pr.authorKind });
+  }
+  return out;
+}
+
 export const PLAN_LABEL = "plan";
 export const READY_LABEL = "ready";
 
-type ListedIssue = { created_at?: string; labels?: { name?: string }[]; pull_request?: unknown };
+type ListedIssue = { number?: number; html_url?: string; created_at?: string; labels?: { name?: string }[]; pull_request?: unknown };
+
+// 오늘 열린 plan 이슈. 이슈 제목·본문은 싣지 않고 번호와 링크만 남긴다.
+export function planDayItems(project: string, issues: ListedIssue[], start: number): OfficeDayItem[] {
+  return issues
+    .filter((issue) => !issue.pull_request && typeof issue.number === "number" && typeof issue.html_url === "string")
+    .filter((issue) => (issue.labels ?? []).some((label) => label.name === PLAN_LABEL) && isToday(issue.created_at, start))
+    .map((issue) => ({ kind: "plan_proposed" as const, project, number: issue.number!, at: issue.created_at!, title: null, url: issue.html_url!, authorKind: null }));
+}
 
 // plan 이슈 목록 → 채택 전/채택 수. PR은 issues API에도 나오므로 뺀다.
 export function planCountOf(project: string, issues: ListedIssue[]): OfficePlan {
@@ -237,6 +317,7 @@ type ListedPr = {
   title: string;
   html_url: string;
   draft?: boolean;
+  created_at?: string;
   updated_at: string;
   head: { ref: string; sha: string };
   labels?: { name?: string }[];
@@ -259,6 +340,7 @@ export async function buildOfficeState(
   options: { fetchImpl?: GitHubFetch; nowMs?: number } = {},
 ): Promise<OfficeState> {
   const nowMs = options.nowMs ?? Date.now();
+  const day = kstDay(nowMs);
   const cacheKey = repos.map((r) => `${r.key}:${r.owner}/${r.repo}`).join(",");
   if (stateCache && stateCache.key === cacheKey && nowMs - stateCache.at < STATE_TTL_MS) {
     return stateCache.state;
@@ -305,6 +387,7 @@ export async function buildOfficeState(
   // 기획 비서 카드 수(저장소당 1회). PR 세부 상태보다 먼저 읽어 호출 예산에 밀리지 않게 한다.
   // 권한이 없어 못 읽는 것은 화면 경고(partial) 대신 plans: null로만 알린다.
   let plans: OfficePlan[] | null = [];
+  const dayItems: OfficeDayItem[] = [];
   for (const repo of repos) {
     let issues: ListedIssue[] | null = null;
     try {
@@ -317,6 +400,24 @@ export async function buildOfficeState(
       break;
     }
     plans.push(planCountOf(repo.key, issues));
+    dayItems.push(...planDayItems(repo.key, issues, day.start));
+  }
+
+  // 오늘 병합·닫힘(저장소당 1회). 일지는 보조 정보라서 실패해도 partial로 올리지 않고 complete만 내린다.
+  let dayComplete = true;
+  for (const repo of repos) {
+    let closed: ClosedPr[] | null = null;
+    try {
+      closed = await gh.get<ClosedPr[]>(`repos/${repo.owner}/${repo.repo}/pulls?state=closed&sort=updated&direction=desc&per_page=${CLOSED_PAGE}`);
+    } catch (error) {
+      if (!(error instanceof GitHubError)) throw error;
+    }
+    if (closed === null) {
+      dayComplete = false;
+      continue;
+    }
+    if (closedPageMayContinue(closed, day.start)) dayComplete = false;
+    dayItems.push(...closedDayItems(repo.key, closed, day.start));
   }
 
   let latestReview: string | null = null;
@@ -324,6 +425,9 @@ export async function buildOfficeState(
     const base = `repos/${repo.owner}/${repo.repo}`;
     for (const item of items) {
       const authorKind = authorKindOf(item.head.ref);
+      if (isToday(item.created_at, day.start)) {
+        dayItems.push({ kind: "opened", project: repo.key, number: item.number, at: item.created_at!, title: String(item.title).slice(0, 200), url: item.html_url, authorKind });
+      }
       const full = await tryGet<{ mergeable_state?: string }>(`${base}/pulls/${item.number}`);
       const checks = await tryGet<{ check_runs: CheckRun[] }>(`${base}/commits/${item.head.sha}/check-runs?per_page=100`);
       let verdict: Verdict = null;
@@ -335,6 +439,7 @@ export async function buildOfficeState(
         const head = commits?.find((entry) => entry.sha === item.head.sha) ?? commits?.at(-1);
         const comments = head ? await tryGet<IssueComment[]>(`${base}/issues/${item.number}/comments?per_page=100`) : null;
         if (head && comments) verdict = lastVerdict(comments, head.commit.committer.date);
+        if (comments) dayItems.push(...reviewDayItems({ project: repo.key, number: item.number, title: String(item.title).slice(0, 200), url: item.html_url, authorKind }, comments, day.start));
         const reviewed = comments ? lastReviewAt(comments) : null;
         if (reviewed && (!latestReview || reviewed > latestReview)) latestReview = reviewed;
       }
@@ -375,6 +480,12 @@ export async function buildOfficeState(
     projects,
     prs,
     routines: { lastReviewAt: latestReview, plans },
+    today: {
+      date: day.date,
+      items: dayItems.sort((a, b) => b.at.localeCompare(a.at) || a.number - b.number).slice(0, DAY_ITEM_LIMIT),
+      // 세부 상태를 못 읽은 Codex PR의 리뷰 판정은 빠졌을 수 있다. plans가 null이면 제안도 모른다.
+      complete: dayComplete && !partial && plans !== null,
+    },
   };
   stateCache = { key: cacheKey, at: nowMs, state };
   return state;

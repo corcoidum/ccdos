@@ -9,6 +9,9 @@ import {
   CI_LABEL,
   OWNER_LABEL,
   bubbleFor,
+  dayHeading,
+  dayItemText,
+  daySummary,
   formatKst,
   gardenerSummary,
   MOOD_LABEL,
@@ -18,11 +21,13 @@ import {
   planTotals,
   projectName,
   prsFor,
+  safeDayUrl,
   safePrUrl,
   selectionKey,
   selectionTitle,
   shiftLine,
   stageLine,
+  todayOf,
   type RoutineRole,
   type Selection,
 } from "./view-model";
@@ -141,13 +146,41 @@ function panel(state: OfficeState): HTMLElement {
     : prs.length
       ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
       : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
-  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, stages, shift, mood, list, eventLog()]);
+  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, stages, shift, mood, list, eventLog(), dayJournal(state, DAY_PANEL_LIMIT)]);
 }
 
 function planSummary(state: OfficeState): string {
   const totals = planTotals(state);
   if (!totals) return "plan 카드를 읽지 못했습니다";
   return `제안 ${totals.waiting}건 · 채택 대기 ${totals.ready}건 · 채택은 사람이 ready 라벨로`;
+}
+
+// 오늘 업무 일지(설계 문서 10장 단계 8). 패널에는 최근 limit건, 목록 보기에는 전부 보인다.
+const DAY_PANEL_LIMIT = 8;
+function dayJournal(state: OfficeState, limit?: number): HTMLElement {
+  const day = todayOf(state);
+  const items = (day?.items ?? []).slice(0, limit ?? Infinity);
+  const heading = dayHeading(phaseOf(new Date()));
+  const list = items.length
+    ? h("ol", { class: "office-day-list" }, items.map((item) => {
+        const url = safeDayUrl(item.url);
+        const text = dayItemText(state, item);
+        return h("li", { "data-day-kind": item.kind }, [
+          h("time", { datetime: item.at }, [formatKst(item.at)]),
+          " ",
+          url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, [text]) : h("span", {}, [text]),
+        ]);
+      }))
+    : null;
+  const more = limit !== undefined && (day?.items.length ?? 0) > limit
+    ? h("p", { class: "office-empty" }, [`나머지 ${(day?.items.length ?? 0) - limit}건은 목록 보기에서`])
+    : null;
+  return h("section", { class: "office-day", "aria-label": heading }, [
+    h("h3", {}, [heading]),
+    h("p", { class: "office-day-summary" }, [daySummary(day)]),
+    list,
+    more,
+  ]);
 }
 
 function eventLog(): HTMLElement {
@@ -165,7 +198,7 @@ function listView(state: OfficeState): HTMLElement {
       prs.length ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr))) : h("p", { class: "office-empty" }, ["없음"]),
     ]);
   });
-  return h("div", { class: "office-list" }, sections);
+  return h("div", { class: "office-list" }, [dayJournal(state), ...sections]);
 }
 
 function header(state: OfficeState | null): HTMLElement {
