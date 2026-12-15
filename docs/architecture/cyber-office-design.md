@@ -312,7 +312,7 @@ openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 
 
 <a id="단계-7--3d-배경-설계-아직-구현-전"></a>
 
-### 단계 7 — 3D 배경 (7a 구현, 7b 대기)
+### 단계 7 — 3D 배경과 직원 (7a·7b 구현)
 
 소유자가 "좀 더 입체적인 사무실"을 요청했다(2026-12-14). 실시간 3D 대신 **미리 렌더한 배경 이미지 위에 지금의 SVG를 겹치는** 방식으로 간다. 참고 시안 같은 아이소메트릭 3D 이미지도 이렇게 만든다.
 
@@ -379,7 +379,16 @@ Codex 작업지시
 - [Blender 재현 절차](../../art/office/README.md)에 따라 같은 장면에서 배경과 앞가림을 각각 렌더한다. 사장 의자는 책상 뒤에 놓고, 회의 탁자의 결정 대기 쪽지는 앞가림에서 그 영역만 비워 보이게 한다. 시계는 눈금만 둔다.
 - 원래 설계의 저녁 전용 사용을 인계서 기준으로 조정했다. 아침·낮은 낮 렌더, 저녁·밤은 저녁 렌더이며 밤에만 그늘을 마지막에 얹는다. 창밖은 시간대별 SVG다.
 - `project()`가 뽑은 [1배 좌표](../../site/src/office/art/office-anchors.json)를 `anchors.ts`에서 읽는다. 표시 폭 × DPR × 확대율이 1010을 초과하거나 3배로 확대하면 두 층 모두 2배로 바꾼다. 어느 한 층이라도 로드에 실패하면 기존 SVG 방·가구와 그에 맞는 자리로 복구한다.
-- [낮](../design-evidence/cyber-office-stage7a-day.jpg) · [밤](../design-evidence/cyber-office-stage7a-night.jpg) · [모바일 390px](../design-evidence/cyber-office-stage7a-mobile.jpg)은 합성 상태로 검증한다. 직원은 여전히 SVG이며 7a 병합 뒤 7b에서 분리해 작업한다.
+- [낮](../design-evidence/cyber-office-stage7a-day.jpg) · [밤](../design-evidence/cyber-office-stage7a-night.jpg) · [모바일 390px](../design-evidence/cyber-office-stage7a-mobile.jpg)은 직원이 SVG였던 7a의 합성 화면이다.
+
+#### 구현 메모 — 단계 7b
+
+- [Blender 직원 렌더](../../art/office/README.md#직원-재현-7b)는 7a의 자리·정투영 카메라·조명을 쓴다. 방의 반사광이 빠지는 저녁에는 인형의 노출을 0.65 EV 높였다. [프레임과 발 중앙](../../art/office/sprites.json)을 렌더와 화면이 공유한다.
+- 4칸 시트 권장안에서 표정별 파일로 나눴다. `data-mood`와 `<image href>`를 직접 대조할 수 있고, 8명 × 4표정 × 2조명 중 현재 필요한 8장만 요청한다. 2배 152×192px WebP 64장은 총 372,386바이트다.
+- `.office-figure` 안에 인형과 SVG 땀방울·z를 그려 기존 움직임을 유지한다. 프로젝트 색을 지원하지 않거나 인형 로드가 실패하면 그 자리만 SVG로 복원한다. 배경·앞가림 실패 시에는 방과 자리까지 함께 SVG로 복원한다.
+- 움직이는 이미지가 버튼 경계를 밀지 않도록 클릭 영역을 넓혔다. 모바일 글꼴에 따라 사원 이름표가 발을 가리지 않게 위치를 내리고, 사장 말풍선은 뒤쪽 이름표와 겹치지 않게 왼쪽으로 옮겼다.
+- PR #95 리뷰에 따라 앞가림 → 밤 그늘 → 말풍선·이름표·근무표 순서로 그린다. 창 크기가 연속으로 변하면 `requestAnimationFrame`에서 프레임당 한 번만 해상도를 계산한다.
+- 합성 상태 [데스크톱 낮](../design-evidence/cyber-office-stage7b-day.jpg) · [데스크톱 밤](../design-evidence/cyber-office-stage7b-night.jpg) · [390px 모바일](../design-evidence/cyber-office-stage7b-mobile.jpg)에서 서류 더미를 포함한 9개 버튼의 중심 오차는 1배 좌표 기준 최대 1.5px였다.
 
 ## 11. 결정과 남은 질문
 

@@ -1,4 +1,4 @@
-"""사이버 오피스 7a. Blender 내부에서 실행한다. 명령은 같은 폴더의 README 참고."""
+"""사이버 오피스 7a·7b. Blender 내부에서 실행한다. 명령은 같은 폴더의 README 참고."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("phase", choices=["day", "evening"])
 parser.add_argument("output", type=Path)
 parser.add_argument("--blend", action="store_true", help="전체 장면을 .blend로도 저장")
+parser.add_argument("--sprites", action="store_true", help="배경 대신 각 자리에서 직원만 렌더")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 evening = args.phase == "evening"
 output = args.output.resolve()
@@ -27,6 +28,7 @@ def project(x: float, y: float, z: float = 0) -> dict[str, float]:
 
 
 anchors = {}
+seats = {}
 foreground = set()
 in_front = False
 
@@ -57,6 +59,11 @@ world.inputs[1].default_value = 0.18 if evening else 0.43
 
 def vec(x, y, z):
     return Vector((x * 0.01, -y * 0.01, z * 0.01))
+
+
+def seat_at(key, x, y, z=0):
+    anchors[key] = project(x, y, z)
+    seats[key] = vec(x, y, z)
 
 
 # 30도 축 정투영. 화면 중앙에서 방 뒷모서리까지의 차이는 (-110, -290)px.
@@ -290,7 +297,7 @@ for i in range(12):
         n=12,
     )
 # 서버 상태는 SVG가 표시한다.
-anchors["manager"] = project(69, 127)
+seat_at("manager", 69, 127)
 anchors["server-led"] = [project(71, 61, 22 + j * 17.8) for j in range(1, 7)]
 x, y = 36, 80
 box(x, y, 4, 51, 62, 8, black, 2)
@@ -350,7 +357,7 @@ def desk(x, y, seat):
                 tube((xx - 10, y + dy, 0), (xx - 7, y + dy * 0.85, 54), 3.2, wood, 0.9, 4.4)
     # 등받이를 앞변 근처로 당겨 앉는 위치가 보이게 한다.
     chair(x, y + 26)
-    anchors[seat] = project(x, y + 26)
+    seat_at(seat, x, y + 26)
     monitor(x, y - 11, z)
     if lead:
         anchors["pile-openkiki"] = project(x + 54, y, 59)
@@ -390,7 +397,7 @@ for yy in [73, 149]:
 in_front = False
 x, y = 380, 442
 chair(x, y - 81, pine)
-anchors["boss"] = project(x, y - 81)
+seat_at("boss", x, y - 81)
 in_front = True
 box(x, y, 59, 180, 75, 9, walnut, 2.6, 9)
 box(x, y, 53, 174, 68, 5, dark, 1.4, 6)
@@ -412,7 +419,7 @@ box(xx, yy - 19, 69, 30, 2, 8, light, 0.9)
 for dx in [-10, 10]:
     box(xx + dx, yy + 19, 68, 10, 2, 6, light, 0.9)
 in_front = False
-anchors["planner"] = project(79, 441, 2)
+seat_at("planner", 79, 441, 2)
 # Rug
 rug = material("Wool", "c45f41", tex=((130, 130, 130), 0.18, 0.24))
 border = material("Wool trim", "e79874", tex=((130, 130, 130), 0.15, 0.21))
@@ -438,7 +445,7 @@ cyl(x, y, 142.4, 3.9, 2.5, brass, 0.95)
 tube((x + 13, y + 2, 113), (x + 13, y + 2, 98), 0.46, brass, 0.1)
 ball(x + 13, y + 2, 97, 3.1, 3.1, 4, wood)
 in_front = True
-anchors["gardener"] = project(514, 392)
+seat_at("gardener", 514, 392)
 # Plant shelf
 x, y = 580, 316
 for i in [-1, 1]:
@@ -571,14 +578,20 @@ scene.render.dither_intensity = 0.5
 if args.blend:
     bpy.ops.wm.save_as_mainfile(filepath=str(output / f"office-{args.phase}.blend"), compress=True)
 
-# 카메라에 보이는 물체만 좁힌다. 그림자와 간접광에는 같은 장면을 쓴다.
-for layer in ("bg", "fg"):
-    if layer == "fg":
-        for obj in scene.objects:
-            if obj.type == "MESH" and obj not in foreground:
-                obj.visible_camera = False
-    scene.render.filepath = str(output / f"office-{layer}-{args.phase}.png")
-    bpy.ops.render.render(write_still=True)
+if args.sprites:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from staff import render_sprites
 
-with (output / f"anchors-{args.phase}.json").open("w", encoding="utf-8") as file:
-    json.dump(anchors, file, sort_keys=True)
+    render_sprites(scene, seats, args.phase, output, material)
+else:
+    # 카메라에 보이는 물체만 좁힌다. 그림자와 간접광에는 같은 장면을 쓴다.
+    for layer in ("bg", "fg"):
+        if layer == "fg":
+            for obj in scene.objects:
+                if obj.type == "MESH" and obj not in foreground:
+                    obj.visible_camera = False
+        scene.render.filepath = str(output / f"office-{layer}-{args.phase}.png")
+        bpy.ops.render.render(write_still=True)
+
+    with (output / f"anchors-{args.phase}.json").open("w", encoding="utf-8") as file:
+        json.dump(anchors, file, sort_keys=True)

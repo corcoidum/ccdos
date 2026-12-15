@@ -1,4 +1,4 @@
-// 단계 7a: Blender 두 층 사이에 읽기 전용 SVG를 그린다. 이전 가구는 로드 실패 때 사용한다.
+// 단계 7: Blender 두 층 사이에 직원과 읽기 전용 표시를 그린다. 이미지 오류 시 SVG로 복구한다.
 // 글자는 모두 textContent로만 넣는다. PR 제목 같은 데이터는 장면에 쓰지 않고 패널에만 쓴다.
 import {
   STAGE_LABEL,
@@ -19,6 +19,7 @@ import {
 import { ANCHORS, SVG_SEATS, type Face, type Seats } from "./anchors";
 import { BASE_VIEW, HOME, viewBoxAttr, type ViewPoint } from "./camera";
 import type { DayPhase } from "./events";
+import { spriteFor } from "./office-art";
 import type { OfficeState } from "./state";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -278,12 +279,16 @@ function indicators(state: OfficeState): SVGElement {
 
 type PersonLook = { body: string; hair: string; accessory?: (cx: number, cy: number) => SVGElement[] };
 
-function bubble(cx: number, top: number, label: string, fill: string): SVGElement {
+function bubble(x: number, top: number, label: string, fill: string, onLeft = false): SVGElement {
   // 숫자와 공백까지 한글 한 칸으로 세면 실장 말풍선이 랙 LED를 가린다.
   const width = Math.max(40, Array.from(label).reduce((w, char) => w + (char.charCodeAt(0) < 128 ? 8 : 13), 20));
+  const cx = onLeft ? x - 34 - width / 2 : x;
+  const tail = onLeft
+    ? `M${cx + width / 2 - 0.5},${top + 8} l7,5 l-7,5`
+    : `M${cx - 5},${top + 25.5} l5,6.5 l5,-6.5`;
   return el("g", { class: "office-bubble" }, [
     el("rect", { x: cx - width / 2, y: top, width, height: 26, rx: 13, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
-    el("path", { d: `M${cx - 5},${top + 25.5} L${cx},${top + 32} L${cx + 5},${top + 25.5}`, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
+    el("path", { d: tail, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
     text(label, { x: cx, y: top + 18, "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "#2B2420" }),
   ]);
 }
@@ -302,7 +307,7 @@ function nameTag(cx: number, cy: number, label: string): SVGElement {
   });
 }
 
-// 표정: 눈과 입, 그리고 걱정이면 땀방울, 조는 중이면 "z"
+// 이미지가 없을 때 쓸 SVG 표정
 function face(cx: number, cy: number, mood: Mood): SVGElement[] {
   const ink = { fill: "none", stroke: "#2B2420", "stroke-width": 1.6, "stroke-linecap": "round" };
   const eyes = mood === "sleepy"
@@ -320,14 +325,23 @@ function face(cx: number, cy: number, mood: Mood): SVGElement[] {
     worried: `M${cx - 4},${cy - 38} q4,-4 8,0`,
     sleepy: `M${cx - 2},${cy - 40} q2,2 4,0`,
   };
-  const extra: SVGElement[] = [];
+  return [...eyes, el("path", { class: "office-mouth", d: mouth[mood], ...ink })];
+}
+
+// 땀방울과 z는 스프라이트에 굽지 않고 인형과 함께 움직이게 한다.
+function moodMarks(cx: number, cy: number, mood: Mood): SVGElement[] {
   if (mood === "worried") {
-    extra.push(el("path", { d: `M${cx + 15},${cy - 62} q4,6 0,8 q-4,-2 0,-8z`, fill: "#8FC3E8", stroke: "#5E97C2", "stroke-width": 0.8 }));
+    return [el("path", {
+      class: "office-sweat", d: `M${cx + 15},${cy - 62} q5,7 0,9 q-5,-2 0,-9z`, fill: "#8FC3E8", stroke: "#5E97C2", "stroke-width": 0.8,
+    })];
   }
   if (mood === "sleepy") {
-    extra.push(text("z", { class: "office-zzz", x: cx + 16, y: cy - 66, "font-size": 12, "font-weight": 700, fill: "#6E7FA8" }));
+    return [text("z", {
+      class: "office-zzz", x: cx + 16, y: cy - 66, "font-size": 12, "font-weight": 700,
+      fill: "#516593", stroke: "#F6EEE2", "stroke-width": 2, "paint-order": "stroke",
+    })];
   }
-  return [...eyes, el("path", { class: "office-mouth", d: mouth[mood], ...ink }), ...extra];
+  return [];
 }
 
 function personBody(cx: number, cy: number, look: PersonLook, mood: Mood = "calm"): SVGElement[] {
@@ -387,6 +401,26 @@ function shiftTag(cx: number, cy: number, label: string): SVGElement {
   });
 }
 
+function figure(state: OfficeState, actor: Actor, phase: DayPhase, mood: Mood, rendered: boolean): SVGElement {
+  const { x, y } = actor;
+  const sprite = rendered && spriteFor(state, actor.selection, phase, mood);
+  const group = el("g", { class: "office-figure" });
+  const fallback = () => group.replaceChildren(...actor.body(x, y, mood), ...moodMarks(x, y, mood));
+  if (!sprite) {
+    fallback();
+    return group;
+  }
+  const { width, height, footX, footY, href } = sprite;
+  const image = el("image", {
+    class: "office-sprite", x: x - footX, y: y - footY, width, height, "aria-hidden": "true",
+  });
+  // 한 인형의 파일이 없어도 자리·포커스·나머지 방은 그대로 둔다.
+  image.addEventListener("error", fallback, { once: true });
+  image.setAttribute("href", href);
+  group.append(image, ...moodMarks(x + 6, y, mood));
+  return group;
+}
+
 function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Date, phase: DayPhase, captions: SVGElement, rendered: boolean): SVGElement {
   const key = selectionKey(actor.selection);
   const mood = moodFor(state, actor.selection, phase);
@@ -406,13 +440,13 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Dat
   const { x, y } = actor;
   const behindDesk = rendered && key === "boss";
   group.append(
-    // 표정·안테나·물뿌리개가 움직여도 버튼 외곽은 고정한다. 중심은 의자 또는 발 위치다.
-    el("ellipse", { class: "office-hit", cx: x, cy: y, rx: key === "gardener" ? 44 : 31, ry: 82, fill: "transparent" }),
+    // 76×96 프레임의 위쪽 84px와 흔들림·상하 이동까지 포함해 버튼 중심을 발에 고정한다.
+    el("ellipse", { class: "office-hit", cx: x, cy: y, rx: rendered || key === "gardener" ? 44 : 31, ry: rendered ? 90 : 82, fill: "transparent" }),
     el("ellipse", { class: "office-ring", cx: x, cy: behindDesk ? y - 49 : y, rx: 26, ry: behindDesk ? 23 : 9 }),
     el("ellipse", { cx: x, cy: y, rx: 18, ry: 6, fill: "#000", opacity: 0.15 }),
-    el("g", { class: "office-figure" }, actor.body(x, y, mood)),
+    figure(state, actor, phase, mood, rendered),
   );
-  const caption = el("g", { "data-caption": key }, [nameTag(x, actor.selection.kind === "staff" && rendered ? y - 5 : y, actor.label)]);
+  const caption = el("g", { "data-caption": key }, [nameTag(x, y, actor.label)]);
   if (actor.shift) {
     // 접근성 설명은 버튼에 귀속시키고 동일한 텍스트를 앞가림 위에서 표시한다.
     const id = `office-shift-${actor.shift}`;
@@ -422,9 +456,9 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Dat
     group.append(el("defs", {}, [shift]));
     caption.append(el("use", { href: `#${id}` }));
   }
-  const offset = behindDesk || (rendered && key === "gardener") ? 12 : 0;
-  if (bubbleText) caption.append(bubble(x, y - 112 + offset, bubbleText, actor.bubbleFill));
-  caption.append(exclaim(x + 24, y - 92 + offset));
+  // 사장 머리 위에는 바로 뒤 사원의 이름표가 있어 결재 말풍선은 왼쪽에 둔다.
+  if (bubbleText) caption.append(bubble(x, y - (behindDesk ? 62 : 112), bubbleText, actor.bubbleFill, behindDesk));
+  caption.append(exclaim(x + 24, y - 92));
   captions.append(caption);
   return group;
 }
@@ -582,8 +616,6 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
       }
       svg.append(front);
     }
-    svg.append(captions);
-
     const look = SKY[phase];
     if (phase === "night" || (!rendered && look.shadeOpacity)) {
       const outline: Point[] = rendered
@@ -591,6 +623,7 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
         : [iso(0, 500), iso(0, 500, 230), iso(0, 0, 230), iso(620, 0, 230), iso(620, 0), iso(620, 500)];
       svg.append(poly(outline, look.shade, { class: "office-shade", opacity: look.shadeOpacity, "pointer-events": "none", "aria-hidden": "true" }));
     }
+    svg.append(captions);
   }
 
   draw(true);

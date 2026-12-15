@@ -533,9 +533,15 @@ function select(root: HTMLElement, key: string): void {
 
 export function startOffice(root: HTMLElement): void {
   const camera = attachCamera(root);
+  let resizePending = false;
   window.addEventListener("resize", () => {
-    const svg = sceneOf(root);
-    if (svg) updateSceneArt(svg, app.camera.scale);
+    if (resizePending) return;
+    resizePending = true;
+    window.requestAnimationFrame(() => {
+      resizePending = false;
+      const svg = sceneOf(root);
+      if (svg) updateSceneArt(svg, app.camera.scale);
+    });
   });
   root.addEventListener("click", (event) => {
     const target = event.target as Element;

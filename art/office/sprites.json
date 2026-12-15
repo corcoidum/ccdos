@@ -1,0 +1,14 @@
+{
+  "frame": { "width": 152, "height": 192, "footX": 76, "footY": 168 },
+  "moods": ["happy", "calm", "worried", "sleepy"],
+  "roles": {
+    "boss": { "body": "#C8643B", "hair": "#422B26", "turn": -14 },
+    "lead": { "body": "#B65331", "hair": "#673C28", "turn": -12 },
+    "planner": { "body": "#4F6FA8", "hair": "#332D40", "turn": 15 },
+    "gardener": { "body": "#6E9F5A", "hair": "#864E2C", "turn": 16 },
+    "staff-0": { "body": "#2A9D8F", "hair": "#2C282B", "turn": 14 },
+    "staff-1": { "body": "#3C8D5A", "hair": "#663A28", "turn": 12 },
+    "staff-2": { "body": "#E07A3F", "hair": "#36232B", "turn": 10 },
+    "manager": { "body": "#DFE9EB", "turn": 14 }
+  }
+}
