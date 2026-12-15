@@ -157,6 +157,7 @@ body {
   height: auto;
 }
 
+.office-captions,
 .office-actor {
   cursor: pointer;
   outline: none;
@@ -300,6 +301,7 @@ body {
 /* 사건 때만 보이는 표시. 움직임을 줄인 설정에서는 처음부터 붙지 않는다(app.ts). */
 .office-exclaim,
 .office-done-new {
+  pointer-events: none;
   opacity: 0;
 }
 
@@ -324,7 +326,8 @@ body {
   }
 
   /* 사건 재생(1.2초). 위치 이동은 팀장 걷기 하나뿐이고 정해진 길만 간다. */
-  .office-actor.is-walk {
+  .office-actor.is-walk,
+  .office-captions .is-walk {
     animation: office-walk 1.2s ease-in-out;
   }
   .office-actor.is-arrive .office-figure,
@@ -337,7 +340,7 @@ body {
   .office-actor.is-alarm .office-figure {
     animation: office-shake 0.3s linear 4;
   }
-  .office-actor.is-alarm .office-exclaim {
+  .office-captions .is-alarm .office-exclaim {
     animation: office-pop 1.2s ease-out;
   }
   .office-scene.is-ci-pass .office-rack-led {

@@ -1,4 +1,4 @@
-// 아이소메트릭 사무실 장면. 외부 그림 없이 코드로 SVG를 만든다(시안: docs/design-evidence/cyber-office-concept.jpg).
+// 단계 7a: Blender 두 층 사이에 읽기 전용 SVG를 그린다. 이전 가구는 로드 실패 때 사용한다.
 // 글자는 모두 textContent로만 넣는다. PR 제목 같은 데이터는 장면에 쓰지 않고 패널에만 쓴다.
 import {
   STAGE_LABEL,
@@ -16,6 +16,8 @@ import {
   staleCount,
   type Selection,
 } from "./view-model";
+import { ANCHORS, SVG_SEATS, type Face, type Seats } from "./anchors";
+import { BASE_VIEW, HOME, viewBoxAttr, type ViewPoint } from "./camera";
 import type { DayPhase } from "./events";
 import type { OfficeState } from "./state";
 
@@ -80,6 +82,37 @@ const SKY: Record<DayPhase, { sky: string; city: string; orb: string; shade: str
   evening: { sky: "#E9896A", city: "#7A4A5E", orb: "#FFD39A", shade: "#E9896A", shadeOpacity: 0.08, lamp: 0.14 },
   night: { sky: "#1E2A44", city: "#2C3B5E", orb: "#F6E7B8", shade: "#0B1020", shadeOpacity: 0.18, lamp: 0.22 },
 };
+
+// 왼쪽 위 → 오른쪽 위 → 오른쪽 아래 → 왼쪽 아래 순으로 잰 평면의 상대 좌표.
+function onFace([a, b, c, d]: Face, u: number, v: number): Point {
+  const at = (key: keyof ViewPoint) =>
+    round((1 - v) * ((1 - u) * a[key] + u * b[key]) + v * ((1 - u) * d[key] + u * c[key]));
+  return [at("x"), at("y")];
+}
+
+function patch(face: Face, x: number, y: number, w: number, h: number): Point[] {
+  return [onFace(face, x, y), onFace(face, x + w, y), onFace(face, x + w, y + h), onFace(face, x, y + h)];
+}
+
+function sky(phase: DayPhase): SVGElement {
+  const look = SKY[phase];
+  const pane = ANCHORS.window;
+  const group = el("g", { "aria-hidden": "true" }, [
+    poly(patch(pane, 0, 0, 1, 1), look.sky, { class: "office-sky" }),
+  ]);
+  const skyline = [0.34, 0.47, 0.29, 0.39, 0.55, 0.37, 0.47, 0.32, 0.43, 0.51, 0.36, 0.45, 0.29, 0.4, 0.57, 0.32];
+  const width = 1 / skyline.length;
+  skyline.forEach((height, i) => {
+    group.append(poly(patch(pane, i * width, 1 - height, width + 0.001, height), look.city));
+    if (phase === "night") {
+      const [x, y] = onFace(pane, (i + 0.5) * width, 1 - height + 0.08);
+      group.append(el("rect", { x, y, width: 4, height: 4, fill: "#F2D27A" }));
+    }
+  });
+  const [cx, cy] = onFace(pane, phase === "morning" || phase === "evening" ? 0.266 : 0.738, 0.48);
+  group.append(el("circle", { cx, cy, r: phase === "night" ? 9 : 12, fill: look.orb }));
+  return group;
+}
 
 function room(phase: DayPhase): SVGElement {
   const look = SKY[phase];
@@ -149,15 +182,14 @@ function room(phase: DayPhase): SVGElement {
 }
 
 // 책상 오른쪽 옆면의 진행 게이지 4칸: 작업 → CI → 리뷰 → 결재. PR이 있는 칸만 프로젝트 색으로 켠다.
-function stageGauge(state: OfficeState, project: string, color: string, faceX: number): SVGElement {
+function stageGauge(state: OfficeState, project: string, color: string, face: Face): SVGElement {
   const counts = stageCounts(state, project);
   const group = el("g", { class: "office-gauge", "data-gauge": project, "data-stages": counts.join(",") });
   STAGE_ORDER.forEach((owner, i) => {
-    const y1 = 238 + i * 11;
-    const y2 = y1 + 9;
+    const start = i / 4;
     const lit = counts[i] > 0;
     group.append(
-      poly([iso(faceX, y1, 16), iso(faceX, y2, 16), iso(faceX, y2, 30), iso(faceX, y1, 30)], lit ? color : "#E6DCCD", {
+      poly(patch(face, start, 0, 0.21, 1), lit ? color : "#E6DCCD", {
         class: lit ? "office-gauge-cell is-lit" : "office-gauge-cell",
         stroke: "#B9AA95",
         "stroke-width": 0.6,
@@ -165,7 +197,7 @@ function stageGauge(state: OfficeState, project: string, color: string, faceX: n
       }),
     );
     if (counts[i] > 1) {
-      const [tx, ty] = iso(faceX, (y1 + y2) / 2, 23);
+      const [tx, ty] = onFace(face, start + 0.105, 0.5);
       group.append(text(String(counts[i]), { x: tx, y: ty + 3, "text-anchor": "middle", "font-size": 8, "font-weight": 700, fill: "#FFFDF8" }));
     }
   });
@@ -185,18 +217,16 @@ function furniture(state: OfficeState, phase: DayPhase): SVGElement {
     group.append(box(x + 92, 236, 6, 6, 52, ["#8A7766", "#6E5E50", "#7E6C5D"], 48));
     const [fx, fy] = iso(x + 95, 236, 100);
     group.append(poly([[fx, fy], [fx + 30, fy + 6], [fx + 30, fy + 22], [fx, fy + 16]], project.color));
-    group.append(stageGauge(state, project.key, project.color, x + 110));
+    const corner = (y: number, z: number) => {
+      const [px, py] = iso(x + 110, y, z);
+      return { x: px, y: py };
+    };
+    group.append(stageGauge(state, project.key, project.color, [corner(238, 30), corner(282, 30), corner(282, 16), corner(238, 16)]));
   });
   // 회의 탁자와 결정 대기 포스트잇
   group.append(box(430, 100, 110, 70, 40, ["#8C6A4E", "#6F5340", "#7D5F48"]));
-  const stale = staleCount(state);
-  if (stale > 0) {
-    const [sx, sy] = iso(485, 135, 40);
-    group.append(
-      el("rect", { class: "office-sticky", x: sx - 44, y: sy - 34, width: 88, height: 26, rx: 4, fill: "#F4D35E", stroke: "#7A5C45", "stroke-width": 1 }),
-      text(`결정 대기 ${stale}`, { x: sx, y: sy - 16, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "#3B2C22" }),
-    );
-  }
+  const [sx, sy] = iso(485, 135, 40);
+  group.append(stickyNote(state, { x: sx, y: sy - 21 }));
   // 사장 책상과 결재함
   group.append(
     box(430, 380, 140, 70, 50, ["#6B4A36", "#4E3627", "#5C4030"]),
@@ -212,14 +242,49 @@ function furniture(state: OfficeState, phase: DayPhase): SVGElement {
   return group;
 }
 
+function stickyNote(state: OfficeState, { x, y }: ViewPoint): SVGElement {
+  const count = staleCount(state);
+  if (!count) return el("g");
+  return el("g", { "aria-hidden": "true" }, [
+    el("rect", { class: "office-sticky", x: x - 44, y: y - 13, width: 88, height: 26, rx: 4, fill: "#F4D35E", stroke: "#7A5C45" }),
+    text(`결정 대기 ${count}`, { x, y: y + 5, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "#3B2C22" }),
+  ]);
+}
+
+function indicators(state: OfficeState): SVGElement {
+  const group = el("g", { "aria-hidden": "true", class: "office-indicators" });
+  const board = ANCHORS.board;
+  const [x, y] = onFace(board, 0.08, 0.23);
+  group.append(text("#DONE", { "font-size": 14, "font-weight": 700, fill: "#3B2C22", transform: `translate(${x} ${y}) skewY(-30)` }));
+  const colors = ["#F4D35E", "#9FD3C7", "#F4A261", "#CDE7B0", "#F4D35E", "#9FD3C7"];
+  colors.forEach((fill, i) => {
+    group.append(poly(patch(board, 0.08 + (i % 3) * 0.23, i < 3 ? 0.35 : 0.67, 0.15, 0.23), fill));
+  });
+  group.append(poly(patch(board, 0.77, 0.45, 0.15, 0.23), "#FFFDF8", { class: "office-done-new" }));
+  ANCHORS.leds.forEach(({ x, y }, i) => {
+    group.append(el("circle", { class: "office-led office-rack-led", cx: x, cy: y, r: 2.6, fill: i === 2 ? "#F2B54A" : "#5CD18B" }));
+  });
+  deskProjects(state).forEach((project, i) => {
+    const { x, y } = ANCHORS.flags[i];
+    group.append(
+      el("line", { x1: x, y1: y, x2: x, y2: y - 43, stroke: "#806042", "stroke-width": 2.5, "stroke-linecap": "round" }),
+      poly([[x, y - 43], [x + 26, y - 38], [x + 26, y - 22], [x, y - 27]], project.color),
+      stageGauge(state, project.key, project.color, ANCHORS.gauges[i]),
+    );
+  });
+  group.append(stickyNote(state, ANCHORS.sticky));
+  return group;
+}
+
 type PersonLook = { body: string; hair: string; accessory?: (cx: number, cy: number) => SVGElement[] };
 
 function bubble(cx: number, top: number, label: string, fill: string): SVGElement {
-  const width = Math.max(40, label.length * 12 + 20);
+  // 숫자와 공백까지 한글 한 칸으로 세면 실장 말풍선이 랙 LED를 가린다.
+  const width = Math.max(40, Array.from(label).reduce((w, char) => w + (char.charCodeAt(0) < 128 ? 8 : 13), 20));
   return el("g", { class: "office-bubble" }, [
-    el("rect", { x: cx - width / 2, y: top, width, height: 28, rx: 14, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
-    el("path", { d: `M${cx - 5},${top + 27.5} L${cx},${top + 36} L${cx + 5},${top + 27.5}`, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
-    text(label, { x: cx, y: top + 19, "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "#2B2420" }),
+    el("rect", { x: cx - width / 2, y: top, width, height: 26, rx: 13, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
+    el("path", { d: `M${cx - 5},${top + 25.5} L${cx},${top + 32} L${cx + 5},${top + 25.5}`, fill, stroke: "#2B2420", "stroke-width": 1.5 }),
+    text(label, { x: cx, y: top + 18, "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "#2B2420" }),
   ]);
 }
 
@@ -322,7 +387,7 @@ function shiftTag(cx: number, cy: number, label: string): SVGElement {
   });
 }
 
-function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Date, phase: DayPhase): SVGElement {
+function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Date, phase: DayPhase, captions: SVGElement, rendered: boolean): SVGElement {
   const key = selectionKey(actor.selection);
   const mood = moodFor(state, actor.selection, phase);
   const title = selectionTitle(state, actor.selection);
@@ -338,15 +403,29 @@ function actorNode(state: OfficeState, actor: Actor, selected: boolean, now: Dat
     "data-x": actor.x,
     "data-y": actor.y,
   });
+  const { x, y } = actor;
+  const behindDesk = rendered && key === "boss";
   group.append(
-    el("ellipse", { class: "office-ring", cx: actor.x, cy: actor.y, rx: 26, ry: 9 }),
-    el("ellipse", { cx: actor.x, cy: actor.y, rx: 18, ry: 6, fill: "#000", opacity: 0.15 }),
-    el("g", { class: "office-figure" }, actor.body(actor.x, actor.y, mood)),
-    nameTag(actor.x, actor.y, actor.label),
+    // 표정·안테나·물뿌리개가 움직여도 버튼 외곽은 고정한다. 중심은 의자 또는 발 위치다.
+    el("ellipse", { class: "office-hit", cx: x, cy: y, rx: key === "gardener" ? 44 : 31, ry: 82, fill: "transparent" }),
+    el("ellipse", { class: "office-ring", cx: x, cy: behindDesk ? y - 49 : y, rx: 26, ry: behindDesk ? 23 : 9 }),
+    el("ellipse", { cx: x, cy: y, rx: 18, ry: 6, fill: "#000", opacity: 0.15 }),
+    el("g", { class: "office-figure" }, actor.body(x, y, mood)),
   );
-  if (actor.shift) group.append(shiftTag(actor.x, actor.y, `다음 ${formatRun(nextRun(actor.shift, now), now)}`));
-  if (bubbleText) group.append(bubble(actor.x, actor.y - 112, bubbleText, actor.bubbleFill));
-  group.append(exclaim(actor.x + 24, actor.y - 92));
+  const caption = el("g", { "data-caption": key }, [nameTag(x, actor.selection.kind === "staff" && rendered ? y - 5 : y, actor.label)]);
+  if (actor.shift) {
+    // 접근성 설명은 버튼에 귀속시키고 동일한 텍스트를 앞가림 위에서 표시한다.
+    const id = `office-shift-${actor.shift}`;
+    const shift = shiftTag(x, y, `다음 ${formatRun(nextRun(actor.shift, now), now)}`);
+    shift.id = id;
+    group.setAttribute("aria-describedby", id);
+    group.append(el("defs", {}, [shift]));
+    caption.append(el("use", { href: `#${id}` }));
+  }
+  const offset = behindDesk || (rendered && key === "gardener") ? 12 : 0;
+  if (bubbleText) caption.append(bubble(x, y - 112 + offset, bubbleText, actor.bubbleFill));
+  caption.append(exclaim(x + 24, y - 92 + offset));
+  captions.append(caption);
   return group;
 }
 
@@ -358,16 +437,16 @@ function exclaim(cx: number, cy: number): SVGElement {
   ]);
 }
 
-export function actorsFor(state: OfficeState): Actor[] {
+export function actorsFor(state: OfficeState, seats: Seats = ANCHORS): Actor[] {
   const actors: Actor[] = [
     {
       selection: { kind: "owner", owner: "manager" },
-      x: 577, y: 250, label: "실장 · CI", bubbleFill: "#FFFDF8", motion: "is-bob",
+      ...seats.manager, label: "실장 · CI", bubbleFill: "#FFFDF8", motion: "is-bob",
       body: robotBody,
     },
     {
       selection: { kind: "owner", owner: "lead" },
-      x: 694, y: 367, label: "팀장 · Claude", bubbleFill: "#FFFDF8", motion: "is-sway", shift: "lead",
+      ...seats.lead, label: "팀장 · Claude", bubbleFill: "#FFFDF8", motion: "is-sway", shift: "lead",
       body: (cx, cy, mood) => personBody(cx, cy, {
         body: "#C8643B",
         hair: "#5A3B2A",
@@ -382,7 +461,7 @@ export function actorsFor(state: OfficeState): Actor[] {
   // 기획 비서(ADR-0015): 앞쪽 러그 위 빈자리에서 카드를 든 채 서 있다.
   actors.push({
     selection: { kind: "planner" },
-    x: 356, y: 520, label: "기획 비서", bubbleFill: "#EEF3FB", motion: "is-sway", shift: "planner",
+    ...seats.planner, label: "기획 비서", bubbleFill: "#EEF3FB", motion: "is-sway", shift: "planner",
     body: (cx, cy, mood) => personBody(cx, cy, {
       body: "#4F6FA8",
       hair: "#2E2A3A",
@@ -394,9 +473,8 @@ export function actorsFor(state: OfficeState): Actor[] {
       ],
     }, mood),
   });
-  const seats: Point[] = [[391, 352], [530, 432], [668, 512]];
   deskProjects(state).forEach((project, i) => {
-    const [x, y] = seats[i];
+    const { x, y } = seats.staff[i];
     actors.push({
       selection: { kind: "staff", project: project.key },
       x, y, label: `사원 · ${project.name}`, bubbleFill: "#FFFDF8", motion: "is-type",
@@ -406,7 +484,7 @@ export function actorsFor(state: OfficeState): Actor[] {
   actors.push(
     {
       selection: { kind: "owner", owner: "boss" },
-      x: 586, y: 605, label: "사장", bubbleFill: "#FCE9C9", motion: "",
+      ...seats.boss, label: "사장", bubbleFill: "#FCE9C9", motion: "",
       body: (cx, cy, mood) => personBody(cx, cy, {
         body: "#22325A",
         hair: "#3B2C22",
@@ -415,7 +493,7 @@ export function actorsFor(state: OfficeState): Actor[] {
     },
     {
       selection: { kind: "gardener" },
-      x: 967, y: 505, label: "정원사", bubbleFill: "#E9F4EC", motion: "is-sway", shift: "gardener",
+      ...seats.gardener, label: "정원사", bubbleFill: "#E9F4EC", motion: "is-sway", shift: "gardener",
       body: (cx, cy, mood) => personBody(cx, cy, {
         body: "#6E9F5A",
         hair: "#7A5232",
@@ -426,7 +504,7 @@ export function actorsFor(state: OfficeState): Actor[] {
   return actors;
 }
 
-function openkikiPile(state: OfficeState, selected: boolean): SVGElement | null {
+function openkikiPile(state: OfficeState, selected: boolean, { x, y }: ViewPoint, captions: SVGElement): SVGElement | null {
   const project = state.projects.find((item) => item.key === "openkiki");
   if (!project) return null;
   const selection: Selection = { kind: "project", project: "openkiki" };
@@ -440,17 +518,21 @@ function openkikiPile(state: OfficeState, selected: boolean): SVGElement | null 
     "aria-label": `${selectionTitle(state, selection)}${count ? `, ${count}` : ""}`,
   });
   // 팀장 책상 오른쪽 끝에 쌓인 서류 더미
-  const [x, y] = iso(330, 84, 48);
+  const [ox, oy] = iso(0, 0);
   group.append(
-    el("ellipse", { class: "office-ring", cx: x, cy: y + 2, rx: 30, ry: 10 }),
-    box(318, 74, 24, 20, 10, ["#FFFDF8", "#E9DFCD", "#F1E8D8"], 48),
-    box(320, 76, 20, 16, 8, ["#F4E9D8", "#D7C7AE", "#E3D5BE"], 58),
-    nameTag(x, y + 4, project.name),
+    el("rect", { class: "office-hit", x: x - 25, y: y - 24, width: 50, height: 48, fill: "transparent" }),
+    el("ellipse", { class: "office-ring", cx: x, cy: y + 2, rx: 27, ry: 10 }),
+    el("g", { transform: `translate(${x - ox} ${y - oy})` }, [
+      box(-12, -10, 24, 20, 10, ["#FFFDF8", "#E9DFCD", "#F1E8D8"]),
+      box(-10, -8, 20, 16, 8, ["#F4E9D8", "#D7C7AE", "#E3D5BE"], 10),
+    ]),
   );
-  if (count) group.append(bubble(x, y - 60, count, "#EEE9F7"));
+  const caption = el("g", { "data-caption": selectionKey(selection) }, [nameTag(x, y + 4, project.name)]);
+  if (count) caption.append(bubble(x, y - 64, count, "#EEE9F7"));
+  caption.append(exclaim(x + 26, y - 30));
+  captions.append(caption);
   group.setAttribute("data-x", String(x));
   group.setAttribute("data-y", String(y));
-  group.append(exclaim(x + 26, y - 30));
   return group;
 }
 
@@ -458,21 +540,59 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
   const svg = el("svg", {
     class: "office-scene",
     "data-phase": phase,
-    viewBox: "110 -100 1010 790",
+    viewBox: viewBoxAttr(HOME),
     role: "group",
     "aria-label": "아이소메트릭 사무실. 캐릭터를 누르면 오른쪽에 그 차례의 PR 목록이 나온다.",
   });
-  svg.append(room(phase), furniture(state, phase));
-  // 시간대별 실내 덧칠. 캐릭터보다 아래에 두어 캐릭터 색은 그대로 보인다.
-  if (SKY[phase].shadeOpacity > 0) {
-    // 방 윤곽(바닥과 두 벽)만 덮는다.
-    const outline = [iso(0, 500), iso(0, 500, 230), iso(0, 0, 230), iso(620, 0, 230), iso(620, 0), iso(620, 500)];
-    svg.append(poly(outline, SKY[phase].shade, { class: "office-shade", opacity: SKY[phase].shadeOpacity, "pointer-events": "none", "aria-hidden": "true" }));
+
+  function draw(rendered: boolean): void {
+    const seats = rendered ? ANCHORS : SVG_SEATS;
+    const captions = el("g", { class: "office-captions", "aria-hidden": "true" });
+    const layer = (name: string) => {
+      const image = el("image", { ...BASE_VIEW, class: name, "aria-hidden": "true", "pointer-events": "none" });
+      image.addEventListener("error", () => {
+        // 어느 한 층이라도 실패하면 가구와 자리를 함께 되돌린다. 카메라와 포커스는 유지한다.
+        if (!svg.contains(image)) return;
+        const focus = svg.contains(document.activeElement) ? document.activeElement?.getAttribute("data-select") : null;
+        draw(false);
+        if (focus) svg.querySelector<SVGElement>(`[data-select="${CSS.escape(focus)}"]`)?.focus();
+      }, { once: true });
+      return image;
+    };
+    svg.dataset.render = rendered ? "3d" : "svg";
+    if (!rendered) delete svg.dataset.density;
+    svg.replaceChildren();
+    if (rendered) svg.append(sky(phase), layer("office-bg"), indicators(state));
+    else svg.append(room(phase), furniture(state, phase));
+
+    const pile = openkikiPile(state, selectedKey === "project:openkiki", seats.pile, captions);
+    if (pile) svg.append(pile);
+    for (const actor of actorsFor(state, seats)) {
+      svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey, now, phase, captions, rendered));
+    }
+    if (rendered) {
+      const front = layer("office-fg");
+      if (staleCount(state)) {
+        // 탁자 전체가 앞가림이므로, 위에 붙인 SVG 쪽지 영역만 뚫는다.
+        const { x, y } = ANCHORS.sticky;
+        const { x: left, y: top, width, height } = BASE_VIEW;
+        const d = `M${left} ${top}h${width}v${height}h-${width}Z M${x - 45} ${y - 14}h90v28h-90Z`;
+        svg.append(el("clipPath", { id: "office-fg-clip" }, [el("path", { d, "clip-rule": "evenodd" })]));
+        front.setAttribute("clip-path", "url(#office-fg-clip)");
+      }
+      svg.append(front);
+    }
+    svg.append(captions);
+
+    const look = SKY[phase];
+    if (phase === "night" || (!rendered && look.shadeOpacity)) {
+      const outline: Point[] = rendered
+        ? ANCHORS.outline.map(({ x, y }) => [x, y])
+        : [iso(0, 500), iso(0, 500, 230), iso(0, 0, 230), iso(620, 0, 230), iso(620, 0), iso(620, 500)];
+      svg.append(poly(outline, look.shade, { class: "office-shade", opacity: look.shadeOpacity, "pointer-events": "none", "aria-hidden": "true" }));
+    }
   }
-  const pile = openkikiPile(state, selectedKey === "project:openkiki");
-  if (pile) svg.append(pile);
-  for (const actor of actorsFor(state)) {
-    svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey, now, phase));
-  }
+
+  draw(true);
   return svg;
 }

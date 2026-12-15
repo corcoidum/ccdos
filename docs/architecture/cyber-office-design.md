@@ -310,7 +310,9 @@ openkiki(`ccdos`) PR은 별도 책상 없이 팀장 책상 옆 서류 더미로 
   - 표정은 숫자를 다시 보여 주는 장식이다. 판단 근거는 늘 패널의 PR 목록이다.
 - 시안 대비 화면: [낮 확대](../design-evidence/cyber-office-stage6-day.jpg) · [밤 확대](../design-evidence/cyber-office-stage6-night.jpg) (합성 데이터).
 
-### 단계 7 — 3D 배경 (설계, 아직 구현 전)
+<a id="단계-7--3d-배경-설계-아직-구현-전"></a>
+
+### 단계 7 — 3D 배경 (7a 구현, 7b 대기)
 
 소유자가 "좀 더 입체적인 사무실"을 요청했다(2026-12-14). 실시간 3D 대신 **미리 렌더한 배경 이미지 위에 지금의 SVG를 겹치는** 방식으로 간다. 참고 시안 같은 아이소메트릭 3D 이미지도 이렇게 만든다.
 
@@ -371,6 +373,13 @@ Codex 작업지시
 3. 렌더에는 앉은 의자와 앞쪽 가구가 있어 캐릭터를 가려야 하는 곳이 생긴다. Blender에서 앞가림 층을 따로 렌더해 SVG 캐릭터 위에 얹는다.
 
 구현 인계: [단계 7 인계서](cyber-office-3d-handoff.md) — 저장소 동기화, 지금까지의 작업, 파일 지도, 지켜야 할 화면 계약, PR 7a·7b 작업지시와 수용 기준.
+
+#### 구현 메모 — 단계 7a
+
+- [Blender 재현 절차](../../art/office/README.md)에 따라 같은 장면에서 배경과 앞가림을 각각 렌더한다. 사장 의자는 책상 뒤에 놓고, 회의 탁자의 결정 대기 쪽지는 앞가림에서 그 영역만 비워 보이게 한다. 시계는 눈금만 둔다.
+- 원래 설계의 저녁 전용 사용을 인계서 기준으로 조정했다. 아침·낮은 낮 렌더, 저녁·밤은 저녁 렌더이며 밤에만 그늘을 마지막에 얹는다. 창밖은 시간대별 SVG다.
+- `project()`가 뽑은 [1배 좌표](../../site/src/office/art/office-anchors.json)를 `anchors.ts`에서 읽는다. 표시 폭 × DPR × 확대율이 1010을 초과하거나 3배로 확대하면 두 층 모두 2배로 바꾼다. 어느 한 층이라도 로드에 실패하면 기존 SVG 방·가구와 그에 맞는 자리로 복구한다.
+- [낮](../design-evidence/cyber-office-stage7a-day.jpg) · [밤](../design-evidence/cyber-office-stage7a-night.jpg) · [모바일 390px](../design-evidence/cyber-office-stage7a-mobile.jpg)은 합성 상태로 검증한다. 직원은 여전히 SVG이며 7a 병합 뒤 7b에서 분리해 작업한다.
 
 ## 11. 결정과 남은 질문
 
