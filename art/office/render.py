@@ -14,7 +14,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument("phase", choices=["day", "evening"])
 parser.add_argument("output", type=Path)
 parser.add_argument("--blend", action="store_true", help="전체 장면을 .blend로도 저장")
-parser.add_argument("--sprites", action="store_true", help="배경 대신 각 자리에서 직원만 렌더")
+modes = parser.add_mutually_exclusive_group()
+modes.add_argument("--breaks", action="store_true", help="커피 휴식 동작과 빈 잔받침을 렌더")
+modes.add_argument("--sprites", action="store_true", help="배경 대신 각 자리에서 직원만 렌더")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 evening = args.phase == "evening"
 output = args.output.resolve()
@@ -375,8 +377,12 @@ def desk(x, y, seat):
 
 
 desk(178, 47, "lead")
+before_row = set(scene.objects)
 for index, x in enumerate((94, 233, 372)):
     desk(x, 237, f"staff-{index}")
+
+
+work_row = set(scene.objects) - before_row
 
 
 # 창가 휴게 공간. 직원들보다 뒤에 있어 배경에만 그린다.
@@ -441,12 +447,17 @@ def coffee_corner():
     cyl(x, y, 25, 5.5, 37, brass, 1, 4)
     cyl(x, y, 45, 33, 7, walnut, 2.5)
     cyl(x, y, 49, 32, 3, light, 1.4)
-    cyl(x, y, 51.5, 16.5, 2.4, cap, 1)
+    # 의자 쪽 가장자리로 잔을 당겨 손이 닿게 둔다.
+    x, y = 381, 128
+    seat_at("coffee", x, y, 66)
+    seat_at("coffee-stop", 369, 147, 2)
+    cyl(x, y, 51.5, 14, 2.4, cap, 1)
+    if args.breaks:
+        return
     lathe(x, y, 52.5, [(0.01, 0), (5, 0), (7, 1), (9, 5), (10, 14), (9, 14.5), (8, 14), (7, 4)], cap)
     cyl(x, y, 65, 8, 1, coffee, 0.3)
     bpy.ops.mesh.primitive_torus_add(location=vec(x + 10, y, 60.5), rotation=(pi / 2, 0, 0), major_radius=0.05, minor_radius=0.015)
     finish(bpy.context.object, cap)
-    anchors["coffee"] = project(x, y, 66)
 
 
 coffee_corner()
@@ -654,11 +665,29 @@ scene.render.dither_intensity = 0.5
 if args.blend:
     bpy.ops.wm.save_as_mainfile(filepath=str(output / f"office-{args.phase}.blend"), compress=True)
 
-if args.sprites:
+if args.breaks:
+    # 잔을 든 동안만 배경에서 해당 영역을 빈 잔받침으로 덮는다.
+    cup = anchors["coffee"]
+    cx, cy = round(cup["x"] - 110), round(cup["y"] + 106)
+    render = scene.render
+    render.use_border = render.use_crop_to_border = True
+    render.border_min_x, render.border_max_x = (cx - 22) / 1010, (cx + 22) / 1010
+    render.border_min_y, render.border_max_y = 1 - (cy + 20) / 790, 1 - (cy - 20) / 790
+    render.filepath = str(output / f"office-saucer-{args.phase}.png")
+    bpy.ops.render.render(write_still=True)
+    render.use_border = render.use_crop_to_border = False
+    # 직원이 책상 뒤로 이동했을 때 몸 앞에 놓일 책상과 모니터를 뽑는다.
+    for obj in scene.objects:
+        if obj.type == "MESH" and obj not in work_row:
+            obj.visible_camera = False
+    render.filepath = str(output / f"office-row-{args.phase}.png")
+    bpy.ops.render.render(write_still=True)
+
+if args.sprites or args.breaks:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from staff import render_sprites
 
-    render_sprites(scene, seats, args.phase, output, material)
+    render_sprites(scene, seats, args.phase, output, material, args.breaks)
 else:
     # 카메라에 보이는 물체만 좁힌다. 그림자와 간접광에는 같은 장면을 쓴다.
     for layer in ("bg", "fg"):

@@ -1,5 +1,6 @@
 {
   "frame": { "width": 152, "height": 192, "footX": 76, "footY": 168 },
+  "breaks": { "width": 184, "height": 208, "footX": 92, "footY": 184, "columns": 8, "rows": 8 },
   "moods": ["happy", "calm", "worried", "sleepy"],
   "roles": {
     "boss": { "body": "#C8643B", "hair": "#422B26", "turn": -14 },

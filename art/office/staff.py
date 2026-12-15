@@ -193,9 +193,9 @@ def robot(model, mood, shell):
             head.oval((s * 7, 14, 0), (2.6, 1.4, 3.7), led)
 
 
-def render_sprites(scene, seats, phase, output, material):
+def render_sprites(scene, seats, phase, output, material, breaks=False):
     spec = json.loads(Path(__file__).with_name("sprites.json").read_text(encoding="utf-8"))
-    frame = spec["frame"]
+    frame = spec["breaks" if breaks else "frame"]
     width, height = frame["width"], frame["height"]
     # 7a와 동일한 정투영 방향과 픽셀 크기로 각 자리 주변만 담는다.
     camera = scene.camera
@@ -213,6 +213,12 @@ def render_sprites(scene, seats, phase, output, material):
             emit = (color, 1.4) if color in ("FF3421", "3DFF98") else None
             paints[color] = material(color, color, emit=emit)
         return paints[color]
+
+    if breaks:
+        from coffee_pose import render_breaks
+
+        render_breaks(scene, seats, phase, output, spec, offset, paint)
+        return
 
     # 가구와 이전 인형을 제거하고 7a의 조명·월드·카메라만 남긴다.
     for role, look in spec["roles"].items():
