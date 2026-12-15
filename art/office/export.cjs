@@ -58,6 +58,41 @@ async function sprites() {
   console.log(files.size, "sprites,", total, "bytes");
 }
 
+async function breaks() {
+  const { width, height, columns, rows } = require("./sprites.json").breaks;
+  const files = new Map();
+  for (const phase of ["day", "evening"]) {
+    const row = `office-row-${phase}`;
+    files.set(row + ".webp", await encode(row, 2));
+    const saucer = sharp(path.join(source, `office-saucer-${phase}.png`));
+    const meta = await saucer.metadata();
+    assert(meta.width === 88 && meta.height === 80);
+    files.set(`office-saucer-${phase}.webp`, await saucer.webp({ quality: 96 }).toBuffer());
+    for (const role of ["staff-0", "staff-1", "staff-2", "lead"]) {
+      const tiles = [];
+      for (let i = 0; i < columns * rows; i++) {
+        const input = path.join(source, `${role}-${phase}-${i}.png`);
+        const image = sharp(input);
+        const meta = await image.metadata();
+        assert(meta.width === width && meta.height === height && meta.hasAlpha, input);
+        const alpha = await image.extractChannel(3).raw().toBuffer();
+        assert(alpha.includes(255), `${input} 빈 프레임`);
+        assert(!alpha.some((a, j) => a > 0 && (j < width || j >= alpha.length - width || j % width === 0 || j % width === width - 1)),
+          `${input} 프레임 경계에서 잘림`);
+        tiles.push({ input, left: (i % columns) * width, top: Math.floor(i / columns) * height });
+      }
+      const sheet = sharp({ create: { width: width * columns, height: height * rows, channels: 4, background: "#0000" } });
+      const webp = await sheet.composite(tiles).webp({ quality: 86, alphaQuality: 100, effort: 6 }).toBuffer();
+      assert(webp.length <= 300000, `${role} 동작 한 벌이 300KB를 넘음`);
+      files.set(`office-break-${role}-${phase}.webp`, webp);
+    }
+  }
+  for (const [name, data] of files) {
+    fs.writeFileSync(path.join(dest, name), data);
+    console.log(name, data.length, "bytes");
+  }
+}
+
 async function room() {
   const anchors = readAnchors("day");
   assert.deepEqual(anchors, readAnchors("evening"));
@@ -98,7 +133,7 @@ async function room() {
   fs.writeFileSync(path.join(dest, "office-anchors.json"), JSON.stringify(anchors, null, 2) + "\n");
 }
 
-const main = process.argv.includes("--sprites") ? sprites : room;
+const main = process.argv.includes("--sprites") ? sprites : process.argv.includes("--breaks") ? breaks : room;
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;

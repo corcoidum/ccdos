@@ -14,7 +14,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument("phase", choices=["day", "evening"])
 parser.add_argument("output", type=Path)
 parser.add_argument("--blend", action="store_true", help="전체 장면을 .blend로도 저장")
-parser.add_argument("--sprites", action="store_true", help="배경 대신 각 자리에서 직원만 렌더")
+modes = parser.add_mutually_exclusive_group()
+modes.add_argument("--breaks", action="store_true", help="커피 휴식 동작과 빈 잔받침을 렌더")
+modes.add_argument("--sprites", action="store_true", help="배경 대신 각 자리에서 직원만 렌더")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 evening = args.phase == "evening"
 output = args.output.resolve()
@@ -375,8 +377,91 @@ def desk(x, y, seat):
 
 
 desk(178, 47, "lead")
+before_row = set(scene.objects)
 for index, x in enumerate((94, 233, 372)):
     desk(x, 237, f"staff-{index}")
+
+
+work_row = set(scene.objects) - before_row
+
+
+# 창가 휴게 공간. 직원들보다 뒤에 있어 배경에만 그린다.
+def coffee_corner():
+    coffee = material("Espresso", "341b0d")
+    velvet = material("Apricot velvet", "d4724b", tex=((110, 110, 110), 0.09, 0.13))
+    caramel = material("Caramel", "ed9962")
+    opal = material("Milk glass", "fff0cb", emit=("ffb95e", 3.8 if evening else 0.15))
+
+    # 서랍장과 원두 통, 에스프레소 머신
+    box(359, 26, 5, 125, 34, 10, dark, 2, 4)
+    box(359, 26, 31, 136, 40, 48, walnut, 2, 4)
+    for x in [315, 359, 403]:
+        box(x, 46, 31, 42, 3, 44, amber, 1.2, 3, "y")
+        tube((x, 47, 43), (x, 50, 43), 2.1, brass)
+    box(359, 26, 56, 142, 46, 7, light, 2, 6)
+    for x, y, h, m in [(306, 22, 19, sand), (311, 36, 13, terra)]:
+        cyl(x, y, 60 + h / 2, 7, h, m, 1.5)
+        cyl(x, y, 61 + h, 7, 3, dark, 1)
+        ball(x, y, 63 + h, 4, 4, 3, brass)
+    box(347, 21, 82, 44, 21, 45, pine, 3, 5)
+    box(347, 28, 63, 45, 36, 7, sage, 2, 5)
+    box(347, 38, 66, 36, 13, 2, ink, 0.8, 2)
+    box(347, 28, 97, 46, 35, 19, sage, 4, 6)
+    box(347, 25, 107, 39, 26, 2, brass, 0.7, 3)
+    for x in (333, 361):
+        tube((x, 45, 97), (x, 48, 97), 3.6, brass)
+    tube((347, 45, 97), (347, 46, 97), 6, ink)
+    tube((347, 46, 97), (347, 47, 97), 4.6, cap)
+    cyl(347, 38, 86, 6.2, 5, brass, 1)
+    tube((351, 40, 85), (366, 46, 85), 2.1, black, 0.7)
+    cyl(347, 38, 72, 4.4, 10, cap, 1, 6)
+    for x in (338, 355):
+        cyl(x, 25, 113, 6, 10, cap, 1, 4.5)
+
+    # 작은 버섯등
+    cyl(405, 24, 62, 10, 5, brass, 1.8)
+    cyl(405, 24, 76, 2, 28, brass)
+    lathe(
+        405, 24, 87,
+        [(0.01, 0), (16, 0), (17, 1)] + [(17 * cos(i * pi / 36), 1 + 16 * sin(i * pi / 36)) for i in range(1, 19)],
+        opal,
+    )
+    cyl(405, 24, 104, 2.6, 2.5, brass, 1)
+
+    # 둥근 러그와 옆으로 열린 안락의자
+    for i, m in enumerate([pine, sage, green]):
+        box(355, 115, 1 + 0.1 * i, 176 - 8 * i, 107 - 8 * i, 2, m, 0.64, 52)
+    for x in (291, 335):
+        for y in (91, 135):
+            tube((x, y, 2), (x, y, 19), 3.3, walnut, 0.6, 4.6)
+    box(313, 113, 21, 71, 76, 19, velvet, 7, 14)
+    box(318, 113, 33, 59, 55, 17, caramel, 7, 10)
+    box(283, 113, 49, 21, 75, 66, velvet, 9, 19, "x")
+    for y in (81, 145):
+        box(311, y, 39, 70, 15, 35, velvet, 7, 13, "y")
+    box(299, 111, 54, 16, 38, 33, sand, 7, 9, "x").rotation_euler.rotate_axis("X", -0.18)
+
+    # 커피잔의 표면을 김과 카메라의 공통 기준점으로 쓴다.
+    x, y = 393, 113
+    cyl(x, y, 5, 18, 6, walnut, 2)
+    cyl(x, y, 25, 5.5, 37, brass, 1, 4)
+    cyl(x, y, 45, 33, 7, walnut, 2.5)
+    cyl(x, y, 49, 32, 3, light, 1.4)
+    # 의자 쪽 가장자리로 잔을 당겨 손이 닿게 둔다.
+    x, y = 381, 128
+    seat_at("coffee", x, y, 66)
+    seat_at("coffee-stop", 369, 147, 2)
+    cyl(x, y, 51.5, 14, 2.4, cap, 1)
+    if args.breaks:
+        return
+    lathe(x, y, 52.5, [(0.01, 0), (5, 0), (7, 1), (9, 5), (10, 14), (9, 14.5), (8, 14), (7, 4)], cap)
+    cyl(x, y, 65, 8, 1, coffee, 0.3)
+    bpy.ops.mesh.primitive_torus_add(location=vec(x + 10, y, 60.5), rotation=(pi / 2, 0, 0), major_radius=0.05, minor_radius=0.015)
+    finish(bpy.context.object, cap)
+
+
+coffee_corner()
+
 # 회의 탁자와 의자, 사장 책상, 화분 선반만 별도 앞가림 패스에 포함한다.
 in_front = True
 x, y = 524, 111
@@ -566,6 +651,8 @@ if evening:
     area((310, -110, 270), (320, 280, 10), 184, 4.5, "759fff", "RECTANGLE", 2)
     area((530, 480, 540), (300, 190, 0), 117, 5, "ffca9e")
     area((100, 170, 430), (245, 110, 0), 75, 4, "ffbc86")
+    if not args.sprites:
+        point((405, 34, 84), 24, 0.24, "ffbb68")
     point((161, 448, 101), 63, 0.39, "ffac54")
     point((161, 448, 158), 33, 0.4, "ffa257")
 else:
@@ -578,11 +665,29 @@ scene.render.dither_intensity = 0.5
 if args.blend:
     bpy.ops.wm.save_as_mainfile(filepath=str(output / f"office-{args.phase}.blend"), compress=True)
 
-if args.sprites:
+if args.breaks:
+    # 잔을 든 동안만 배경에서 해당 영역을 빈 잔받침으로 덮는다.
+    cup = anchors["coffee"]
+    cx, cy = round(cup["x"] - 110), round(cup["y"] + 106)
+    render = scene.render
+    render.use_border = render.use_crop_to_border = True
+    render.border_min_x, render.border_max_x = (cx - 22) / 1010, (cx + 22) / 1010
+    render.border_min_y, render.border_max_y = 1 - (cy + 20) / 790, 1 - (cy - 20) / 790
+    render.filepath = str(output / f"office-saucer-{args.phase}.png")
+    bpy.ops.render.render(write_still=True)
+    render.use_border = render.use_crop_to_border = False
+    # 직원이 책상 뒤로 이동했을 때 몸 앞에 놓일 책상과 모니터를 뽑는다.
+    for obj in scene.objects:
+        if obj.type == "MESH" and obj not in work_row:
+            obj.visible_camera = False
+    render.filepath = str(output / f"office-row-{args.phase}.png")
+    bpy.ops.render.render(write_still=True)
+
+if args.sprites or args.breaks:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from staff import render_sprites
 
-    render_sprites(scene, seats, args.phase, output, material)
+    render_sprites(scene, seats, args.phase, output, material, args.breaks)
 else:
     # 카메라에 보이는 물체만 좁힌다. 그림자와 간접광에는 같은 장면을 쓴다.
     for layer in ("bg", "fg"):

@@ -57,6 +57,37 @@ node art/office/export.cjs $outDir --sprites
 - `bg`는 완전한 방이다. 창 유리와 방 밖은 비운다. `fg`에서는 사장 책상·회의 탁자와 의자·화분 선반 외의 메시를 카메라에서만 숨겨 간접광과 그림자를 유지한다. 회의 탁자의 동적 쪽지 영역은 SVG에서 앞가림을 잘라 낸다.
 - `project(x, y, z)`가 1배 SVG 좌표를 만든다. 2배 픽셀은 `((xSVG - 110) * 2, (ySVG + 100) * 2)`이다. 인물은 의자 밑 또는 발 중앙, 서류는 더미 밑면 중앙, 깃발은 받침 위, 사각형은 왼쪽 위부터 시계 방향이다. 3D 자리 수정 시 렌더와 JSON을 같이 갱신한다.
 
+## 창가 커피 코너와 재즈
+
+- 에스프레소 바·안락의자·원형 테이블은 `render.py`의 `coffee_corner()`가 만든다. `office-anchors.json`의 `coffee`는 잔 표면 중앙이다. 같은 점을 SVG 김과 카메라 확대에 쓴다. 버섯등은 저녁 배경에만 빛을 더한다.
+- [창가 자리](../../site/src/office/art/coffee-jazz.mp3)는 이 장면을 위해 만든 80 BPM, 32마디, 96초짜리 스테레오 연주곡이다. [jazz.py](jazz.py)에 코드 진행과 선율이 있다. 전자피아노, 말렛, 베이스, 브러시 소리를 직접 합성하고 마지막 잔향은 첫 마디에 이어 붙인다. 외부 곡이나 녹음 샘플을 쓰지 않는다.
+- 음원 제작에만 Python 3.14, NumPy, SciPy, FFmpeg 9.0.2의 libmp3lame을 사용했다. 사이트 빌드와 실행에는 추가 패키지가 필요 없다. 아래 명령은 저장소 루트에서 실행하고, 결과는 임시 폴더에서 들어본 뒤 필요한 경우에만 교체한다.
+
+```sh
+AUDIO=$(mktemp -d)
+python3.14 -m venv "$AUDIO/venv"
+"$AUDIO/venv/bin/python" -m pip install numpy==2.5.5 scipy==1.18.1
+"$AUDIO/venv/bin/python" art/office/jazz.py "$AUDIO/jazz.wav"
+ffmpeg -i "$AUDIO/jazz.wav" -map_metadata -1 -codec:a libmp3lame -b:a 112k "$AUDIO/coffee-jazz.mp3"
+```
+
+## 커피 휴식 동작
+
+방을 렌더할 때 잔을 안락의자 쪽으로 당겨 놓고 `coffee`(잔 표면)와 `coffee-stop`(발 중앙)을 함께 내보낸다. 기존 직원 좌표는 유지한다. 위 배경 렌더와 같은 `BLENDER`, `OUT`으로 다음을 실행한다.
+
+```sh
+for phase in day evening; do
+  "$BLENDER" -b -t 7 --factory-startup -noaudio --python-exit-code 1 \
+    -P art/office/render.py -- "$phase" "$OUT" --breaks || break
+done
+node art/office/export.cjs "$OUT" --breaks
+```
+
+- [coffee_pose.py](coffee_pose.py)는 [staff.py](staff.py)의 인형과 카메라를 사용한다. 사원 셋과 팀장 각각 낮·저녁에 64장씩 총 512장을 렌더한다. 동작은 Cycles 10 samples, 배경과 앞가림은 24 samples다.
+- [sprites.json](sprites.json)의 `breaks`는 184×208px 프레임과 발 중앙 (92, 184), 한 벌당 8행 8열을 정의한다. 내보내기는 프레임 크기·알파·경계 잘림과 한 벌당 300,000바이트 상한을 검사한다.
+- 동작 순서는 기립 0–5, 네 방향 보행 6–37, 방향 전환 38–41, 잔을 향해 손 내밀기 42–46, 들어 올리기 47–54, 마시기 55–63이다. 잔을 놓고 앉을 때는 해당 동작을 거꾸로 재생한다.
+- `office-row-*`는 직원이 책상 뒤를 지나갈 때 쓰는 앞가림이다. `office-saucer-*`는 잔이 손에 있는 동안만 탁자 위 잔과 김을 대신한다. 브라우저는 출발할 때 해당 직원과 조명에 맞는 동작 한 벌, 앞가림과 잔받침을 불러온다.
+
 ## 화면 확인
 
 ```sh
@@ -66,6 +97,10 @@ npm run build
 npx playwright test --trace off
 # 7b 합성 장면의 증거 JPG 3장을 다시 만들 때만 실행
 OFFICE_EVIDENCE=1 npx playwright test tests/office-page.spec.ts --trace off
+# 창가 커피 코너를 포함한 낮·밤·모바일·확대 화면을 기록할 때
+OFFICE_EVIDENCE=coffee npx playwright test tests/office-page.spec.ts --trace off
+# 잔을 든 합성 화면을 기록하고 왕복 경로를 검증할 때
+OFFICE_EVIDENCE=break npx playwright test tests/office-page.spec.ts tests/office-motion.spec.ts --trace off
 ```
 
 실제 API 응답은 캡처하지 않는다. 합성 테스트가 `/api/office/state`를 가로채고 시간을 고정한다. 장면은 1배 SVG로 역변환한 버튼 중심 오차와 기준점의 실제 클릭 대상을 함께 검사한다.
