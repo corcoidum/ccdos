@@ -390,6 +390,27 @@ Codex 작업지시
 - PR #95 리뷰에 따라 앞가림 → 밤 그늘 → 말풍선·이름표·근무표 순서로 그린다. 창 크기가 연속으로 변하면 `requestAnimationFrame`에서 프레임당 한 번만 해상도를 계산한다.
 - 합성 상태 [데스크톱 낮](../design-evidence/cyber-office-stage7b-day.jpg) · [데스크톱 밤](../design-evidence/cyber-office-stage7b-night.jpg) · [390px 모바일](../design-evidence/cyber-office-stage7b-mobile.jpg)에서 서류 더미를 포함한 9개 버튼의 중심 오차는 1배 좌표 기준 최대 1.5px였다.
 
+### 단계 8 — 오늘 업무 일지
+
+목표: 탭을 닫았다 다시 열어도 그날 한 일이 남는다. 저녁에는 같은 일지를 "마감 요약"으로 본다.
+
+결정: 새 저장소(KV·Durable Object)를 두지 않고, GitHub에 이미 남은 시각에서 한국 날짜 기준 하루를 다시 만든다. 브라우저 메모리 기록(최근 20건, "방금 일어난 일")은 그대로 둔다.
+
+| 항목 | 출처 | 추가 호출 |
+| --- | --- | --- |
+| 새 PR (`opened`) | 열린 PR 목록의 `created_at`, 닫힌 PR 목록의 `created_at` | 없음 / 아래 |
+| 병합 (`merged`) · 닫힘 (`closed`) | `pulls?state=closed&sort=updated&direction=desc&per_page=30`의 `merged_at` · `closed_at` | 저장소당 1회 |
+| 리뷰 통과 · 수정 요청 | 이미 읽는 열린 Codex PR의 `[Claude → Codex]` 코멘트 중 오늘 것 | 없음 |
+| 기획 비서 제안 (`plan_proposed`) | 이미 읽는 `plan` 이슈 중 오늘 열린 것. 이슈 제목은 싣지 않고 번호·링크만 | 없음 |
+
+- 응답에 `today: { date, items, complete }`를 더한다. 항목은 `kind, project, number, at, title, url, authorKind`만 담고 시각 역순, 최대 40건이다.
+- 닫힌 PR 목록은 plan 이슈 다음, PR 세부 상태 전에 읽는다. 호출은 저장소 4개 기준 4회 늘어난다(`CALL_BUDGET` 45는 그대로).
+- 일지는 보조 정보다. 닫힌 목록을 못 읽거나, 한 쪽(30건)을 꽉 채우고 끝까지 오늘이거나, 세부 상태를 일부 못 읽었거나, plan 이슈를 못 읽으면 `complete: false`로 "일부 기록을 읽지 못함"만 붙이고 화면 경고(`partial`)는 올리지 않는다.
+- 알려진 빈틈: 이미 병합·닫힌 PR에 오늘 남은 리뷰는 세지 않는다(그 PR은 병합·닫힘 줄로 남는다). CI 통과·실패는 시각을 따로 읽지 않으므로 일지에 넣지 않는다.
+- 화면: 패널 아래 "오늘 업무 일지"(저녁·밤은 "오늘 마감 요약") 한 줄 요약 + 최근 8건, 목록 보기 맨 위에 전체. 링크는 GitHub PR·이슈 주소만. #DONE 게시판 위에 "오늘 완료 N"(병합 수, 0이면 없음).
+- 열린 목록에서 PR이 빠질 때 오늘 일지에 병합·닫힘이 있으면 "병합됨"·"닫힘"으로 구분해 적는다(단계 3의 "병합 또는 닫힘" 메모를 좁힌다).
+- 합성 상태 [데스크톱 낮](../design-evidence/cyber-office-stage8-day.jpg) · [데스크톱 밤](../design-evidence/cyber-office-stage8-night.jpg) · [390px 모바일](../design-evidence/cyber-office-stage8-mobile.jpg).
+
 ## 11. 결정과 남은 질문
 
 소유자 결정 (2026-12-14)
@@ -404,7 +425,7 @@ Codex 작업지시
 
 | QUESTION | 선택지 | 권장 |
 | --- | --- | --- |
-| 사건 기록 보존 | ① 브라우저 메모리만 ② 하루치 Worker 저장 | ① (3단계는 ①로 구현, 최근 20건) |
+| 사건 기록 보존 | ① 브라우저 메모리만 ② 하루치 Worker 저장 | ① (3단계는 ①로 구현, 최근 20건). 단계 8에서 저장소 없이 GitHub 시각으로 하루치 일지를 더함 |
 | 대상 저장소 | 4개 고정 또는 변수로 추가 가능 | 변수 `OFFICE_REPOS` |
 
 ## 12. 사람이 할 일 (설정)

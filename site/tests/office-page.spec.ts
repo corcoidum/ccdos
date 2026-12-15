@@ -592,3 +592,78 @@ for (const { mode, hour, width, density, light } of [
     });
   });
 }
+
+// 8단계: 오늘 업무 일지
+function dayItem(kind: NonNullable<OfficeState["today"]>["items"][number]["kind"], number: number, minute: number, url?: string) {
+  return {
+    kind,
+    project: number % 2 ? "esops" : "coriops",
+    number,
+    at: `2026-12-14T02:${String(minute).padStart(2, "0")}:00Z`,
+    title: kind === "plan_proposed" ? null : `합성 일지 ${number}`,
+    url: url ?? `https://github.com/example/repo/${kind === "plan_proposed" ? "issues" : "pull"}/${number}`,
+    authorKind: kind === "plan_proposed" ? null : ("codex" as const),
+  };
+}
+
+const withDay: OfficeState = {
+  ...syntheticState,
+  today: {
+    date: "2026-12-14",
+    complete: true,
+    items: [
+      dayItem("merged", 31, 50),
+      dayItem("plan_proposed", 30, 45),
+      dayItem("reviewed_ready", 29, 40, "https://example.invalid/not-github"),
+      dayItem("merged", 28, 35),
+      dayItem("opened", 27, 30),
+      dayItem("opened", 26, 25),
+      dayItem("closed", 25, 20),
+      dayItem("reviewed_changes", 24, 15),
+      dayItem("opened", 23, 10),
+      dayItem("opened", 22, 5),
+    ],
+  },
+};
+
+test("오늘 업무 일지: 패널은 요약과 최근 8건, 목록 보기는 전부, #DONE 위에 오늘 병합 수", async ({ page }) => {
+  // 한국 시간 낮 12시
+  await page.clock.install({ time: new Date("2026-12-14T03:00:00Z") });
+  await openOffice(page, 200, withDay);
+  const day = page.locator(".office-panel .office-day");
+  await expect(day.locator("h3")).toHaveText("오늘 업무 일지");
+  await expect(day.locator(".office-day-summary")).toHaveText("병합 2 · 새 PR 4 · 리뷰 2 · 제안 1 · 닫힘 1");
+  await expect(day.locator("li")).toHaveCount(8);
+  await expect(day).toContainText("나머지 2건은 목록 보기에서");
+  await expect(day.locator("li").first()).toContainText("병합 · ESops #31 합성 일지 31");
+  // plan 이슈는 제목 없이 번호와 이슈 링크만, GitHub가 아닌 주소는 링크가 되지 않는다.
+  await expect(day.locator('li[data-day-kind="plan_proposed"] a')).toHaveAttribute("href", "https://github.com/example/repo/issues/30");
+  await expect(day.locator('li[data-day-kind="plan_proposed"]')).toContainText("기획 비서 제안 · CoriOps #30");
+  await expect(day.locator('li[data-day-kind="reviewed_ready"] a')).toHaveCount(0);
+  await expect(page.locator('[data-caption="done"]')).toContainText("오늘 완료 2");
+  await expectNoHorizontalScroll(page);
+
+  await page.getByRole("button", { name: "목록 보기" }).click();
+  await expect(page.locator(".office-list .office-day li")).toHaveCount(10);
+  await expect(page.locator(".office-list-section")).toHaveCount(4);
+  await expectNoHorizontalScroll(page);
+});
+
+test("저녁에는 같은 일지를 마감 요약으로 부르고, 못 읽은 기록이 있으면 알린다", async ({ page }) => {
+  // 한국 시간 저녁 7시
+  await page.clock.install({ time: new Date("2026-12-14T10:00:00Z") });
+  await openOffice(page, 200, { ...withDay, today: { ...withDay.today!, complete: false } });
+  const day = page.locator(".office-panel .office-day");
+  await expect(day.locator("h3")).toHaveText("오늘 마감 요약");
+  await expect(day.locator(".office-day-summary")).toContainText("일부 기록을 읽지 못함");
+});
+
+test("today가 없는 예전 응답과 병합 0건이면 #DONE 숫자를 붙이지 않는다", async ({ page }) => {
+  await openOffice(page);
+  await expect(page.locator(".office-panel .office-day-summary")).toHaveText("오늘 기록을 읽지 못했습니다");
+  await expect(page.locator('[data-caption="done"]')).toHaveCount(0);
+  await page.unroute("**/api/office/state");
+  await openOffice(page, 200, { ...syntheticState, today: { date: "2026-12-14", complete: true, items: [] } });
+  await expect(page.locator(".office-panel .office-day-summary")).toHaveText("아직 기록이 없습니다");
+  await expect(page.locator('[data-caption="done"]')).toHaveCount(0);
+});

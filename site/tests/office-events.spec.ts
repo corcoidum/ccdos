@@ -114,6 +114,20 @@ test.describe("사건 계산", () => {
     expect(events).toEqual([expect.objectContaining({ kind: "pr_left", actor: "done", text: "BATONG #3 목록에서 빠짐(병합 또는 닫힘)" })]);
   });
 
+  test("pr_left: 오늘 일지에 병합·닫힘이 있으면 그것으로 구분한다", () => {
+    const after = state([]);
+    after.today = {
+      date: "2026-12-14",
+      complete: true,
+      items: [
+        { kind: "merged", project: "batong", number: 3, at: "2026-12-14T02:59:00Z", title: "합성", url: "https://github.com/example/batong/pull/3", authorKind: "codex" },
+        { kind: "closed", project: "esops", number: 4, at: "2026-12-14T02:58:00Z", title: "합성", url: "https://github.com/example/esops/pull/4", authorKind: "codex" },
+      ],
+    };
+    const events = deriveEvents(state([pr({ project: "batong", number: 3 }), pr({ project: "esops", number: 4 })]), after);
+    expect(events.map((e) => e.text)).toEqual(["BATONG #3 병합됨", "ESops #4 닫힘"]);
+  });
+
   test("목록을 못 읽은 저장소의 PR은 빠졌다고 보지 않고, 회복돼도 새 PR로 보지 않는다", () => {
     const before = state([pr({ project: "batong", number: 3 })]);
     const failed = state([], "2026-12-14T03:00:30Z", ["batong"]);

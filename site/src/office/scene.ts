@@ -5,6 +5,8 @@ import {
   STAGE_ORDER,
   moodFor,
   stageCounts,
+  dayTotals,
+  todayOf,
   type Mood,
   bubbleFor,
   formatRun,
@@ -603,6 +605,12 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
     if (pile) svg.append(pile);
     for (const actor of actorsFor(state, seats)) {
       svg.append(actorNode(state, actor, selectionKey(actor.selection) === selectedKey, now, phase, captions, rendered));
+    }
+    // #DONE 게시판 위의 오늘 병합 수(설계 문서 10장 단계 8). 0이면 붙이지 않는다.
+    const merged = dayTotals(todayOf(state)).merged;
+    if (merged) {
+      const [bx, by] = rendered ? onFace(ANCHORS.board, 0.5, 0) : iso(0, 150, 175);
+      captions.append(el("g", { "data-caption": "done" }, [bubble(bx, by - 34, `오늘 완료 ${merged}`, "#DDF3E4")]));
     }
     if (rendered) {
       const front = layer("office-fg");

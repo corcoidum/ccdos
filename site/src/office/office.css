@@ -298,6 +298,54 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 오늘 업무 일지(단계 8) */
+.office-day {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--office-line);
+}
+
+.office-day h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--office-muted);
+}
+
+.office-day-summary {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.office-day-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.office-day-list time {
+  color: var(--office-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.office-day-list a {
+  color: inherit;
+}
+
+.office-day-list li[data-day-kind="merged"] time {
+  color: #5CD18B;
+}
+
+.office-list > .office-day {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* 사건 때만 보이는 표시. 움직임을 줄인 설정에서는 처음부터 붙지 않는다(app.ts). */
 .office-exclaim,
 .office-done-new {

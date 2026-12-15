@@ -9,6 +9,8 @@ import {
   GitHubError,
   buildOfficeState,
   ciStateOf,
+  closedDayItems,
+  kstDay,
   lastVerdict,
   NOTE_ONLY_PATTERN,
   noteReviewOf,
@@ -167,19 +169,28 @@ test.describe("다음 차례 규칙", () => {
 });
 
 // 합성 GitHub API. 응답에 허용 필드 밖의 값(본문, 사용자 정보)을 일부러 섞는다.
-function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
+// withToday: 오늘(한국 시간 12/14) 남은 plan 이슈와 리뷰 코멘트를 더한다. 기존 테스트의 기대값은 그대로 둔다.
+function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}, withToday = false) {
   const calls: { url: string; ifNoneMatch?: string }[] = [];
   const pulls = Array.from({ length: prCount }, (_, i) => ({
     number: i + 1,
     title: `합성 PR ${i + 1}`,
     html_url: `https://github.com/example/repo-a/pull/${i + 1}`,
     draft: i === 0,
+    // #1은 오늘(한국 시간 12/14) 열렸고, 나머지는 전에 열렸다.
+    created_at: i === 0 ? "2026-12-14T01:00:00Z" : "2026-12-10T00:00:00Z",
     updated_at: "2026-12-13T00:00:00Z",
     head: { ref: i === 0 ? "codex/feature" : "claude/docs", sha: `sha${i + 1}` },
     labels: i === 1 ? [{ name: "approve", description: "SECRET-LABEL" }] : [],
     body: "SECRET-BODY 본문은 응답에 나가면 안 된다",
     user: { login: "synthetic-user", email: "nobody@example.invalid" },
   }));
+  // 닫힌 PR: 오늘 병합 1, 오늘 열고 오늘 닫음 1, 어제 병합 1(일지에 안 나옴)
+  const closedPulls = [
+    { number: 50, title: "합성 병합 PR", html_url: "https://github.com/example/repo-a/pull/50", created_at: "2026-12-12T00:00:00Z", updated_at: "2026-12-14T03:00:00Z", closed_at: "2026-12-14T03:00:00Z", merged_at: "2026-12-14T03:00:00Z", head: { ref: "codex/a" }, body: "SECRET-BODY" },
+    { number: 51, title: "합성 닫힘 PR", html_url: "https://github.com/example/repo-a/pull/51", created_at: "2026-12-14T02:00:00Z", updated_at: "2026-12-14T02:30:00Z", closed_at: "2026-12-14T02:30:00Z", merged_at: null, head: { ref: "garden/b" } },
+    { number: 49, title: "합성 어제 PR", html_url: "https://github.com/example/repo-a/pull/49", created_at: "2026-12-11T00:00:00Z", updated_at: "2026-12-13T14:59:00Z", closed_at: "2026-12-13T14:59:00Z", merged_at: "2026-12-13T14:59:00Z", head: { ref: "codex/c" } },
+  ];
   const fetchImpl: GitHubFetch = async (url, init) => {
     const headers = (init.headers ?? {}) as Record<string, string>;
     calls.push({ url, ifNoneMatch: headers["If-None-Match"] });
@@ -190,17 +201,22 @@ function syntheticGitHub(prCount = 2, failing: Record<string, number> = {}) {
       if (new RegExp(pattern).test(path)) return Response.json({ message: "SECRET-ERROR-BODY" }, { status });
     }
     let body: unknown;
-    if (path.endsWith("/pulls")) body = pulls;
+    if (path.endsWith("/pulls") && url.includes("state=closed")) body = closedPulls;
+    else if (path.endsWith("/pulls")) body = pulls;
     else if (/\/pulls\/\d+$/.test(path)) body = { mergeable_state: "clean", body: "SECRET-BODY" };
     else if (path.endsWith("/check-runs")) body = { check_runs: [{ status: "completed", conclusion: "failure", output: { text: "SECRET-LOG" } }] };
     else if (/\/pulls\/\d+\/commits$/.test(path)) body = [{ sha: "old", commit: { committer: { date: "2026-12-01T00:00:00Z" } } }, { sha: path.includes("/pulls/1/") ? "sha1" : "x", commit: { committer: { date: "2026-12-12T00:00:00Z" } } }];
     else if (path.endsWith("/files")) body = [{ filename: "vaults/CORCOIDUM-Public/00_Drafts/synthetic.md", patch: "SECRET-PATCH" }, { filename: "content/public/index.json" }];
     else if (path.endsWith("/issues")) body = [
-      { number: 7, title: "SECRET-ISSUE-TITLE", body: "SECRET-BODY", created_at: "2026-12-13T11:40:00Z", labels: [{ name: "plan" }] },
+      { number: 7, title: "SECRET-ISSUE-TITLE", body: "SECRET-BODY", html_url: "https://github.com/example/repo-a/issues/7", created_at: "2026-12-13T11:40:00Z", labels: [{ name: "plan" }] },
       { number: 8, title: "SECRET-ISSUE-TITLE", created_at: "2026-12-06T11:40:00Z", labels: [{ name: "plan" }, { name: "ready" }] },
       { number: 9, created_at: "2026-12-14T00:00:00Z", labels: [{ name: "plan" }], pull_request: { url: "x" } },
+      ...(withToday ? [{ number: 10, title: "SECRET-ISSUE-TITLE", html_url: "https://github.com/example/repo-a/issues/10", created_at: "2026-12-14T11:40:00Z", labels: [{ name: "plan" }] }] : []),
     ];
-    else if (path.endsWith("/comments")) body = [{ body: "[Claude → Codex] Round 1\nVERDICT: READY_FOR_HUMAN", created_at: "2026-12-12T01:00:00Z" }];
+    else if (path.endsWith("/comments")) body = [
+      { body: "[Claude → Codex] Round 1\nVERDICT: READY_FOR_HUMAN", created_at: "2026-12-12T01:00:00Z" },
+      ...(withToday ? [{ body: "[Claude → Codex] Round 2 SECRET-COMMENT\nVERDICT: CHANGES_REQUESTED", created_at: "2026-12-14T04:00:00Z" }] : []),
+    ];
     else return new Response("{}", { status: 404 });
     return Response.json(body, { headers: { ETag: `"${path}"` } });
   };
@@ -215,7 +231,7 @@ test.describe("office state", () => {
   test("허용 필드만 내보낸다", async () => {
     const { fetchImpl } = syntheticGitHub();
     const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
-    expect(Object.keys(state).sort()).toEqual(["generatedAt", "partial", "projects", "prs", "routines"]);
+    expect(Object.keys(state).sort()).toEqual(["generatedAt", "partial", "projects", "prs", "routines", "today"]);
     // 이슈 제목·본문은 내보내지 않고 숫자와 시각만. PR(#9)은 카드로 세지 않는다.
     expect(state.routines).toEqual({
       lastReviewAt: "2026-12-12T01:00:00Z",
@@ -304,6 +320,74 @@ test.describe("office state", () => {
     expect(state.partial).toBe(true);
     expect(state.prs).toHaveLength(40);
     expect(state.prs.some((pr) => pr.ci === "unknown")).toBe(true);
+  });
+});
+
+test.describe("오늘 업무 일지 (단계 8)", () => {
+  test.beforeEach(() => resetOfficeCaches());
+
+  test("한국 날짜의 시작은 전날 15:00 UTC다", () => {
+    expect(kstDay(Date.parse("2026-12-14T12:00:00Z"))).toEqual({ start: Date.parse("2026-12-13T15:00:00Z"), date: "2026-12-14" });
+    expect(kstDay(Date.parse("2026-12-13T15:00:00Z")).date).toBe("2026-12-14");
+    expect(kstDay(Date.parse("2026-12-13T14:59:59Z")).date).toBe("2026-12-13");
+  });
+
+  test("열림·병합·닫힘·리뷰·제안을 시각 역순으로 담고, 이슈 제목과 코멘트 원문은 싣지 않는다", async () => {
+    const { fetchImpl } = syntheticGitHub(2, {}, true);
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl, nowMs: NOW_MS });
+    expect(state.today?.date).toBe("2026-12-14");
+    expect(state.today?.complete).toBe(true);
+    expect(state.today?.items.map((item) => [item.kind, item.number, item.at])).toEqual([
+      ["plan_proposed", 10, "2026-12-14T11:40:00Z"],
+      ["reviewed_changes", 1, "2026-12-14T04:00:00Z"],
+      ["merged", 50, "2026-12-14T03:00:00Z"],
+      ["closed", 51, "2026-12-14T02:30:00Z"],
+      ["opened", 51, "2026-12-14T02:00:00Z"],
+      ["opened", 1, "2026-12-14T01:00:00Z"],
+    ]);
+    const plan = state.today!.items[0];
+    expect([plan.title, plan.url, plan.authorKind]).toEqual([null, "https://github.com/example/repo-a/issues/10", null]);
+    for (const item of state.today!.items) {
+      expect(Object.keys(item).sort()).toEqual(["at", "authorKind", "kind", "number", "project", "title", "url"]);
+    }
+    const text = JSON.stringify(state);
+    for (const leaked of ["SECRET", "synthetic-user", "합성 어제 PR"]) expect(text).not.toContain(leaked);
+  });
+
+  test("닫힌 목록을 못 읽으면 일지만 complete: false이고 화면 경고(partial)는 올리지 않는다", async () => {
+    const { fetchImpl } = syntheticGitHub(2, {}, true);
+    const failing: GitHubFetch = (url, init) =>
+      url.includes("state=closed") ? Promise.resolve(Response.json({ message: "SECRET" }, { status: 403 })) : fetchImpl(url, init);
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl: failing, nowMs: NOW_MS });
+    expect(state.partial).toBe(false);
+    expect(state.today?.complete).toBe(false);
+    expect(state.today?.items.some((item) => item.kind === "merged")).toBe(false);
+    expect(state.prs).toHaveLength(2);
+  });
+
+  test("닫힌 목록이 한 쪽을 꽉 채우고 끝까지 오늘이면 더 있을 수 있어 complete: false", async () => {
+    const page = Array.from({ length: 30 }, (_, i) => ({
+      number: 100 + i,
+      title: `합성 ${i}`,
+      html_url: `https://github.com/example/repo-a/pull/${100 + i}`,
+      updated_at: "2026-12-14T05:00:00Z",
+      closed_at: "2026-12-14T05:00:00Z",
+      merged_at: "2026-12-14T05:00:00Z",
+      head: { ref: "codex/x" },
+    }));
+    const { fetchImpl } = syntheticGitHub(0);
+    const full: GitHubFetch = (url, init) => (url.includes("state=closed") ? Promise.resolve(Response.json(page)) : fetchImpl(url, init));
+    const state = await buildOfficeState(parseRepos("esops:example/repo-a"), "synthetic-token", { fetchImpl: full, nowMs: NOW_MS });
+    expect(state.today?.complete).toBe(false);
+    expect(state.today?.items.filter((item) => item.kind === "merged")).toHaveLength(30);
+  });
+
+  test("병합 PR은 닫힘으로 두 번 세지 않는다", () => {
+    const start = Date.parse("2026-12-13T15:00:00Z");
+    const items = closedDayItems("esops", [
+      { number: 1, title: "a", html_url: "https://github.com/example/r/pull/1", closed_at: "2026-12-14T01:00:00Z", merged_at: "2026-12-14T01:00:00Z", head: { ref: "codex/a" } },
+    ], start);
+    expect(items.map((item) => item.kind)).toEqual(["merged"]);
   });
 });
 
