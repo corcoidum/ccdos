@@ -67,8 +67,85 @@ body {
   font-weight: 600;
 }
 
-.office-toggle {
+.office-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   margin-left: auto;
+  gap: 10px;
+}
+
+.office-jazz {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 4px;
+  border: 1px solid #755540;
+  border-radius: 24px;
+  background: #352b28;
+}
+
+.office-jazz button,
+.office-coffee {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: #ffd6a6;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.office-jazz button::before {
+  content: "";
+  width: 11px;
+  height: 13px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.office-jazz.is-playing button::before {
+  clip-path: none;
+  background: linear-gradient(to right, currentColor 36%, transparent 36% 64%, currentColor 64%);
+}
+
+.office-jazz input {
+  width: clamp(65px, 7vw, 92px);
+  height: 38px;
+  margin: 0;
+  accent-color: #efb47a;
+  cursor: pointer;
+}
+
+.office-coffee {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 0 14px;
+  border: 1px solid #755540;
+  border-radius: 12px;
+  background: #352b28f5;
+}
+
+.office-coffee [aria-hidden] {
+  font-size: 19px;
+}
+
+.office-jazz button:hover,
+.office-coffee:hover {
+  color: #fff5e9;
+}
+
+.office-scene[data-render="svg"] ~ .office-coffee {
+  display: none;
+}
+
+.office-toggle {
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--office-line);
@@ -106,6 +183,20 @@ body {
 /* 한 손가락은 페이지 스크롤, 두 손가락은 사무실 확대·이동(app.ts) */
 .office-scene {
   touch-action: pan-y;
+}
+
+/* 창가를 보는 동안 업무 표시는 잠시 접는다. 일반 확대·이동 시 바로 복원한다. */
+.office-stage.is-coffee [data-render="3d"] :is(.office-actor, .office-captions, .office-indicators) {
+  display: none;
+}
+
+@media (max-width: 480px), (min-width: 720px) and (max-width: 930px) {
+  .office-stage {
+    padding-top: 48px;
+  }
+  .office-stage :is(.office-zoom, .office-coffee) {
+    top: 0;
+  }
 }
 
 .office-zoom {
@@ -355,6 +446,12 @@ body {
 
 /* 평소의 작은 움직임과 사건 움직임. 둘 다 움직임을 줄이지 않은 설정에서만 돈다. */
 @media (prefers-reduced-motion: no-preference) {
+  .office-steam path {
+    animation: office-steam 3.6s ease-in-out infinite;
+  }
+  .office-steam path + path {
+    animation-delay: -1.8s;
+  }
   .office-led {
     animation: office-blink 2.4s ease-in-out infinite;
   }
@@ -438,6 +535,12 @@ body {
   50% { opacity: 0.35; }
 }
 
+@keyframes office-steam {
+  0% { opacity: 0; transform: translateY(3px); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-9px); }
+}
+
 @keyframes office-bob {
   50% { transform: translateY(-4px); }
 }
@@ -455,8 +558,13 @@ body {
   .office-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .office-toggle {
+  .office-actions {
     margin-left: 0;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .office-toggle {
+    padding: 0 10px;
   }
   .office-title h1 {
     font-size: 19px;

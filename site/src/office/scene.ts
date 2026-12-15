@@ -83,7 +83,7 @@ const SKY: Record<DayPhase, { sky: string; city: string; orb: string; shade: str
   morning: { sky: "#F6C9A0", city: "#C98E74", orb: "#FFF1C9", shade: "#F6C9A0", shadeOpacity: 0.04, lamp: 0.06 },
   day: { sky: "#9CC9E8", city: "#7FA3BF", orb: "#FFF6D5", shade: "#FFFFFF", shadeOpacity: 0, lamp: 0.04 },
   evening: { sky: "#E9896A", city: "#7A4A5E", orb: "#FFD39A", shade: "#E9896A", shadeOpacity: 0.08, lamp: 0.14 },
-  night: { sky: "#1E2A44", city: "#2C3B5E", orb: "#F6E7B8", shade: "#0B1020", shadeOpacity: 0.18, lamp: 0.22 },
+  night: { sky: "#1E2A44", city: "#2C3B5E", orb: "#F6E7B8", shade: "#0B1020", shadeOpacity: 0.09, lamp: 0.22 },
 };
 
 // 왼쪽 위 → 오른쪽 위 → 오른쪽 아래 → 왼쪽 아래 순으로 잰 평면의 상대 좌표.
@@ -277,6 +277,18 @@ function indicators(state: OfficeState): SVGElement {
   });
   group.append(stickyNote(state, ANCHORS.sticky));
   return group;
+}
+
+function steam(): SVGElement {
+  const cup = ANCHORS.coffee;
+  return el("g", {
+    "aria-hidden": "true",
+    class: "office-steam", transform: `translate(${cup.x} ${cup.y})`, "pointer-events": "none",
+    fill: "none", stroke: "#fffbeb", "stroke-width": 2.2, "stroke-linecap": "round", opacity: 0.82,
+  }, [
+    el("path", { d: "M-4 -6 C1 -13 -10 -16 -4 -24" }),
+    el("path", { d: "M4 -8 C10 -16 -1 -21 5 -30" }),
+  ]);
 }
 
 type PersonLook = { body: string; hair: string; accessory?: (cx: number, cy: number) => SVGElement[] };
@@ -578,7 +590,6 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
     "data-phase": phase,
     viewBox: viewBoxAttr(HOME),
     role: "group",
-    "aria-label": "아이소메트릭 사무실. 캐릭터를 누르면 오른쪽에 그 차례의 PR 목록이 나온다.",
   });
 
   function draw(rendered: boolean): void {
@@ -598,7 +609,7 @@ export function buildScene(state: OfficeState, selectedKey: string, phase: DayPh
     svg.dataset.render = rendered ? "3d" : "svg";
     if (!rendered) delete svg.dataset.density;
     svg.replaceChildren();
-    if (rendered) svg.append(sky(phase), layer("office-bg"), indicators(state));
+    if (rendered) svg.append(sky(phase), layer("office-bg"), steam(), indicators(state));
     else svg.append(room(phase), furniture(state, phase));
 
     const pile = openkikiPile(state, selectedKey === "project:openkiki", seats.pile, captions);

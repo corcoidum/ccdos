@@ -218,6 +218,93 @@ test("탭을 비운 사이의 변화는 재생하지 않고 한 줄로 요약한
   await expect(page.locator('[data-select="lead"]')).not.toHaveClass(/is-walk/);
 });
 
+test("재즈는 요청한 뒤 한 곡만 반복하고 갱신·목록·일시정지 뒤에도 그대로 이어진다", async ({ page }) => {
+  // 실제 브라우저 디코더와 재생 노드를 사용하고, 생성된 노드만 관찰한다.
+  await page.addInitScript(() => {
+    const sources: AudioBufferSourceNode[] = [];
+    Object.assign(window, { sources });
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      sources.push(this);
+      start.apply(this, args);
+    };
+  });
+  let requests = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(".mp3")) requests++;
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openOfficeSequence(page, [beforeReview, afterReview]);
+  const play = page.getByRole("button", { name: "재즈 재생" });
+  const pause = page.getByRole("button", { name: "일시정지" });
+  const volume = page.getByRole("slider", { name: "재즈 음량" });
+  await expect(play).toBeVisible();
+  expect(requests).toBe(0);
+  await play.click();
+  await expect(pause).toBeVisible();
+  const source = await page.evaluateHandle(() => (window as Window & { sources: AudioBufferSourceNode[] }).sources[0]);
+  expect(await source.evaluate((s) => s.loop)).toBe(true);
+  expect(await source.evaluate((s) => s.buffer!.duration)).toBeCloseTo(96, 1);
+  await volume.press("ArrowRight");
+  await expect(volume).toHaveValue("36");
+  await page.locator('[data-select="lead"]').click();
+  await page.getByRole("button", { name: "목록 보기" }).click();
+  await page.clock.runFor(31_000);
+  await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
+  await expect(volume).toHaveValue("36");
+  await pause.click();
+  await expect(play).toBeVisible();
+  expect(await source.evaluate((s) => s.context.state)).toBe("suspended");
+  await play.click();
+  await expect(pause).toBeVisible();
+  expect(await source.evaluate((s) => s.context.state)).toBe("running");
+  expect(await page.evaluate(() => (window as Window & { sources: AudioBufferSourceNode[] }).sources.length)).toBe(1);
+  expect(requests).toBe(1);
+
+  await page.route("**/api/office/state", (route) => route.fulfill({ status: 403 }));
+  await page.clock.runFor(31_000);
+  await expect(page.locator(".office-jazz")).toHaveCount(0);
+  expect(await source.evaluate((s) => s.context.state)).toBe("closed");
+});
+
+test("음원 오류 뒤 재시도할 수 있고 로딩 중 취소해도 사무실은 동작한다", async ({ page }) => {
+  await openOffice(page);
+  await page.route("**/*.mp3", (route) => route.fulfill({ status: 404 }), { times: 1 });
+  await page.getByRole("button", { name: "재즈 재생" }).click();
+  const retry = page.getByRole("button", { name: "재즈 재시도" });
+  await expect(retry).toBeVisible();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/*.mp3", async (route) => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  const pending = page.waitForRequest("**/*.mp3");
+  await retry.click();
+  await pending;
+  await page.getByRole("button", { name: "로딩 취소" }).click();
+  release();
+  await page.getByRole("button", { name: "재즈 재생" }).click();
+  await expect(page.getByRole("button", { name: "일시정지" })).toBeVisible();
+  await page.locator('[data-select="lead"]').click();
+  await expect(page.locator("#office-panel-title")).toHaveText("팀장 · Claude");
+});
+
+test("커피 코너에서는 화면 갱신 뒤에도 업무 표시를 접어 두고 키보드로 복귀한다", async ({ page }) => {
+  await openOfficeSequence(page, [beforeReview, afterReview]);
+  await page.getByRole("button", { name: "커피 한잔", exact: true }).press("Enter");
+  const back = page.getByRole("button", { name: "전체 보기", exact: true });
+  await expect(back).toBeFocused();
+  await page.clock.runFor(31_000);
+  await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
+  await expect(back).toBeFocused();
+  await expect(page.locator(".office-indicators")).toBeHidden();
+  await expect(page.locator('[data-select="lead"]')).toBeHidden();
+  await back.press("Enter");
+  await expect(page.locator('[data-select="lead"]')).toBeVisible();
+  await expect(page.locator(".office-indicators")).toBeVisible();
+});
+
 // 4단계: 확대·이동과 정원사 자리
 test("확대 버튼으로 커지고, 30초 갱신 뒤에도 확대가 유지되며, 원래 크기로 돌아간다", async ({ page }) => {
   await openOfficeSequence(page, [beforeReview, beforeReview]);
@@ -365,6 +452,8 @@ for (const layer of ["bg", "fg"]) {
     await expect(svg).toHaveAttribute("data-render", "svg");
     expect(blocked).toBeGreaterThan(0);
     await expect(svg.locator("image")).toHaveCount(0);
+    await expect(page.locator(".office-coffee")).toBeHidden();
+    await expect(svg.locator(".office-steam")).toHaveCount(0);
     await expect(svg.locator(".office-sky")).toBeVisible();
     await expect(svg.locator(".office-rack-led")).toHaveCount(6);
     await expect(svg.locator(".office-gauge")).toHaveCount(3);
@@ -525,6 +614,7 @@ for (const { mode, hour, width, density, light } of [
       await page.clock.setFixedTime(new Date(generatedAt));
       await openOffice(page, 200, {
         ...syntheticState,
+        today: withDay.today,
         generatedAt,
         prs: syntheticState.prs.map((pr) => ({
           ...pr,
@@ -585,6 +675,33 @@ for (const { mode, hour, width, density, light } of [
           quality: 92, fullPage: true,
         });
       }
+      const evidence = process.env.OFFICE_EVIDENCE === "coffee";
+      if (evidence) {
+        await page.screenshot({
+          path: fileURLToPath(new URL(`../../docs/design-evidence/cyber-office-coffee-${mode}.jpg`, import.meta.url)),
+          quality: 92, fullPage: true,
+        });
+      }
+      const cup = anchors.coffee;
+      await expect(scene.locator(".office-steam")).toHaveAttribute("transform", `translate(${cup.x} ${cup.y})`);
+      await page.getByRole("button", { name: "커피 한잔", exact: true }).click();
+      await expect(scene.locator(".office-captions")).toBeHidden();
+      await expect(scene.locator(".office-steam")).toBeVisible();
+      const [x, y, w, h] = (await scene.getAttribute("viewBox"))!.split(" ").map(Number);
+      expect(w).toBeCloseTo(1010 / 3, 0);
+      expect(x + w / 2).toBeCloseTo(cup.x, 0);
+      expect(Math.abs(y + h / 2 - cup.y)).toBeLessThan(15);
+      await expect(scene).toHaveAttribute("data-density", "2");
+      if (evidence && mode === "night") {
+        await scene.locator(".office-bg").evaluate((node) => (node as SVGImageElement).decode());
+        await scene.screenshot({
+          path: fileURLToPath(new URL("../../docs/design-evidence/cyber-office-coffee-close.jpg", import.meta.url)),
+          quality: 92,
+        });
+      }
+      await page.getByRole("button", { name: "전체 보기", exact: true }).click();
+      await expect(scene).toHaveAttribute("viewBox", "110 -100 1010 790");
+      await expect(scene.locator(".office-captions")).toBeVisible();
       await scene.locator('[data-select="lead"]').press("Space");
       await expect(page.locator("#office-panel-title")).toHaveText("팀장 · Claude");
       await page.getByRole("button", { name: "목록 보기" }).click();

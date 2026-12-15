@@ -1,6 +1,8 @@
 // 사이버 오피스 화면 (ADR-0014, 설계 문서 9장). 읽기 전용: PR 링크 말고는 아무것도 바꾸지 않는다.
 import "./office.css";
-import { HOME, panBy, pinchCamera, viewBoxAttr, viewBoxOf, zoomAt, type Camera, type Pinch } from "./camera";
+import { ANCHORS } from "./anchors";
+import { createJazzPlayer } from "./jazz";
+import { HOME, MAX_ZOOM, clampCamera, panBy, pinchCamera, viewBoxAttr, viewBoxOf, zoomAt, type Camera, type Pinch } from "./camera";
 import { LOG_LIMIT, PLAY_LIMIT, deriveEvents, phaseOf, type OfficeEvent } from "./events";
 import { updateSceneArt } from "./office-art";
 import { buildScene } from "./scene";
@@ -201,6 +203,10 @@ function listView(state: OfficeState): HTMLElement {
   return h("div", { class: "office-list" }, [dayJournal(state), ...sections]);
 }
 
+const jazz = createJazzPlayer();
+// 커피잔 위로 여백을 조금 더 둔다. 직접 이동·축소하면 일반 카메라로 돌아간다.
+const coffeeView = clampCamera({ cx: ANCHORS.coffee.x, cy: ANCHORS.coffee.y - 10, scale: MAX_ZOOM });
+
 function header(state: OfficeState | null): HTMLElement {
   const counts = state ? ownerCounts(state) : null;
   const chips = counts
@@ -224,7 +230,7 @@ function header(state: OfficeState | null): HTMLElement {
   return h("header", { class: "office-header" }, [
     h("div", { class: "office-title" }, [h("h1", {}, ["CORCOIDUM 오피스"]), h("p", { class: "office-status" }, [status])]),
     chips,
-    toggle,
+    toggle ? h("div", { class: "office-actions" }, [jazz.element, toggle]) : null,
     warning,
     state?.partial ? h("p", { class: "office-warning" }, ["일부 상태를 읽지 못했습니다(GitHub 권한 또는 호출 한도). 읽은 것만 보여 줍니다."]) : null,
   ]);
@@ -236,6 +242,8 @@ function message(title: string, body: string): HTMLElement {
 
 function render(root: HTMLElement): void {
   const focusedKey = (document.activeElement as Element | null)?.getAttribute?.("data-select") ?? null;
+  const coffeeFocused = document.activeElement?.matches(".office-coffee");
+  const jazzFocus = jazz.element.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   root.replaceChildren();
   if (app.error === "unauthorized") {
     root.append(message("입장 권한이 없습니다", "이 공간은 소유자만 들어올 수 있습니다."));
@@ -254,21 +262,26 @@ function render(root: HTMLElement): void {
   }
   const state = app.data;
   root.append(header(state));
+  jazzFocus?.focus({ preventScroll: true });
   if (app.view === "list") {
     root.append(listView(state));
     return;
   }
   const svg = buildScene(state, selectionKey(app.selection), phaseOf(new Date()));
-  svg.setAttribute("viewBox", viewBoxAttr(app.camera));
+  const coffee = h("button", { type: "button", class: "office-coffee", "data-action": "coffee" }, [
+    h("span", { "aria-hidden": "true" }, ["☕︎"]),
+    h("span", { class: "office-coffee-label" }),
+  ]);
   const zoom = h("div", { class: "office-zoom", role: "group", "aria-label": "사무실 확대" }, [
     h("button", { type: "button", "data-action": "zoom-in", "aria-label": "확대" }, ["+"]),
     h("button", { type: "button", "data-action": "zoom-out", "aria-label": "축소" }, ["−"]),
     h("button", { type: "button", "data-action": "zoom-reset", "aria-label": "원래 크기" }, ["↺"]),
   ]);
   const hint = h("p", { class: "office-touch-hint", "aria-hidden": "true" }, ["두 손가락으로 확대·이동"]);
-  const scene = h("div", { class: `office-stage${app.camera.scale > 1 ? " is-zoomed" : ""}${pinched ? " has-pinched" : ""}` }, [svg, zoom, hint]);
+  const scene = h("div", { class: `office-stage${pinched ? " has-pinched" : ""}` }, [svg, coffee, zoom, hint]);
   root.append(h("div", { class: "office-layout" }, [scene, panel(state)]));
-  updateSceneArt(svg, app.camera.scale);
+  setCamera(root, app.camera);
+  if (coffeeFocused) coffee.focus({ preventScroll: true });
   if (focusedKey) (root.querySelector(`[data-select="${CSS.escape(focusedKey)}"]`) as SVGElement | null)?.focus();
 }
 
@@ -385,7 +398,7 @@ async function absorb(root: HTMLElement, next: OfficeState): Promise<void> {
   if (events.length > 0) {
     if (away) remember([{ at: next.generatedAt, text: `자리를 비운 동안 ${events.length}건` }]);
     else remember(events);
-    const canPlay = !away && !reducedMotion() && app.view === "office" && root.querySelector(".office-scene");
+    const canPlay = !away && !reducedMotion() && app.view === "office" && app.camera !== coffeeView && root.querySelector(".office-scene");
     if (canPlay) await play(root, events.slice(0, PLAY_LIMIT));
   }
   app.data = next;
@@ -398,6 +411,7 @@ async function load(root: HTMLElement): Promise<void> {
   try {
     const response = await fetch(STATE_URL, { headers: { Accept: "application/json" }, credentials: "same-origin" });
     if (response.status === 401 || response.status === 403) {
+      jazz.stop();
       app.error = "unauthorized";
       app.data = null;
     } else if (response.status === 503) {
@@ -431,9 +445,15 @@ function setCamera(root: HTMLElement, camera: Camera): void {
   const svg = sceneOf(root);
   if (svg) {
     svg.setAttribute("viewBox", viewBoxAttr(camera));
+    svg.setAttribute("aria-label", camera === coffeeView ? "창가 커피 코너" : "아이소메트릭 사무실. 캐릭터를 누르면 오른쪽에 그 차례의 PR 목록이 나온다.");
     updateSceneArt(svg, camera.scale);
   }
-  root.querySelector(".office-stage")?.classList.toggle("is-zoomed", camera.scale > 1);
+  const stage = root.querySelector(".office-stage");
+  stage?.classList.toggle("is-zoomed", camera.scale > 1);
+  stage?.classList.toggle("is-coffee", camera === coffeeView);
+  const label = stage?.querySelector(".office-coffee-label");
+  const name = camera === coffeeView ? "전체 보기" : "커피 한잔";
+  if (label && label.textContent !== name) label.textContent = name;
 }
 
 // 화면 좌표 → 장면 안의 비율(0~1)
@@ -455,7 +475,8 @@ function attachCamera(root: HTMLElement): { consumeDrag: () => boolean } {
   };
   root.addEventListener("click", (event) => {
     const action = (event.target as Element).closest("[data-action]")?.getAttribute("data-action");
-    if (action === "zoom-in") setCamera(root, zoomAt(app.camera, center(), 1.4));
+    if (action === "coffee") setCamera(root, app.camera === coffeeView ? HOME : coffeeView);
+    else if (action === "zoom-in" && app.camera.scale < MAX_ZOOM) setCamera(root, zoomAt(app.camera, center(), 1.4));
     else if (action === "zoom-out") setCamera(root, zoomAt(app.camera, center(), 1 / 1.4));
     else if (action === "zoom-reset") setCamera(root, HOME);
   });

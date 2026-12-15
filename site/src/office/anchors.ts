@@ -20,6 +20,7 @@ export const ANCHORS = {
   gauges: [face(positions["gauge-0"]), face(positions["gauge-1"]), face(positions["gauge-2"])],
   flags: [positions["flag-0"], positions["flag-1"], positions["flag-2"]],
   sticky: positions.sticky,
+  coffee: positions.coffee,
   board: face(positions["done-board"]),
   leds: positions["server-led"],
   window: face(positions.window),
