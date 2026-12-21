@@ -5,7 +5,14 @@ created: 2026-12-15T09:34:51Z
 updated: 2026-12-15T09:34:51Z
 classification: S0_PUBLIC
 visibility: public
-publish_state: draft
+publish_state: approved
+review_requested_at: 2026-12-21T11:48:50Z
+privacy_reviewed_by: corcoidum
+privacy_reviewed_at: 2026-12-21T11:48:50Z
+privacy_review_result: passed
+reviewed_revision: 2026-12-15T09:34:51Z
+approved_by: corcoidum
+approved_at: 2026-12-21T11:48:50Z
 tags:
   - trust
   - reliability

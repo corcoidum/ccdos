@@ -656,6 +656,22 @@
       "related_notes": []
     },
     {
+      "id": "one-failed-call-does-not-stop-the-office",
+      "type": "note",
+      "label": "호출 하나가 실패해도 화면은 멈추지 않게",
+      "url": "/garden?note=one-failed-call-does-not-stop-the-office",
+      "tags": [
+        "debugging",
+        "reliability",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-15T09:34:51Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "one-link-less-explanation",
       "type": "note",
       "label": "한 번 더 찾지 않게 하는 링크",
