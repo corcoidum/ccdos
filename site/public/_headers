@@ -1,0 +1,7 @@
+# 소유자 전용 오피스 화면은 검색에 노출하지 않는다 (ADR-0014).
+/office
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+/office.html
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer

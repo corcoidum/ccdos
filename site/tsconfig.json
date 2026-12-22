@@ -22,6 +22,11 @@
     "src/graph-view.ts",
     "src/phase-details.ts",
     "src/hero-scene.ts",
-    "src/galaxy-backdrop.ts"
+    "src/galaxy-backdrop.ts",
+    "src/office/app.ts",
+    "src/office/scene.ts",
+    "src/office/view-model.ts",
+    "src/office/events.ts",
+    "src/office/camera.ts"
   ]
 }

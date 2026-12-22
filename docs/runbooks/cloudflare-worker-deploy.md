@@ -55,6 +55,23 @@ npx wrangler secret delete OPENAI_API_KEY
 
 현재 기본 경계는 방문자당 6회/분, 전체 30회/분, 전체 200회/UTC 일이다. 변경 시 비용 추정과 ADR-0003을 함께 갱신한다. Cloudflare rate limiter는 abuse 방어용이며 정확한 비용 회계는 Durable Object 일일 budget과 OpenAI project 사용량 상한이 담당한다.
 
+## 사이버 오피스 데이터 활성화 (ADR-0014)
+
+설정 전에는 `/api/office/state`가 `401`(Access 설정 없음) 또는 `503`(token 없음)을 돌려주고 PR 정보는 나가지 않는다. 배포는 막히지 않는다.
+
+1. Cloudflare Zero Trust → Access → Applications → Self-hosted로 `/office`와 `/api/office/*`를 보호한다. 정책은 Allow, Include: Emails = 소유자 이메일 하나, 로그인 방법은 One-time PIN.
+2. Application Audience(AUD) 태그와 팀 도메인(`<team>.cloudflareaccess.com`)을 `site/wrangler.jsonc`의 `OFFICE_ACCESS_AUD`·`OFFICE_ACCESS_TEAM_DOMAIN`에 넣는 PR을 만든다. 둘 다 비밀값이 아니다. 소유자 이메일은 저장소에 쓰지 않는다.
+3. GitHub fine-grained token을 만든다. 대상은 `OFFICE_REPOS`의 저장소만, 권한은 `Pull requests`·`Checks`·`Issues`·`Metadata` 읽기, 만료 90일. `Issues` 읽기는 기획 비서의 plan 카드 수에만 쓴다. 이미 등록한 token에 권한을 더할 때는 GitHub의 token 설정에서 권한만 바꾸면 되고, 값이 그대로라 Secret을 다시 넣지 않는다.
+4. `site/`에서 Worker Secret으로 등록한다. 값은 채팅·PR·로그에 남기지 않는다.
+
+   ```powershell
+   npx wrangler secret put OFFICE_GITHUB_TOKEN
+   ```
+
+5. 확인: 시크릿 창에서 `/office` → PIN 요구. `https://ccdos.corcoidum.workers.dev/api/office/state` → `401`.
+
+끄려면 token Secret을 지운다(`npx wrangler secret delete OFFICE_GITHUB_TOKEN`). token 만료 전에 새로 발급해 같은 명령으로 덮어쓴다.
+
 ## GitHub 자동 배포
 
 `.github/workflows/deploy-worker.yml`은 `main` push에서 배포한다. GitHub repository의 **Settings → Secrets and variables → Actions**에 `CLOUDFLARE_API_TOKEN`을 추가한다.

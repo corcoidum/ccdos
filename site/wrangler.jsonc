@@ -12,7 +12,13 @@
   "placement": { "mode": "smart" },
   "vars": {
     "OPENAI_MODEL": "gpt-5.4-mini",
-    "DAILY_ANSWER_LIMIT": "200"
+    "DAILY_ANSWER_LIMIT": "200",
+    // 사이버 오피스 (ADR-0014). AUD·팀 도메인은 Cloudflare Access 설정 값(비밀 아님). JWT 검증에 쓴다.
+    // OFFICE_GITHUB_TOKEN은 `wrangler secret put`으로만 넣는다. secrets.required에 넣지 않는 이유는
+    // 설정 전에도 배포와 로컬 테스트 서버가 막히지 않게 하기 위해서다(없으면 503).
+    "OFFICE_ACCESS_AUD": "fe739974f291911739b015fec29f18117c428a60bb26e133bbbc69e5b14635d1",
+    "OFFICE_ACCESS_TEAM_DOMAIN": "corcoidum.cloudflareaccess.com",
+    "OFFICE_REPOS": "esops:corcoidum/endoscopy-os,coriops:corcoidum/coriops-nexus,batong:corcoidum/clinic-msg,openkiki:corcoidum/ccdos"
   },
   "secrets": {
     "required": ["OPENAI_API_KEY"]

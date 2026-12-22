@@ -281,10 +281,10 @@ export const phaseDefinitions: readonly PhaseDefinition[] = [
         href: `${repository}/blob/main/docs/architecture/phase-7-completion-report.md`,
       },
       {
-        label: "Lab 검색 체험",
+        label: "Garden 검색 체험",
         summary: "현재 production에서 승인된 공개 기록만 사용하는 검색 경험을 직접 확인합니다.",
         sourceLabel: "openkiki.org",
-        href: "https://openkiki.org/lab",
+        href: "https://openkiki.org/garden#wiki-search",
       },
     ],
     outcome: "Grounded Answer Layer가 사용할 수 있는 승인 근거 선택과 인용 기반을 생성 없이 먼저 확보했습니다.",

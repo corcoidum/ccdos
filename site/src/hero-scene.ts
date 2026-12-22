@@ -28,7 +28,7 @@ import {
 } from "three";
 
 export type OrbitKey = "hope" | "trust" | "mercy" | "love";
-export type SceneKind = "orbit" | "garden" | "lab" | "projects" | "graph" | OrbitKey;
+export type SceneKind = "orbit" | OrbitKey;
 
 type Frame = {
   /** 장면의 시간. 잠든 동안에는 8% 속도로만 흐른다. */
@@ -212,6 +212,8 @@ const orbitScene: SceneDefinition = {
     const spark = glowSprite(context, ivory, 0.5);
     context.world.add(halo, spark.sprite);
     const projected = new Vector3();
+    const poster = context.stage.querySelector<HTMLElement>(".hero-stage-poster");
+    let previousOpacity = -1;
 
     return (frame) => {
       system.rotation.z = -0.18 + frame.time * 0.02;
@@ -226,6 +228,20 @@ const orbitScene: SceneDefinition = {
       halo.scale.setScalar(2.6 + pulse * 1.3 + frame.wake * 0.3);
       haloMaterial.opacity = 0.6 + pulse * 0.4;
       spark.sprite.scale.setScalar(0.5 + pulse * 0.2);
+
+      // 별가루와 중심의 빛은 계속 움직이고, 조작할 때만 삽화에서 3D 궤도로 이어진다.
+      const orbitOpacity = frame.reduceMotion ? Number(frame.inside) : Math.min(1, Math.round(frame.wake * 200) / 100);
+      if (orbitOpacity !== previousOpacity) {
+        previousOpacity = orbitOpacity;
+        if (poster) poster.style.opacity = String(1 - orbitOpacity);
+        system.visible = orbitOpacity > 0;
+        if (!system.visible) {
+          for (const { label } of orbits) {
+            if (label) label.style.opacity = "0";
+          }
+        }
+      }
+      if (!system.visible) return;
 
       let nearest: (typeof orbits)[number] | null = null;
       let nearestDistance = 96;
@@ -251,7 +267,9 @@ const orbitScene: SceneDefinition = {
       }
       for (const orbit of orbits) {
         orbit.glow += ((orbit === nearest ? 1 : 0) - orbit.glow) * Math.min(1, frame.delta * 4);
-        orbit.ringMaterial.opacity = 0.12 + frame.wake * 0.14 + orbit.glow * 0.45;
+        orbit.ringMaterial.opacity = (0.25 + frame.wake * 0.2 + orbit.glow * 0.45) * orbitOpacity;
+        orbit.moon.material.opacity = orbitOpacity;
+        orbit.trail.material.opacity = orbitOpacity;
         orbit.moon.scale.setScalar(0.4 + frame.wake * 0.08 + orbit.glow * 0.26);
         if (!orbit.label) continue;
         // 이름표가 무대 밖으로 잘리지 않도록 가장자리에서 안쪽으로 붙인다.
@@ -259,297 +277,8 @@ const orbitScene: SceneDefinition = {
         const labelY = Math.min(Math.max(orbit.y, 40), frame.height - 8);
         orbit.label.style.transform = `translate(${labelX.toFixed(1)}px, ${labelY.toFixed(1)}px) translate(-50%, -150%)`;
         orbit.label.classList.toggle("is-near", orbit.glow > 0.5);
-        orbit.label.style.opacity = orbit.glow > 0.5 ? "" : (0.3 + frame.wake * 0.35).toFixed(2);
+        orbit.label.style.opacity = (orbitOpacity * (orbit.glow > 0.5 ? 1 : 0.7 + frame.wake * 0.2)).toFixed(2);
       }
-    };
-  },
-};
-
-// ───────────────────────── Garden: 씨앗에서 자라는 빛의 가지 ─────────────────────────
-
-const gardenScene: SceneDefinition = {
-  tints: ["--orbit-mercy", "--orbit-hope"],
-  build(context) {
-    const random = seeded(7);
-    type Segment = { start: Vector3; end: Vector3; from: number; to: number; tip: boolean; depth: number };
-    const segments: Segment[] = [];
-    const maxDepth = 6;
-    const grow = (start: Vector3, direction: Vector3, length: number, depth: number, from: number): void => {
-      const end = start.clone().addScaledVector(direction, length);
-      const to = from + length * 0.11;
-      const tip = depth === maxDepth;
-      segments.push({ start, end, from, to, tip, depth });
-      if (tip) return;
-      const children = depth < 2 || random() > 0.72 ? 3 : 2;
-      for (let child = 0; child < children; child += 1) {
-        const spread = 0.42 + random() * 0.5;
-        const turn = (child / children) * Math.PI * 2 + random() * 1.6;
-        const side = new Vector3(Math.cos(turn), 0.18, Math.sin(turn)).normalize();
-        const next = direction.clone().multiplyScalar(Math.cos(spread)).addScaledVector(side, Math.sin(spread)).normalize();
-        // 가지가 위로 뻗도록 조금씩 위쪽으로 당긴다.
-        next.y += 0.12;
-        grow(end, next.normalize(), length * (0.66 + random() * 0.1), depth + 1, to);
-      }
-    };
-    grow(new Vector3(0, -3, 0), new Vector3(0, 1, 0), 1.35, 0, 0);
-    const span = Math.max(...segments.map((segment) => segment.to));
-    for (const segment of segments) {
-      segment.from /= span;
-      segment.to /= span;
-    }
-
-    const tree = new Group();
-    tree.position.y = 1.2;
-    tree.scale.setScalar(1.5);
-    context.world.add(tree);
-    const positions = new Float32Array(segments.length * 6);
-    const lines = glowLines(context, positions, context.color("--orbit-mercy"), 0.5);
-    tree.add(lines.lines);
-    const tips = segments.filter((segment) => segment.tip);
-    const budPositions = new Float32Array(tips.length * 3);
-    const budColors = new Float32Array(tips.length * 3);
-    const buds = glowPoints(context, budPositions, budColors, 0.16);
-    tree.add(buds.points);
-    const seed = glowSprite(context, context.color("--ivory"), 0.5);
-    seed.sprite.position.set(0, -3, 0);
-    tree.add(seed.sprite);
-    const mint = context.color("--orbit-mercy");
-    const gold = context.color("--orbit-hope");
-    tips.forEach((tip, index) => budPositions.set([tip.end.x, tip.end.y, tip.end.z], index * 3));
-
-    return (frame) => {
-      // 평소에는 절반쯤 자란 채 천천히 숨 쉬고, 깨어나면 끝까지 자란다.
-      const idle = 0.66 + (frame.reduceMotion ? 0 : 0.04 * Math.sin(frame.elapsed * 0.4));
-      const growth = Math.min(1, idle + frame.wake * 0.4);
-      segments.forEach((segment, index) => {
-        const progress = Math.min(1, Math.max(0, (growth - segment.from) / Math.max(segment.to - segment.from, 0.0001)));
-        const cell = index * 6;
-        positions[cell] = segment.start.x;
-        positions[cell + 1] = segment.start.y;
-        positions[cell + 2] = segment.start.z;
-        positions[cell + 3] = segment.start.x + (segment.end.x - segment.start.x) * progress;
-        positions[cell + 4] = segment.start.y + (segment.end.y - segment.start.y) * progress;
-        positions[cell + 5] = segment.start.z + (segment.end.z - segment.start.z) * progress;
-      });
-      lines.geometry.attributes.position.needsUpdate = true;
-      lines.material.opacity = 0.42 + frame.wake * 0.25;
-      tips.forEach((tip, index) => {
-        const open = Math.min(1, Math.max(0, (growth - tip.to) / 0.04 + 1));
-        const twinkle = 0.7 + 0.3 * Math.sin(frame.time * 2 + index);
-        setColor(budColors, index, index % 3 === 0 ? gold : mint, growth >= tip.to ? open * twinkle : 0);
-      });
-      buds.geometry.attributes.color.needsUpdate = true;
-      seed.sprite.scale.setScalar(0.5 + frame.beat * 0.4 + frame.wake * 0.1);
-      tree.rotation.y = frame.time * 0.12;
-      tree.rotation.z = Math.sin(frame.time * 0.6) * 0.025;
-    };
-  },
-};
-
-// ───────────────────────── Lab: 두 물결이 만나는 간섭 무늬 ─────────────────────────
-
-const labScene: SceneDefinition = {
-  tints: ["--orbit-trust"],
-  build(context) {
-    const columns = 66;
-    const rows = 44;
-    const count = columns * rows;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const fade = new Float32Array(count);
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        const index = row * columns + column;
-        positions[index * 3] = (column / (columns - 1) - 0.5) * 10.8;
-        positions[index * 3 + 1] = (row / (rows - 1) - 0.5) * 7;
-        fade[index] = edgeFade(column, columns, row, rows);
-      }
-    }
-    const field = glowPoints(context, positions, colors, 0.15);
-    context.world.add(field.points);
-    const blue = context.color("--orbit-trust");
-    const ivory = context.color("--ivory");
-    const mixed = new Color();
-    const sourceA = { x: -2.4, y: 0.5 };
-    const markerA = glowSprite(context, ivory, 0.34);
-    markerA.sprite.position.set(sourceA.x, sourceA.y, 0.1);
-    const markerB = glowSprite(context, blue, 0.34);
-    context.world.add(markerA.sprite, markerB.sprite);
-    const sourceB = { x: 2.2, y: -0.6 };
-
-    return (frame) => {
-      // 첫 물결은 가설, pointer가 만드는 둘째 물결은 검증이다. 둘이 만나야 무늬가 생긴다.
-      if (frame.inside) {
-        sourceB.x += (frame.cursor.x - sourceB.x) * Math.min(1, frame.delta * 6);
-        sourceB.y += (frame.cursor.y - sourceB.y) * Math.min(1, frame.delta * 6);
-      }
-      markerB.sprite.position.set(sourceB.x, sourceB.y, 0.1);
-      markerB.material.opacity = frame.wake;
-      markerA.sprite.scale.setScalar(0.34 + frame.beat * 0.3);
-      const phase = frame.time * 2.4;
-      const second = frame.wake;
-      for (let index = 0; index < count; index += 1) {
-        const x = positions[index * 3];
-        const y = positions[index * 3 + 1];
-        const first = Math.sin(Math.hypot(x - sourceA.x, y - sourceA.y) * 3.1 - phase);
-        const other = Math.sin(Math.hypot(x - sourceB.x, y - sourceB.y) * 3.1 - phase) * second;
-        const height = (first + other) / (1 + second);
-        const light = (height * 0.5 + 0.5) ** 1.15;
-        positions[index * 3 + 2] = height * 0.14;
-        mixed.copy(blue).lerp(ivory, light * second);
-        setColor(colors, index, mixed, (0.26 + light * 0.74) * fade[index]);
-      }
-      field.geometry.attributes.position.needsUpdate = true;
-      field.geometry.attributes.color.needsUpdate = true;
-    };
-  },
-};
-
-// ───────────────────────── Projects: 흩어진 점이 구조로 정렬된다 ─────────────────────────
-
-const projectsScene: SceneDefinition = {
-  tints: ["--orbit-hope"],
-  build(context) {
-    const random = seeded(23);
-    const ordered: Vector3[] = [];
-    const links: Array<[number, number]> = [];
-    const indexAt = new Map<string, number>();
-    // 한 단씩 높아지는 계단 모양의 격자: 검증된 것 위에 다음 것을 쌓는다.
-    for (let column = 0; column < 14; column += 1) {
-      const height = 1 + Math.floor(column * 0.5);
-      for (let level = 0; level < height; level += 1) {
-        for (let depth = 0; depth < 4; depth += 1) {
-          indexAt.set(`${column}:${level}:${depth}`, ordered.length);
-          ordered.push(new Vector3((column - 6.5) * 0.5, level * 0.5 - 1.7, (depth - 1.5) * 0.5));
-        }
-      }
-    }
-    for (const [key, index] of indexAt) {
-      const [column, level, depth] = key.split(":").map(Number);
-      for (const neighbour of [`${column + 1}:${level}:${depth}`, `${column}:${level + 1}:${depth}`, `${column}:${level}:${depth + 1}`]) {
-        const other = indexAt.get(neighbour);
-        if (other !== undefined) links.push([index, other]);
-      }
-    }
-    const count = ordered.length;
-    const scatter = ordered.map(
-      () => new Vector3((random() - 0.5) * 10, (random() - 0.5) * 6, (random() - 0.5) * 4),
-    );
-    const drift = ordered.map(() => random() * Math.PI * 2);
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const gold = context.color("--orbit-hope");
-    const ivory = context.color("--ivory");
-    for (let index = 0; index < count; index += 1) {
-      setColor(colors, index, index % 5 === 0 ? ivory : gold, 0.75 + random() * 0.25);
-    }
-    const structure = new Group();
-    structure.rotation.set(0.28, -0.5, 0);
-    structure.position.x = -0.7;
-    structure.scale.setScalar(1.15);
-    context.world.add(structure);
-    const dots = glowPoints(context, positions, colors, 0.15);
-    const linePositions = new Float32Array(links.length * 6);
-    const lines = glowLines(context, linePositions, gold, 0);
-    structure.add(lines.lines, dots.points);
-    let order = 0;
-
-    return (frame) => {
-      // 평소에는 흩어져 떠다니고, 깨어나면 제자리를 찾아 구조가 된다.
-      order += ((frame.wake > 0.5 ? 1 : frame.wake * 0.3) - order) * Math.min(1, frame.delta * 1.6);
-      const eased = order * order * (3 - 2 * order);
-      for (let index = 0; index < count; index += 1) {
-        const loose = scatter[index];
-        const sway = frame.reduceMotion ? 0 : 0.25;
-        const lx = loose.x + Math.sin(frame.time * 0.7 + drift[index]) * sway;
-        const ly = loose.y + Math.cos(frame.time * 0.6 + drift[index] * 1.3) * sway;
-        positions[index * 3] = lx + (ordered[index].x - lx) * eased;
-        positions[index * 3 + 1] = ly + (ordered[index].y - ly) * eased;
-        positions[index * 3 + 2] = loose.z + (ordered[index].z - loose.z) * eased;
-      }
-      links.forEach(([from, to], index) => {
-        linePositions.set(positions.subarray(from * 3, from * 3 + 3), index * 6);
-        linePositions.set(positions.subarray(to * 3, to * 3 + 3), index * 6 + 3);
-      });
-      dots.geometry.attributes.position.needsUpdate = true;
-      lines.geometry.attributes.position.needsUpdate = true;
-      lines.material.opacity = eased * eased * 0.32 + frame.beat * 0.2 * eased;
-      structure.rotation.y = -0.5 + frame.time * 0.05;
-    };
-  },
-};
-
-// ───────────────────────── Map: 이어진 기록들의 연결망 ─────────────────────────
-
-const graphScene: SceneDefinition = {
-  tints: ["--orbit-hope", "--orbit-trust", "--orbit-mercy", "--orbit-love"],
-  build(context) {
-    const random = seeded(41);
-    const palette = (["hope", "trust", "mercy", "love"] as const).map((key) => context.color(`--orbit-${key}`));
-    const count = 34;
-    const nodes: Vector3[] = [];
-    for (let index = 0; index < count; index += 1) {
-      const radius = 1.2 + random() ** 0.7 * 2.6;
-      const theta = random() * Math.PI * 2;
-      const phi = Math.acos(2 * random() - 1);
-      nodes.push(
-        new Vector3(radius * Math.sin(phi) * Math.cos(theta) * 1.35, radius * Math.cos(phi) * 0.85, radius * Math.sin(phi) * Math.sin(theta)),
-      );
-    }
-    const edges: Array<[number, number]> = [];
-    const seen = new Set<string>();
-    nodes.forEach((node, index) => {
-      const nearest = nodes
-        .map((other, otherIndex) => ({ otherIndex, distance: node.distanceTo(other) }))
-        .filter(({ otherIndex }) => otherIndex !== index)
-        .sort((left, right) => left.distance - right.distance)
-        .slice(0, 2);
-      for (const { otherIndex } of nearest) {
-        const key = [Math.min(index, otherIndex), Math.max(index, otherIndex)].join(":");
-        if (!seen.has(key)) {
-          seen.add(key);
-          edges.push([index, otherIndex]);
-        }
-      }
-    });
-    const web = new Group();
-    context.world.add(web);
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    nodes.forEach((node, index) => {
-      positions.set([node.x, node.y, node.z], index * 3);
-      setColor(colors, index, palette[index % palette.length], 1);
-    });
-    const dots = glowPoints(context, positions, colors, 0.26);
-    const linePositions = new Float32Array(edges.length * 6);
-    edges.forEach(([from, to], index) => {
-      linePositions.set([nodes[from].x, nodes[from].y, nodes[from].z, nodes[to].x, nodes[to].y, nodes[to].z], index * 6);
-    });
-    const lines = glowLines(context, linePositions, context.color("--ivory"), 0.14);
-    web.add(lines.lines, dots.points);
-    // 선을 따라 흐르는 작은 빛: 한 기록에서 다음 기록으로 생각이 이어진다.
-    const pulseCount = 9;
-    const pulsePositions = new Float32Array(pulseCount * 3);
-    const pulseColors = new Float32Array(pulseCount * 3);
-    const pulses = glowPoints(context, pulsePositions, pulseColors, 0.14);
-    web.add(pulses.points);
-    const ivory = context.color("--ivory");
-
-    return (frame) => {
-      web.rotation.y = frame.time * 0.1;
-      web.rotation.x = Math.sin(frame.time * 0.07) * 0.12;
-      lines.material.opacity = 0.12 + frame.wake * 0.32 + frame.beat * 0.2;
-      dots.material.size = 0.24 + frame.wake * 0.08 + frame.beat * 0.06;
-      for (let index = 0; index < pulseCount; index += 1) {
-        const [from, to] = edges[(index * 5) % edges.length];
-        const travel = (frame.time * 0.35 + index * 0.37) % 1;
-        pulsePositions[index * 3] = nodes[from].x + (nodes[to].x - nodes[from].x) * travel;
-        pulsePositions[index * 3 + 1] = nodes[from].y + (nodes[to].y - nodes[from].y) * travel;
-        pulsePositions[index * 3 + 2] = nodes[from].z + (nodes[to].z - nodes[from].z) * travel;
-        setColor(pulseColors, index, ivory, frame.wake * Math.sin(travel * Math.PI));
-      }
-      pulses.geometry.attributes.position.needsUpdate = true;
-      pulses.geometry.attributes.color.needsUpdate = true;
     };
   },
 };
@@ -825,10 +554,6 @@ const loveScene: SceneDefinition = {
 
 const SCENES: Record<SceneKind, SceneDefinition> = {
   orbit: orbitScene,
-  garden: gardenScene,
-  lab: labScene,
-  projects: projectsScene,
-  graph: graphScene,
   hope: hopeScene,
   trust: trustScene,
   mercy: mercyScene,
@@ -919,6 +644,7 @@ export function mountHeroScene(
     frame.inside = false;
     frame.pointerPixels.x = -9999;
     frame.pointerPixels.y = -9999;
+    if (reduceMotion) step(0.016);
   };
   const controller = new AbortController();
   const { signal } = controller;
@@ -937,9 +663,9 @@ export function mountHeroScene(
   );
   stage.addEventListener(
     "pointerleave",
-    () => {
+    (event) => {
+      if (kind === "orbit" && event.pointerType === "touch" && touchTimer) return;
       leave();
-      if (reduceMotion) step(0.016);
     },
     { signal },
   );
@@ -953,7 +679,10 @@ export function mountHeroScene(
         pointer.set(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -(((event.clientY - bounds.top) / bounds.height) * 2 - 1));
         frame.inside = true;
         window.clearTimeout(touchTimer);
-        touchTimer = window.setTimeout(leave, 2400);
+        touchTimer = window.setTimeout(() => {
+          touchTimer = 0;
+          leave();
+        }, 2400);
       }
       if (reduceMotion) step(0.016);
     },

@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
+import projects from "../../content/public/projects.json";
 import content from "../../content/public/index.json";
 import {
   boundedDailyLimit,
@@ -11,7 +12,9 @@ import {
   summarizeProviderBody,
   withProviderRetry,
 } from "./answer-policy";
-import { excerptOf, type PublicContent, type RankedNote, searchPublicNotes, tokenize } from "./search";
+import { verifyAccessJwt } from "./office/access";
+import { buildOfficeState, GitHubError, parseRepos } from "./office/state";
+import { excerptOf, type PublicContent, type RankedNote, scopeNotes, searchPublicNotes, tokenize } from "./search";
 
 type RateLimitBinding = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -27,6 +30,11 @@ type Env = {
   OPENAI_MODEL?: string;
   DAILY_ANSWER_LIMIT?: string;
   ANSWER_DEBUG?: string;
+  // 사이버 오피스 (ADR-0014). token은 secret, 나머지는 비밀 아닌 vars.
+  OFFICE_GITHUB_TOKEN?: string;
+  OFFICE_ACCESS_AUD?: string;
+  OFFICE_ACCESS_TEAM_DOMAIN?: string;
+  OFFICE_REPOS?: string;
 };
 
 type AnswerSource = {
@@ -214,12 +222,22 @@ async function answerRequest(request: Request, env: Env): Promise<Response> {
   }
 
   let query = "";
+  let tag: string | undefined;
+  let relatedRecords: string[] | undefined;
   try {
     const rawBody = await request.text();
     if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
       return jsonResponse({ error: "request body is too large" }, 413);
     }
-    const body = JSON.parse(rawBody) as { query?: unknown };
+    const body = JSON.parse(rawBody) as { query?: unknown; project?: unknown; tag?: unknown };
+    if (body.project !== undefined) {
+      relatedRecords = projects.projects.find(({ id }) => id === body.project)?.related_records;
+      if (!relatedRecords) return jsonResponse({ error: "invalid project" }, 400);
+    }
+    if (body.tag !== undefined) {
+      if (typeof body.tag !== "string" || !body.tag.trim()) return jsonResponse({ error: "invalid tag" }, 400);
+      tag = body.tag;
+    }
     query = typeof body.query === "string" ? body.query.trim() : "";
   } catch {
     return jsonResponse({ error: "invalid JSON body" }, 400);
@@ -228,7 +246,8 @@ async function answerRequest(request: Request, env: Env): Promise<Response> {
     return jsonResponse({ error: `query must be between 1 and ${MAX_QUERY_LENGTH} characters` }, 400);
   }
 
-  const ranked = searchPublicNotes(publicContent, query, 3);
+  const notes = scopeNotes(publicContent.notes, relatedRecords, tag);
+  const ranked = searchPublicNotes({ ...publicContent, notes }, query, 3);
   const sources = toSources(ranked);
   if (sources.length === 0) {
     return jsonResponse({
@@ -335,11 +354,45 @@ export class DailyAnswerBudget extends DurableObject<Env> {
   }
 }
 
+const OFFICE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+
+async function officeStateRequest(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method not allowed" }, 405, { ...OFFICE_HEADERS, Allow: "GET" });
+  }
+  // Access를 거쳤더라도 Worker가 JWT를 다시 확인한다. 실패하면 PR 정보 없이 401.
+  const access = await verifyAccessJwt(request.headers.get("Cf-Access-Jwt-Assertion"), {
+    teamDomain: env.OFFICE_ACCESS_TEAM_DOMAIN,
+    aud: env.OFFICE_ACCESS_AUD,
+  });
+  if (!access.ok) {
+    return jsonResponse({ error: "unauthorized" }, 401, OFFICE_HEADERS);
+  }
+  const repos = parseRepos(env.OFFICE_REPOS);
+  if (!env.OFFICE_GITHUB_TOKEN || repos.length === 0) {
+    return jsonResponse({ error: "office is not configured" }, 503, OFFICE_HEADERS);
+  }
+  try {
+    const state = await buildOfficeState(repos, env.OFFICE_GITHUB_TOKEN);
+    return jsonResponse(state, 200, OFFICE_HEADERS);
+  } catch (error) {
+    // GitHub 오류 원문은 내보내지 않고, 원인 파악에 필요한 상태 코드와 호출 종류만 준다.
+    const detail = error instanceof GitHubError ? { githubStatus: error.status, call: error.kind } : {};
+    return jsonResponse({ error: "upstream unavailable", ...detail }, 502, OFFICE_HEADERS);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/answer") {
       return answerRequest(request, env);
+    }
+    if (pathname === "/api/office/state") {
+      return officeStateRequest(request, env);
     }
     if (pathname.startsWith("/api/")) {
       // run_worker_first가 /api/*를 전부 이 worker로 보내므로, 미정의 경로가 SPA HTML로 새지 않게 한다.

@@ -23,21 +23,25 @@ import {
   type PhaseDefinition,
   type PhaseEvidence,
 } from "./phase-details";
-import {
-  publicRecordNumbers,
-  type PublicContent,
-  type PublicNote,
-  searchPublicNotes,
-  tokenize,
-} from "./search";
+import type { PublicContent, PublicNote } from "./search";
+import { cancelAnswerRequest } from "./components/garden-answer";
+import { createElement, createSectionHeading, formatDate } from "./dom";
+import { renderHome } from "./pages/home";
+import { closeTagPicker } from "./components/tag-picker";
+import { renderGarden } from "./pages/garden";
+import { renderProjects } from "./pages/projects";
 import "./style.css";
+import "./styles/home.css";
+import "./styles/garden.css";
+import "./styles/projects.css";
+import "./styles/experiments.css";
 
-type PrimaryRoute = "/os" | "/garden" | "/lab" | "/projects" | "/graph";
+type PrimaryRoute = "/os" | "/projects" | "/garden";
 type ValueRoute = "/hope" | "/trust" | "/mercy" | "/love";
 type Route = PrimaryRoute | ValueRoute;
 type ValueTag = "hope" | "trust" | "mercy" | "love";
 
-type PublicProject = {
+export type PublicProject = {
   id: string;
   title: string;
   project_status: "seed" | "growing" | "paused" | "shipped";
@@ -54,19 +58,18 @@ type HeroAction = {
   style: "primary" | "secondary";
 };
 
-type HeroScene = "orbit" | "garden" | "lab" | "projects" | "graph" | ValueTag;
+type HeroScene = "orbit" | ValueTag;
 
 type HeroConfig = {
   routeName: string;
-  kicker: string;
+  kicker?: string;
   title: string;
   description: string;
   // hero 오른쪽의 마우스 반응형 3D 장식과, 그것을 글로 설명하는 대체 텍스트.
   scene: HeroScene;
   imageAlt: string;
   actions: HeroAction[];
-  note: string;
-  showCredo?: boolean;
+  note?: string;
 };
 
 type RouteDefinition = {
@@ -75,7 +78,7 @@ type RouteDefinition = {
   title: string;
 };
 
-type ValueSpaceConfig = {
+export type ValueSpaceConfig = {
   path: ValueRoute;
   tag: ValueTag;
   name: string;
@@ -84,17 +87,10 @@ type ValueSpaceConfig = {
   imageAlt: string;
 };
 
-type AnswerApiResponse = {
-  mode: "generated" | "retrieval";
-  reason?: string;
-  answer: string;
-  sources: Array<{ id: string; title: string }>;
-  model?: string;
-};
-
 type RenderOptions = {
   announce?: boolean;
   restoreHistory?: boolean;
+  restoreMap?: boolean;
 };
 
 type NoteModalCloseOptions = {
@@ -142,10 +138,8 @@ const NOTE_MODAL_HISTORY_KEY = "corcoidumNoteModal";
 const PHASE_MODAL_HISTORY_KEY = "corcoidumPhaseModal";
 const primaryRouteDefinitions: RouteDefinition[] = [
   { path: "/os", label: "OS", title: "세계관과 시스템" },
-  { path: "/garden", label: "Garden", title: "검토된 기록" },
-  { path: "/lab", label: "Lab", title: "작은 실험" },
-  { path: "/projects", label: "Projects", title: "결과와 증거" },
-  { path: "/graph", label: "Map", title: "읽기 전용 지식 연결 지도" },
+  { path: "/projects", label: "Projects", title: "프로젝트와 제작 과정" },
+  { path: "/garden", label: "Garden", title: "공개 기록과 연결 지도" },
 ];
 const valueSpaces: readonly ValueSpaceConfig[] = [
   {
@@ -195,8 +189,7 @@ const routeDefinitions: RouteDefinition[] = [
   ...valueRouteDefinitions,
 ];
 const routes = routeDefinitions.map(({ path }) => path);
-// Knowledge Map 내부 조작 영역은 data-swipe-ignore로 보호하고, 페이지 자체는 swipe 순환에 포함한다.
-const gestureRoutes: Route[] = ["/os", "/garden", "/lab", "/projects", "/graph"];
+const gestureRoutes = primaryRouteDefinitions.map(({ path }) => path);
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) {
@@ -205,24 +198,34 @@ if (!app) {
 
 const appRoot: HTMLDivElement = app;
 
-function createElement<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) {
-    element.className = className;
-  }
-  if (text !== undefined) {
-    element.textContent = text;
-  }
-  return element;
-}
-
 function currentRoute(): Route {
   const normalizedPath = window.location.pathname.replace(/\/$/, "") || "/os";
   return routes.includes(normalizedPath as Route) ? (normalizedPath as Route) : "/os";
+}
+
+// 예전 공유 주소는 새 화면의 동일한 내용으로 연결한다. 모달과 앵커도 유지한다.
+function resolveLegacyRoute(): void {
+  const url = new URL(location.href);
+  const path = url.pathname.replace(/\/$/, "");
+  if (path === "/graph") {
+    url.pathname = "/garden";
+    url.searchParams.set("view", "map");
+  } else if (path === "/lab") {
+    url.pathname = url.hash === "#experiments" ? "/projects" : "/garden";
+  } else {
+    return;
+  }
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+}
+
+function gardenViewKey(): string {
+  const params = new URLSearchParams(location.search);
+  return params.get("view") === "map" ? `map:${params.get("focus") ?? ""}` : "list";
+}
+
+function gardenProject(): PublicProject | undefined {
+  const id = new URLSearchParams(window.location.search).get("project");
+  return id ? projectsById.get(id) : undefined;
 }
 
 function hasNoteQuery(): boolean {
@@ -325,7 +328,7 @@ function updatePhaseQuery(phaseId: string | null, mode: "push" | "replace"): voi
   } else {
     url.searchParams.set("phase", phaseId);
     url.searchParams.delete("note");
-    url.hash = "roadmap";
+    if (!url.hash.startsWith("#project-")) url.hash = "roadmap";
   }
   const relativeUrl = `${url.pathname}${url.search}${url.hash}`;
   const state = phaseHistoryState(phaseId, mode === "push" || currentHistoryTracksPhase());
@@ -381,28 +384,36 @@ function renderWithTransition(options: RenderOptions, direction: NavigationDirec
   render(options);
 }
 
-function navigate(route: Route, direction?: NavigationDirection, suffix = ""): void {
+type GardenNavigation = "view" | "project";
+
+function navigate(route: Route, direction?: NavigationDirection, suffix = "", gardenNavigation?: GardenNavigation): void {
   const from = currentRoute();
   const destination = route + suffix;
-  if (window.location.pathname === route && !suffix) {
-    const hasProjectFilter = route === "/garden" && new URLSearchParams(window.location.search).has("project");
+  if (window.location.pathname === route && !suffix && !gardenNavigation) {
+    const resetGarden = route === "/garden" && (gardenViewKey() !== "list" || gardenProject());
     closeActiveNoteModal?.({ syncHistory: false });
     closeActivePhaseModal?.({ syncHistory: false });
     if (window.location.search || window.location.hash) {
       window.history.replaceState({}, "", destination);
     }
-    if (hasProjectFilter) {
+    if (resetGarden || route === "/projects") {
       render({ announce: true });
       return;
     }
     window.scrollTo({ top: 0, behavior: "auto" });
     return;
   }
-  window.history.pushState({}, "", destination);
-  renderWithTransition({ announce: true }, direction ?? routeDirection(from, route));
+  // 프로젝트를 바꾸면 검색 조건만 유지하고 이전 지도의 선택과 필터는 비운다.
+  const { garden, map } = history.state ?? {};
+  const restoreMap = gardenNavigation === "view";
+  const state = restoreMap ? { garden, map } : gardenNavigation === "project" ? { garden } : {};
+  window.history.pushState(state, "", destination);
+  renderWithTransition({ announce: true, restoreMap }, direction ?? routeDirection(from, route));
 }
 
-function createRouteLink(route: Route, label: string, className: string, suffix = ""): HTMLAnchorElement {
+export type RouteLink = typeof createRouteLink;
+
+function createRouteLink(route: Route, label: string, className: string, suffix = "", gardenNavigation?: GardenNavigation): HTMLAnchorElement {
   const link = createElement("a", className, label);
   link.href = route + suffix;
   link.addEventListener("click", (event) => {
@@ -410,7 +421,7 @@ function createRouteLink(route: Route, label: string, className: string, suffix 
       return;
     }
     event.preventDefault();
-    navigate(route, undefined, suffix);
+    navigate(route, undefined, suffix, gardenNavigation);
   });
   return link;
 }
@@ -459,57 +470,15 @@ function createExternalLink(href: string, label: string, className: string): HTM
   return link;
 }
 
-function formatDate(timestamp: string): string {
-  return new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "UTC" }).format(
-    new Date(timestamp),
-  );
-}
-
-function createSectionHeading(
-  eyebrow: string, title: string, description: string, level: "h2" | "h3" = "h2",
-): HTMLElement {
-  const heading = createElement("header", "section-heading");
-  heading.append(
-    createElement("p", "eyebrow", eyebrow),
-    createElement(level, undefined, title),
-    createElement("p", "section-description", description),
-  );
-  return heading;
-}
-
 const SVG_NS = "http://www.w3.org/2000/svg";
-const orbitValues: ReadonlyArray<{ key: ValueTag; name: string; meaning: string; radius: number; angle: number }> = [
-  { key: "hope", name: "H.OPE", meaning: "성장", radius: 110, angle: 0.4 },
-  { key: "trust", name: "T.RUST", meaning: "명확한 사고", radius: 157, angle: 2.2 },
-  { key: "mercy", name: "M.ERCY", meaning: "위로", radius: 203, angle: 3.9 },
-  { key: "love", name: "L.OVE", meaning: "일상", radius: 250, angle: 5.3 },
+const orbitValues: ReadonlyArray<{ key: ValueTag; name: string; meaning: string }> = [
+  { key: "hope", name: "H.OPE", meaning: "성장" },
+  { key: "trust", name: "T.RUST", meaning: "명확한 사고" },
+  { key: "mercy", name: "M.ERCY", meaning: "위로" },
+  { key: "love", name: "L.OVE", meaning: "일상" },
 ];
 let heroSceneCleanup: (() => void) | null = null;
 let heroSceneToken = 0;
-
-function createOrbitPoster(poster: SVGSVGElement): void {
-  const flatten = 0.47;
-  for (const value of orbitValues) {
-    const ring = document.createElementNS(SVG_NS, "ellipse");
-    ring.setAttribute("class", `orbit-ring orbit-ring--${value.key}`);
-    ring.setAttribute("cx", "300");
-    ring.setAttribute("cy", "200");
-    ring.setAttribute("rx", String(value.radius));
-    ring.setAttribute("ry", (value.radius * flatten).toFixed(1));
-    const moon = document.createElementNS(SVG_NS, "circle");
-    moon.setAttribute("class", `orbit-moon orbit-moon--${value.key}`);
-    moon.setAttribute("cx", (300 + Math.cos(value.angle) * value.radius).toFixed(1));
-    moon.setAttribute("cy", (200 - Math.sin(value.angle) * value.radius * flatten).toFixed(1));
-    moon.setAttribute("r", "5");
-    poster.append(ring, moon);
-  }
-  const spark = document.createElementNS(SVG_NS, "circle");
-  spark.setAttribute("class", "orbit-spark");
-  spark.setAttribute("cx", "300");
-  spark.setAttribute("cy", "200");
-  spark.setAttribute("r", "7");
-  poster.append(spark);
-}
 
 /** 3D를 쓸 수 없을 때 남는 정적 별가루. 자리는 수식으로 정해 언제나 같은 모양이다. */
 function createDustPoster(poster: SVGSVGElement): void {
@@ -533,15 +502,13 @@ function createHeroStage(scene: HeroScene, description: string): HTMLElement {
   stage.dataset.swipeIgnore = "";
 
   // 3D가 준비되기 전, 그리고 WebGL을 쓸 수 없는 기기에서 보이는 정적 그림.
-  const poster = document.createElementNS(SVG_NS, "svg");
-  poster.setAttribute("class", "hero-stage-poster");
-  poster.setAttribute("viewBox", "0 0 600 400");
-  poster.setAttribute("aria-hidden", "true");
-  stage.append(poster);
-
   let labels: Record<ValueTag, HTMLElement> | undefined;
   if (scene === "orbit") {
-    createOrbitPoster(poster);
+    const poster = createElement("img", "hero-stage-poster");
+    poster.alt = "";
+    poster.fetchPriority = "high";
+    poster.src = "/assets/home/orbit.webp";
+    stage.append(poster);
     labels = {} as Record<ValueTag, HTMLElement>;
     for (const value of orbitValues) {
       const label = createElement("span", `orbit-label orbit-label--${value.key}`, value.name);
@@ -551,11 +518,16 @@ function createHeroStage(scene: HeroScene, description: string): HTMLElement {
       stage.append(label);
     }
   } else {
+    const poster = document.createElementNS(SVG_NS, "svg");
+    poster.setAttribute("class", "hero-stage-poster");
+    poster.setAttribute("viewBox", "0 0 600 400");
+    poster.setAttribute("aria-hidden", "true");
+    stage.append(poster);
     createDustPoster(poster);
+    const hint = createElement("p", "hero-stage-hint", "마우스를 올려 보세요");
+    hint.setAttribute("aria-hidden", "true");
+    stage.append(hint);
   }
-  const hint = createElement("p", "hero-stage-hint", "마우스를 올려 보세요");
-  hint.setAttribute("aria-hidden", "true");
-  stage.append(hint);
 
   // 3D 코드는 화면이 그려진 뒤에 따로 불러온다. 그 사이 route가 바뀌면 붙이지 않는다.
   const token = ++heroSceneToken;
@@ -576,16 +548,7 @@ function createHero(config: HeroConfig): HTMLElement {
   const hero = createElement("section", `hero hero--${config.routeName}`);
   const inner = createElement("div", "hero-inner");
   const copy = createElement("div", "hero-copy");
-  copy.append(createElement("p", "eyebrow", config.kicker));
-  if (config.showCredo) {
-    copy.append(
-      createElement(
-        "p",
-        "hero-credo",
-        "Where hearts and codes coexist, the future of technology is human.",
-      ),
-    );
-  }
+  if (config.kicker) copy.append(createElement("p", "eyebrow", config.kicker));
   const title = createElement("h1", undefined, config.title);
   title.id = "page-title";
   title.tabIndex = -1;
@@ -593,7 +556,8 @@ function createHero(config: HeroConfig): HTMLElement {
 
   const actions = createElement("div", "hero-actions");
   config.actions.forEach((action) => actions.append(createActionLink(action)));
-  copy.append(actions, createElement("p", "hero-note", config.note));
+  copy.append(actions);
+  if (config.note) copy.append(createElement("p", "hero-note", config.note));
 
   const visual = createElement("figure", "hero-visual");
   const frame = createElement("div", "hero-frame");
@@ -606,163 +570,24 @@ function createHero(config: HeroConfig): HTMLElement {
   return hero;
 }
 
-function createJourneySteps(): HTMLOListElement {
-  const steps = [
-    ["01", "관찰", "사람과 현장의 맥락을 먼저 듣고, 줄여야 할 마찰을 발견합니다."],
-    ["02", "지식", "검토와 학습을 통해 다시 사용할 수 있는 언어로 정리합니다."],
-    ["03", "실험", "작은 가설을 세우고 합성 데이터로 빠르게 검증합니다."],
-    ["04", "검토", "보안과 윤리, 사람에게 미칠 영향을 다시 확인합니다."],
-    ["05", "공개", "가치와 근거가 확인된 결과만 책임 있게 연결합니다."],
-  ] as const;
-  const list = createElement("ol", "journey-steps");
-  for (const [index, title, description] of steps) {
-    const item = createElement("li", "journey-step");
-    item.append(
-      createElement("span", "step-index", index),
-      createElement("h3", undefined, title),
-      createElement("p", undefined, description),
-    );
-    list.append(item);
-  }
-  return list;
-}
-
-function createNowSection(): HTMLElement {
-  const section = createElement("section", "content-section now-section");
-  const heading = createElement("header", "section-heading");
-  const title = createElement("h2", undefined, "NOW");
-  title.id = "now-title";
-  section.setAttribute("aria-labelledby", title.id);
-  heading.append(title);
-  if (publicProjects.generated) {
-    const time = createElement("time", undefined, formatDate(publicProjects.generated));
-    time.dateTime = publicProjects.generated;
-    const date = createElement("p", "section-description", "기준일 ");
-    date.append(time);
-    heading.append(date);
-  }
-
-  const columns = createElement("div", "now-columns");
-  const growing = createElement("div");
-  const projects = publicProjects.projects.filter(({ project_status }) => project_status === "growing").slice(0, 3);
-  growing.append(createElement("h3", undefined, "진행 중인 프로젝트"));
-  if (projects.length) {
-    const list = createElement("ul", "now-list");
-    for (const project of projects) {
-      const item = createElement("li");
-      item.append(createRouteLink("/projects", project.title, "text-link", `#project-${project.id}`));
-      list.append(item);
-    }
-    growing.append(list);
-  } else {
-    growing.append(createElement("p", "section-description", "공개된 진행 중 프로젝트가 없습니다."));
-  }
-
-  const recent = createElement("div");
-  recent.append(createElement("h3", undefined, "최신 공개 기록"));
-  if (publicContent.notes.length) {
-    const list = createElement("ul", "now-list");
-    for (const note of publicContent.notes.slice(0, 3)) {
-      const item = createElement("li");
-      item.append(createRouteLink("/garden", note.title, "text-link", `?note=${note.id}`));
-      list.append(item);
-    }
-    recent.append(list);
-  } else {
-    recent.append(createElement("p", "section-description", "공개된 기록이 없습니다."));
-  }
-  columns.append(growing, recent);
-  section.append(heading, columns);
-  return section;
-}
-
 function renderOs(): HTMLElement {
-  const page = createElement("div", "page page--os");
-  page.append(
-    createHero({
+  return renderHome({
+    hero: createHero({
       routeName: "os",
-      kicker: "CORCOIDUM OS · CREDO",
-      title: "사람의 마음을 잃지 않은\n기술로, 복잡한 삶과 일을\n더 나은 흐름으로 바꾼다.",
-      description:
-        "늦게 다시 시작하더라도 배움을 멈추지 않고, 일과 가족, 기술과 인간다움이 함께 살아갈 수 있는 미래를 만듭니다.",
+      title: "의료 현장의 문제를\n직접 기술로 해결합니다.",
+      description: "직접 만든 도구와 검증 과정을 기록합니다.",
       scene: "orbit",
-      imageAlt:
-        "작은 빛을 중심으로 H.OPE, T.RUST, M.ERCY, L.OVE 네 가치가 궤도를 도는 장식. 마우스를 올리면 별가루가 흐르고 가까운 궤도가 밝아진다.",
+      imageAlt: "빛을 중심으로 H.OPE, T.RUST, M.ERCY, L.OVE 네 가치가 도는 궤도. 마우스를 올리거나 터치하면 궤도가 움직입니다.",
       actions: [
-        { label: "OS 여정 시작하기", href: "#journey", style: "primary" },
-        { label: "Projects 보기", href: "/projects", style: "secondary" },
+        { label: "프로젝트 보기", href: "#home-projects", style: "primary" },
+        { label: "기록 읽기", href: "#recent-records", style: "secondary" },
       ],
-      note: "안전과 privacy review는 모든 여정의 기반입니다. 필요한 사람에게만, 필요한 만큼.",
-      showCredo: true,
     }),
-    createNowSection(),
-  );
-
-  const journey = createElement("section", "content-section journey-section");
-  journey.id = "journey";
-  journey.tabIndex = -1;
-  journey.append(
-    createSectionHeading(
-      "HOW THE SYSTEM FLOWS",
-      "나의 시스템은 이렇게 흐릅니다.",
-      "관찰에서 시작해 지식으로 쌓고, 작게 실험한 뒤 사람의 검토를 거쳐 세상과 연결합니다.",
-    ),
-    createJourneySteps(),
-  );
-
-  const values = createElement("section", "content-section values-section");
-  values.id = "values";
-  values.tabIndex = -1;
-  values.append(
-    createSectionHeading(
-      "FOUR HUMAN PROMISES",
-      "내가 지키려는 네 가지 약속",
-      "기술의 속도보다 어떤 삶을 지키려는지 먼저 묻는 CORCOIDUM의 기준입니다.",
-    ),
-  );
-  const valueList = createElement("div", "value-list");
-  for (const value of valueSpaces) {
-    const item = createRouteLink(value.path, "", "value-item value-item-link");
-    item.dataset.value = value.tag;
-    item.setAttribute("aria-label", `${value.name} 가치 공간: ${value.meaning}`);
-    item.append(
-      createElement("p", "value-name", value.name),
-      createElement("h3", undefined, value.meaning),
-      createElement("p", "value-description", value.description),
-      createElement("span", "value-action", "가치 공간 보기"),
-    );
-    valueList.append(item);
-  }
-  values.append(valueList, createElement("p", "dur-note", "Ditch · Upgrade · Repeat — 버리고, 개선하고, 계절처럼 다시 시작합니다."));
-
-  const portals = createElement("section", "content-section portal-section");
-  portals.append(
-    createSectionHeading(
-      "EXPLORE THE LIVING OS",
-      "생각에서 실험으로, 실험에서 증거로",
-      "세 공간은 서로 분리된 메뉴가 아니라 한 사람의 배움이 자라는 연속된 여정입니다.",
-    ),
-  );
-  const portalList = createElement("div", "portal-list");
-  for (const [index, route, title, description] of [
-    ["01", "/garden", "Garden", "사람의 검토를 통과한 생각과 기록이 자라는 곳"],
-    ["02", "/lab", "Lab", "작은 가설을 만들고 실패와 배움을 정직하게 남기는 곳"],
-    ["03", "/projects", "Projects", "검증된 결과와 구현의 증거를 세상과 연결하는 곳"],
-  ] as const) {
-    const link = createRouteLink(route, "", "portal-row");
-    link.setAttribute("aria-label", `${title}: ${description}`);
-    link.append(
-      createElement("span", "portal-index", index),
-      createElement("strong", undefined, title),
-      createElement("span", "portal-description", description),
-      createElement("span", "portal-action", "들어가기"),
-    );
-    portalList.append(link);
-  }
-  portals.append(portalList);
-
-  page.append(journey, values, portals);
-  return page;
+    projects: publicProjects,
+    notes: publicContent.notes,
+    valueSpaces,
+    createRouteLink,
+  });
 }
 
 function renderValueSpace(value: ValueSpaceConfig): HTMLElement {
@@ -839,34 +664,6 @@ function renderValueSpace(value: ValueSpaceConfig): HTMLElement {
 
   page.append(records);
   return page;
-}
-
-function createLifecycle(): HTMLElement {
-  const section = createElement("section", "content-section lifecycle-section");
-  section.append(
-    createSectionHeading(
-      "A GARDEN WITH A GATE",
-      "생각은 돌봄과 검토를 거쳐 자랍니다.",
-      "빠르게 많이 공개하는 대신, 공개할 이유와 안전 경계를 확인한 기록만 이곳에 심습니다.",
-    ),
-  );
-  const list = createElement("ol", "lifecycle-list");
-  for (const [index, title, description] of [
-    ["01", "초안", "관찰과 배움을 개인의 언어로 기록합니다."],
-    ["02", "검토", "식별 정보와 맥락 손실, 공개 필요성을 확인합니다."],
-    ["03", "승인", "사람의 책임 있는 판단과 증적을 남깁니다."],
-    ["04", "공개", "승인된 내용만 정적 index와 웹으로 전달합니다."],
-  ]) {
-    const item = createElement("li");
-    item.append(
-      createElement("span", "step-index", index),
-      createElement("h3", undefined, title),
-      createElement("p", undefined, description),
-    );
-    list.append(item);
-  }
-  section.append(list);
-  return section;
 }
 
 type NoteBodyBlock =
@@ -1210,12 +1007,11 @@ function createNoteTimelineSection(note: PublicNote): HTMLElement | null {
 }
 
 let activeNoteModalId: string | null = null;
-let noteHistoryBackPending = false;
 let closeActiveNoteModal: ((options?: NoteModalCloseOptions) => void) | null = null;
 let showActiveNoteModal: ((note: PublicNote, historyMode: NoteModalHistoryMode) => void) | null = null;
 let activeNoteModalReturnFocus: HTMLElement | null = null;
 
-// Lab 검색 결과와 Garden 카드가 함께 쓰는 전문 읽기 모달. 데이터는 이미 클라이언트에 있어 추가 요청이 없다.
+// 모든 화면에서 함께 쓰는 전문 읽기 모달. 데이터는 이미 클라이언트에 있어 추가 요청이 없다.
 function openNoteModal(
   note: PublicNote,
   trigger: HTMLElement | null,
@@ -1223,6 +1019,8 @@ function openNoteModal(
 ): void {
   const previousFocus =
     activeNoteModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
+  const readingScrollY = previousFocus?.closest("#public-note-list, .project-records, .garden-answer, .knowledge-map-details")
+    ? window.scrollY : null;
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
 
@@ -1294,6 +1092,11 @@ function openNoteModal(
     if (connections) {
       scroll.append(connections);
     }
+    if (publicNotesById.has(nextNote.id) && publicGraphNodesById.has(nextNote.id)) {
+      const mapLink = createRouteLink("/garden", "이 기록의 연결 보기", "text-link note-map-link",
+        `?view=map&focus=${encodeURIComponent(nextNote.id)}`);
+      scroll.append(mapLink);
+    }
     scroll.scrollTop = 0;
     if (focusHeading) {
       heading.tabIndex = -1;
@@ -1313,8 +1116,8 @@ function openNoteModal(
   }
 
   const closeOrReturn = (): void => {
-    if (noteTrail.length > 0) {
-      // popstate가 syncNoteModalFromLocation을 거쳐 이전 기록을 같은 모달에 다시 그린다.
+    if (noteTrail.length > 0 || (activeNoteModalId && currentHistoryOwnsNote(activeNoteModalId))) {
+      // 닫기와 브라우저 뒤로가기가 같은 popstate에서 목록과 포커스를 복원한다.
       window.history.back();
       return;
     }
@@ -1337,15 +1140,16 @@ function openNoteModal(
     appRoot.removeAttribute("aria-hidden");
     appRoot.inert = false;
     if (restoreFocus) {
-      previousFocus?.focus?.({ preventScroll: true });
+      // 뒤로가기가 주소의 앵커로 이동한 뒤에도 읽던 위치를 유지한다.
+      window.requestAnimationFrame(() => {
+        if (previousFocus?.isConnected && !appRoot.inert) {
+          if (readingScrollY !== null) window.scrollTo({ top: readingScrollY, behavior: "auto" });
+          previousFocus.focus({ preventScroll: true });
+        }
+      });
     }
     if (syncHistory && closingNoteId && noteIdFromLocation() === closingNoteId) {
-      if (currentHistoryOwnsNote(closingNoteId)) {
-        noteHistoryBackPending = true;
-        window.history.back();
-      } else {
-        updateNoteQuery(null, "replace");
-      }
+      updateNoteQuery(null, "replace");
     }
   };
 
@@ -1439,7 +1243,6 @@ function syncNoteModalFromLocation(): void {
 }
 
 let activePhaseModalId: string | null = null;
-let phaseHistoryBackPending = false;
 let closeActivePhaseModal: ((options?: PhaseModalCloseOptions) => void) | null = null;
 let activePhaseModalReturnFocus: HTMLElement | null = null;
 
@@ -1481,6 +1284,7 @@ function openPhaseModal(
 ): void {
   const previousFocus =
     activePhaseModalReturnFocus ?? trigger ?? (document.activeElement as HTMLElement | null);
+  const historyScrollY = window.scrollY;
   closeActiveNoteModal?.({ restoreFocus: false, syncHistory: false });
   closeActivePhaseModal?.({ restoreFocus: false, syncHistory: false });
   if (historyMode === "push") {
@@ -1555,6 +1359,11 @@ function openPhaseModal(
       return;
     }
     const closingPhaseId = activePhaseModalId;
+    if (syncHistory && closingPhaseId && currentHistoryOwnsPhase(closingPhaseId)) {
+      // 닫기와 브라우저 뒤로가기가 같은 popstate에서 제작 과정의 위치를 복원한다.
+      window.history.back();
+      return;
+    }
     closeActivePhaseModal = null;
     activePhaseModalId = null;
     activePhaseModalReturnFocus = null;
@@ -1564,15 +1373,14 @@ function openPhaseModal(
     appRoot.removeAttribute("aria-hidden");
     appRoot.inert = false;
     if (restoreFocus) {
-      previousFocus?.focus?.({ preventScroll: true });
+      window.requestAnimationFrame(() => {
+        if (!previousFocus?.isConnected || appRoot.inert) return;
+        if (historyMode === "push") window.scrollTo({ top: historyScrollY, behavior: "auto" });
+        previousFocus.focus({ preventScroll: historyMode === "push" });
+      });
     }
     if (syncHistory && closingPhaseId && phaseIdFromLocation() === closingPhaseId) {
-      if (currentHistoryOwnsPhase(closingPhaseId)) {
-        phaseHistoryBackPending = true;
-        window.history.back();
-      } else {
-        updatePhaseQuery(null, "replace");
-      }
+      updatePhaseQuery(null, "replace");
     }
   };
 
@@ -1640,7 +1448,7 @@ function syncPhaseModalFromLocation(): void {
   if (activePhaseModalId === phase.id) {
     return;
   }
-  const trigger = document.querySelector<HTMLElement>(`[data-phase-id="${phase.id}"]`);
+  const trigger = document.querySelector<HTMLButtonElement>(`button[data-phase-id="${phase.id}"]`);
   openPhaseModal(phase, trigger, "none");
 }
 
@@ -1680,717 +1488,8 @@ function createNoteCard(note: PublicNote, recordNumber: number): HTMLElement {
   return article;
 }
 
-// 태그 패널이 열린 채 다른 화면으로 넘어가도 스크롤 잠금이 남지 않게 render()에서 닫는다.
-let archiveTagPanelCleanup: (() => void) | null = null;
-
-function createPublicArchive(): HTMLElement {
-  const initialLimit = 2;
-  const section = createElement("section", "content-section archive-section");
-  section.id = "public-notes";
-  section.tabIndex = -1;
-  const projectId = new URLSearchParams(window.location.search).get("project");
-  const project = projectId ? projectsById.get(projectId) : undefined;
-  section.append(
-    createSectionHeading(
-      "APPROVED PUBLIC RECORDS",
-      project ? `${project.title} 관련 기록` : "공개된 기록",
-      project
-        ? `관련 기록 ${project.related_records.length}편`
-        : "승인 증적을 가진 공개 콘텐츠만 표시됩니다. 아직 자라지 않은 생각을 채우기 위해 가짜 기록을 만들지 않습니다.",
-    ),
-  );
-  if (project) {
-    section.append(createRouteLink("/garden", "프로젝트 필터 해제", "text-link project-filter-clear", "#public-notes"));
-  }
-  const relatedIds = new Set(project?.related_records);
-  const archiveNotes = project ? publicContent.notes.filter((note) => relatedIds.has(note.id)) : publicContent.notes;
-  if (project && archiveNotes.length === 0) {
-    section.append(createElement("p", "section-description", "이 프로젝트에 연결된 공개 기록이 없습니다."));
-    return section;
-  }
-
-  if (publicContent.notes.length === 0) {
-    const empty = createElement("div", "seed-state");
-    const signal = createElement("div", "seed-signal");
-    signal.append(createElement("span", "seed-count", "0"), createElement("span", undefined, "approved records"));
-    const copy = createElement("div", "seed-copy");
-    copy.append(
-      createElement("p", "eyebrow", "SEED STATE"),
-      createElement("h3", undefined, "첫 씨앗은 아직 공개되지 않았습니다."),
-      createElement(
-        "p",
-        undefined,
-        "기록이 비어 있는 것은 실패가 아니라 약속입니다. 검토와 승인이 끝난 콘텐츠만 이 정원에 나타납니다.",
-      ),
-      createRouteLink("/lab", "Lab의 진행 중 실험 보기", "text-link"),
-    );
-    empty.append(signal, copy);
-    section.append(empty);
-    return section;
-  }
-
-  // 기록이 늘어나거나 태그 필터를 걸어도 번호가 바뀌지 않도록, 가장 오래된 기록을 01번으로 고정한다.
-  const recordNumbers = publicRecordNumbers(publicContent.notes);
-  // 프로젝트에서 들어온 경우에도 집계는 archiveNotes 범위 안에서만 한다.
-  const tagCounts = new Map<string, number>();
-  for (const note of archiveNotes) {
-    for (const tag of note.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-    }
-  }
-  const tags = sortTagsForPicker([...tagCounts.keys()]);
-
-  const filterBar = createElement("div", "archive-filter-bar");
-  filterBar.dataset.swipeIgnore = "";
-  const trigger = createElement("button", "archive-tag-trigger");
-  trigger.type = "button";
-  trigger.setAttribute("aria-haspopup", "dialog");
-  trigger.setAttribute("aria-expanded", "false");
-  trigger.setAttribute("aria-controls", "archive-tag-panel");
-  const triggerLabel = createElement("span", "archive-tag-trigger-label");
-  const triggerCaret = createElement("span", "archive-tag-trigger-caret", "▾");
-  triggerCaret.setAttribute("aria-hidden", "true");
-  trigger.append(triggerLabel, triggerCaret);
-  const count = createElement("span", "archive-filter-count");
-  count.setAttribute("aria-live", "polite");
-  const reset = createElement("button", "archive-filter-reset", "초기화");
-  reset.type = "button";
-
-  const panel = createElement("div", "archive-tag-panel");
-  panel.id = "archive-tag-panel";
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "기록 태그 선택");
-  panel.tabIndex = -1;
-  panel.hidden = true;
-  const panelHeader = createElement("div", "archive-tag-panel-header");
-  const panelClose = createElement("button", "archive-tag-panel-close", "닫기");
-  panelClose.type = "button";
-  panelHeader.append(createElement("p", "archive-tag-panel-title", "태그 선택"), panelClose);
-  const search = createElement("input", "archive-tag-search");
-  search.type = "search";
-  search.placeholder = "태그 검색";
-  search.setAttribute("aria-label", "태그 검색");
-  search.autocomplete = "off";
-  search.spellcheck = false;
-  const options = createElement("ul", "archive-tag-options");
-  options.setAttribute("aria-label", "태그 목록");
-  const emptyOptions = createElement("p", "archive-tag-empty", "일치하는 태그가 없습니다.");
-  emptyOptions.hidden = true;
-  panel.append(panelHeader, search, options, emptyOptions);
-  const backdrop = createElement("div", "archive-tag-backdrop");
-  backdrop.hidden = true;
-  backdrop.dataset.swipeIgnore = "";
-  filterBar.append(trigger, count, reset, backdrop, panel);
-
-  const results = createElement("div", "note-list");
-  results.id = "public-note-list";
-  results.setAttribute("aria-live", "polite");
-  const toggle = createElement("button", "archive-toggle");
-  toggle.type = "button";
-  toggle.setAttribute("aria-controls", results.id);
-  let activeTag = "all";
-  let expanded = Boolean(project);
-
-  const optionButtons: HTMLButtonElement[] = [];
-  for (const tag of ["all", ...tags]) {
-    const item = createElement("li");
-    const button = createElement("button", "archive-tag-option");
-    button.type = "button";
-    button.dataset.tag = tag;
-    button.append(
-      createElement("span", "archive-tag-option-name", tag === "all" ? "전체" : `#${tag}`),
-      createElement(
-        "span",
-        "archive-tag-option-count",
-        `${tag === "all" ? archiveNotes.length : (tagCounts.get(tag) ?? 0)}편`,
-      ),
-    );
-    button.addEventListener("click", () => selectTag(tag));
-    item.append(button);
-    options.append(item);
-    optionButtons.push(button);
-  }
-
-  const renderResults = (): void => {
-    const filteredNotes =
-      activeTag === "all" ? archiveNotes : archiveNotes.filter((note) => note.tags.includes(activeTag));
-    // 태그를 고르면 관련 글을 한 번에 모두 보여 준다. 접기는 기본 목록에만 적용한다.
-    const showAll = expanded || activeTag !== "all";
-    const visibleNotes = showAll ? filteredNotes : filteredNotes.slice(0, initialLimit);
-    results.replaceChildren(
-      ...visibleNotes.map((note) => createNoteCard(note, recordNumbers.get(note.id) ?? 0)),
-    );
-    const remaining = Math.max(filteredNotes.length - initialLimit, 0);
-    toggle.hidden = activeTag !== "all" || remaining === 0;
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.textContent = expanded ? "기록 접기" : `기록 ${remaining}개 더 보기`;
-    triggerLabel.textContent = activeTag === "all" ? "태그 선택" : `#${activeTag}`;
-    trigger.setAttribute(
-      "aria-label",
-      activeTag === "all" ? "태그 선택" : `선택한 태그 #${activeTag}, 태그 바꾸기`,
-    );
-    trigger.dataset.active = String(activeTag !== "all");
-    count.textContent =
-      activeTag === "all" ? `전체 ${archiveNotes.length}편` : `관련 글 ${filteredNotes.length}편`;
-    reset.hidden = activeTag === "all";
-    for (const button of optionButtons) {
-      button.setAttribute("aria-pressed", String(button.dataset.tag === activeTag));
-    }
-  };
-
-  const sheetQuery = window.matchMedia("(max-width: 640px)");
-  let scrollLock: string | null = null;
-  const syncSheetToViewport = (): void => {
-    // 모바일 검색 키보드가 올라오면 보이는 영역(visualViewport) 바로 위에 패널을 붙인다.
-    const viewport = window.visualViewport;
-    if (!viewport) {
-      return;
-    }
-    const hiddenBelow = Math.max(window.innerHeight - viewport.height - viewport.offsetTop, 0);
-    panel.style.setProperty("--archive-sheet-bottom", `${Math.round(hiddenBelow)}px`);
-    panel.style.setProperty("--archive-sheet-viewport", `${Math.round(viewport.height)}px`);
-  };
-
-  // 바깥을 누르면 닫는다. 모바일 배경막은 click에서 닫아야 아래 카드가 함께 눌리지 않는다.
-  const isOutside = (target: EventTarget | null): boolean =>
-    target instanceof Node && !panel.contains(target) && !trigger.contains(target) && target !== backdrop;
-  const onDocumentPointerDown = (event: PointerEvent): void => {
-    if (isOutside(event.target)) {
-      closePanel({ restoreFocus: false });
-    }
-  };
-  const onPanelFocusOut = (event: FocusEvent): void => {
-    if (isOutside(event.relatedTarget)) {
-      closePanel({ restoreFocus: false });
-    }
-  };
-  const onPanelKeydown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      closePanel();
-      return;
-    }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
-      return;
-    }
-    const visible = optionButtons.filter((button) => !button.parentElement?.hidden);
-    if (visible.length === 0) {
-      return;
-    }
-    event.preventDefault();
-    const index = visible.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    const next =
-      index < 0 ? (step > 0 ? visible[0] : visible[visible.length - 1]) : visible[(index + step + visible.length) % visible.length];
-    next.focus();
-  };
-
-  function openPanel(): void {
-    if (!panel.hidden) {
-      return;
-    }
-    archiveTagPanelCleanup?.();
-    search.value = "";
-    filterOptions();
-    panel.hidden = false;
-    trigger.setAttribute("aria-expanded", "true");
-    panel.addEventListener("keydown", onPanelKeydown);
-    panel.addEventListener("focusout", onPanelFocusOut);
-    document.addEventListener("pointerdown", onDocumentPointerDown, true);
-    if (sheetQuery.matches) {
-      backdrop.hidden = false;
-      // 패널 안을 스크롤할 때 뒤의 기록 목록이 따라 움직이지 않게 잠근다.
-      scrollLock = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      syncSheetToViewport();
-      window.visualViewport?.addEventListener("resize", syncSheetToViewport);
-      window.visualViewport?.addEventListener("scroll", syncSheetToViewport);
-    }
-    archiveTagPanelCleanup = () => closePanel({ restoreFocus: false });
-    const selected = optionButtons.find((button) => button.dataset.tag === activeTag);
-    selected?.scrollIntoView({ block: "nearest" });
-    // 모바일에서는 키보드가 목록을 가리지 않도록 검색창 대신 패널에 포커스를 둔다.
-    (sheetQuery.matches ? panel : search).focus({ preventScroll: true });
-  }
-
-  function closePanel({ restoreFocus = true }: { restoreFocus?: boolean } = {}): void {
-    if (panel.hidden) {
-      return;
-    }
-    panel.hidden = true;
-    backdrop.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
-    panel.removeEventListener("keydown", onPanelKeydown);
-    panel.removeEventListener("focusout", onPanelFocusOut);
-    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
-    window.visualViewport?.removeEventListener("resize", syncSheetToViewport);
-    window.visualViewport?.removeEventListener("scroll", syncSheetToViewport);
-    if (scrollLock !== null) {
-      document.body.style.overflow = scrollLock;
-      scrollLock = null;
-    }
-    archiveTagPanelCleanup = null;
-    if (restoreFocus) {
-      trigger.focus({ preventScroll: true });
-    }
-  }
-
-  function filterOptions(): void {
-    const query = search.value.trim().replace(/^#/, "").toLocaleLowerCase("ko");
-    let shown = 0;
-    for (const button of optionButtons) {
-      const tag = button.dataset.tag ?? "";
-      const match = query === "" || (tag !== "all" && tag.toLocaleLowerCase("ko").includes(query));
-      (button.parentElement as HTMLElement).hidden = !match;
-      shown += match ? 1 : 0;
-    }
-    emptyOptions.hidden = shown > 0;
-  }
-
-  function selectTag(tag: string): void {
-    activeTag = tag;
-    expanded = Boolean(project);
-    renderResults();
-    closePanel();
-  }
-
-  trigger.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
-  panelClose.addEventListener("click", () => closePanel());
-  backdrop.addEventListener("click", () => closePanel());
-  search.addEventListener("input", filterOptions);
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      const first = optionButtons.find((button) => !button.parentElement?.hidden);
-      if (first) {
-        selectTag(first.dataset.tag ?? "all");
-      }
-    }
-  });
-  reset.addEventListener("click", () => {
-    activeTag = "all";
-    expanded = Boolean(project);
-    renderResults();
-    trigger.focus({ preventScroll: true });
-  });
-  toggle.addEventListener("click", () => {
-    expanded = !expanded;
-    renderResults();
-  });
-  section.append(filterBar, results, toggle);
-  renderResults();
-  return section;
-}
-
-// 태그 고르기 목록은 가나다순 다음 알파벳순으로 보여 준다.
-function sortTagsForPicker(tags: string[]): string[] {
-  const hangul = /^[가-힣ㄱ-ㆎ]/;
-  return [...tags].sort((a, b) => {
-    const aHangul = hangul.test(a);
-    if (aHangul !== hangul.test(b)) {
-      return aHangul ? -1 : 1;
-    }
-    return a.localeCompare(b, aHangul ? "ko" : "en");
-  });
-}
-
-function renderGarden(): HTMLElement {
-  const page = createElement("div", "page page--garden");
-  page.append(
-    createHero({
-      routeName: "garden",
-      kicker: "CORCOIDUM GARDEN",
-      title: "돌봄으로 자라는\n지식의 정원",
-      description:
-        "완성된 정답보다 사람의 검토를 거친 생각이 자라는 곳입니다. 기록은 속도가 아니라 책임으로 공개됩니다.",
-      scene: "garden",
-      imageAlt: "씨앗에서 빛의 가지가 뻗어 자라는 Garden 장식. 마우스를 올리면 가지 끝까지 자라 꽃눈이 켜진다.",
-      actions: [
-        { label: "공개 기록 보기", href: "#public-notes", style: "primary" },
-        { label: "Lab으로 이어가기", href: "/lab", style: "secondary" },
-      ],
-      note: "Garden에는 approved 또는 published 상태의 비식별 콘텐츠만 나타납니다.",
-    }),
-    createLifecycle(),
-    createPublicArchive(),
-  );
-  return page;
-}
-
-function createWikiSearch(): HTMLElement {
-  const section = createElement("section", "content-section wiki-search-section");
-  section.id = "wiki-search";
-  section.tabIndex = -1;
-  section.append(
-    createSectionHeading(
-      "TRY THE LIVE EXPERIMENT",
-      "공개 위키 검색, 직접 써보세요",
-      "기본 검색은 브라우저 안에서만 실행됩니다. AI 답변 생성을 직접 선택한 경우에만 질문과 관련 승인 공개 출처가 OpenAI로 전송되며, 근거가 없으면 생성하지 않습니다.",
-    ),
-  );
-
-  const form = createElement("form", "wiki-search-form");
-  const input = createElement("input", "wiki-search-input");
-  input.type = "search";
-  input.placeholder = "예: 403, 자동화, 정원";
-  input.maxLength = 200;
-  input.setAttribute("aria-label", "공개 기록 검색어");
-  const searchButton = createElement("button", "action-link action-link--primary", "근거 검색");
-  searchButton.type = "submit";
-  const answerButton = createElement("button", "action-link action-link--secondary", "AI 답변 생성");
-  answerButton.type = "button";
-  form.append(input, searchButton, answerButton);
-
-  const privacyNotice = createElement(
-    "p",
-    "wiki-ai-notice",
-    "AI 답변에는 개인·환자·직원 정보를 입력하지 마세요. 이 기능은 공개 승인 기록의 운영·학습 내용을 요약하며 의료 판단을 대신하지 않습니다.",
-  );
-
-  const results = createElement("div", "wiki-search-results");
-  results.setAttribute("aria-live", "polite");
-  const answerPanel = createElement("section", "wiki-answer-panel");
-  answerPanel.setAttribute("aria-live", "polite");
-
-  const renderResults = (): number => {
-    const queryTokens = tokenize(input.value);
-    results.replaceChildren();
-    if (queryTokens.length === 0) {
-      return 0;
-    }
-    const ranked = searchPublicNotes(publicContent, input.value, 5);
-    if (ranked.length === 0) {
-      results.append(
-        createElement(
-          "p",
-          "wiki-search-empty",
-          "일치하는 승인된 공개 출처가 없습니다. 이 검색은 추측하지 않고 근거만 보여 줍니다.",
-        ),
-      );
-      return 0;
-    }
-    for (const { note, excerpt } of ranked) {
-      const item = createElement("article", "wiki-search-result");
-      const meta = createElement("p", "note-meta");
-      const displayDate = note.published_at ?? note.updated;
-      const time = createElement("time", undefined, formatDate(displayDate));
-      time.dateTime = displayDate;
-      meta.append(time, document.createTextNode(` · ${note.state}`));
-      const title = createElement("h3");
-      title.append(attachNoteOpener(item, note));
-      item.append(meta, title, createElement("p", "wiki-search-excerpt", excerpt));
-      const tagList = createElement("div", "tag-list");
-      for (const tag of note.tags) {
-        tagList.append(createElement("span", "tag", `#${tag}`));
-      }
-      item.append(tagList);
-      results.append(item);
-    }
-    results.append(createRouteLink("/garden", "Garden에서 전체 기록 보기", "text-link"));
-    return ranked.length;
-  };
-
-  const renderAnswer = (payload: AnswerApiResponse): void => {
-    const label = payload.mode === "generated" ? "GROUNDED AI ANSWER" : "SAFE RETRIEVAL FALLBACK";
-    const heading = payload.mode === "generated" ? "승인된 근거로 생성한 답변" : "생성하지 않고 근거만 표시합니다";
-    const sourceList = createElement("ul", "wiki-answer-sources");
-    for (const source of payload.sources) {
-      sourceList.append(createElement("li", undefined, `${source.title} [${source.id}]`));
-    }
-    answerPanel.replaceChildren(
-      createElement("p", "eyebrow", label),
-      createElement("h3", undefined, heading),
-      createElement("p", "wiki-answer-copy", payload.answer),
-      sourceList,
-    );
-  };
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    renderResults();
-  });
-  input.addEventListener("input", renderResults);
-  input.addEventListener("input", () => answerPanel.replaceChildren());
-  answerButton.addEventListener("click", async () => {
-    const query = input.value.trim();
-    answerPanel.replaceChildren();
-    if (!query || renderResults() === 0) {
-      answerPanel.append(createElement("p", "wiki-search-empty", "먼저 근거가 있는 검색어를 입력해 주세요."));
-      return;
-    }
-    answerButton.disabled = true;
-    answerButton.textContent = "생성 중…";
-    try {
-      const response = await fetch("/api/answer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query }),
-      });
-      if (!response.ok) {
-        throw new Error(`answer API returned ${response.status}`);
-      }
-      renderAnswer((await response.json()) as AnswerApiResponse);
-    } catch {
-      answerPanel.append(
-        createElement(
-          "p",
-          "wiki-search-empty",
-          "생성 계층에 연결할 수 없습니다. 위의 retrieval 검색 결과는 계속 확인할 수 있습니다.",
-        ),
-      );
-    } finally {
-      answerButton.disabled = false;
-      answerButton.textContent = "AI 답변 생성";
-    }
-  });
-  section.append(form, privacyNotice, results, answerPanel);
-  return section;
-}
-
-function renderLab(): HTMLElement {
-  // 실험 원장이 로드맵보다 뒤처지지 않도록, 최신 Phase의 상태는 Projects와 같은 정의에서 읽는다.
-  // 정의를 찾지 못하면 그 행만 빠지고 나머지 원장은 계속 읽힌다. 공개 route 하나를
-  // 통째로 잃는 것보다 낫고, 누락 자체는 회귀 테스트가 배포 전에 잡는다.
-  const livingValuesPhase = phaseDefinitionsById.get("9");
-  const fieldCaseStudyPhase = phaseDefinitionsById.get("10");
-  const page = createElement("div", "page page--lab");
-  page.append(
-    createHero({
-      routeName: "lab",
-      kicker: "CORCOIDUM LAB",
-      title: "작게 만들고,\n정직하게 검증하며\n계속 배운다.",
-      description:
-        "완벽해진 뒤 시작하지 않습니다. 합성 데이터와 작은 가설로 실험하고, 실패와 변경의 이유까지 다음 배움으로 남깁니다.",
-      scene: "lab",
-      imageAlt: "물결이 퍼지는 점의 장을 그린 Lab 장식. 마우스가 둘째 물결을 만들면 두 물결이 만나 간섭 무늬가 생긴다.",
-      actions: [
-        { label: "현재 실험 보기", href: "#experiments", style: "primary" },
-        { label: "검색 직접 써보기", href: "#wiki-search", style: "secondary" },
-      ],
-      note: "실제 환자·직원 데이터 없이, 합성 예시와 공개 승인 데이터만 사용합니다.",
-    }),
-  );
-
-  const experiments = createElement("section", "content-section experiments-section");
-  experiments.id = "experiments";
-  experiments.tabIndex = -1;
-  experiments.append(
-    createSectionHeading(
-      "LEARNING IN PUBLIC, SAFELY",
-      "지금 검증하는 것",
-      "각 실험은 기능 목록보다 질문, 검증 방법, 배운 점을 중심으로 기록합니다.",
-    ),
-  );
-  const ledger = createElement("div", "experiment-ledger");
-  for (const experiment of [
-    {
-      phase: "PHASE 3–4",
-      status: "VALIDATED",
-      title: "Publishing Gate",
-      question: "승인되지 않은 기록이 공개 빌드로 넘어가지 않게 할 수 있는가?",
-      result: "metadata·민감 패턴·review 증적을 검사하고 승인된 index만 정적 사이트에 전달합니다.",
-    },
-    {
-      phase: "PHASE 6",
-      status: "VERIFIED",
-      title: "Automation & Discord",
-      question: "배포와 운영 상태를 민감 정보 없이 전달할 수 있는가?",
-      result: "비식별 상태 보고와 선택적 Discord 알림을 실제 workflow에서 검증했습니다.",
-    },
-    {
-      phase: "PHASE 7 · 8A",
-      status: "LIVE",
-      title: "Public Wiki Retrieval",
-      question: "승인된 공개 지식만 검색하고 출처를 함께 보여 줄 수 있는가?",
-      result: "외부 LLM 호출 없이 정적 public index를 검색하는 retrieval-only 검색을 이 페이지 아래에서 직접 쓸 수 있습니다.",
-    },
-    {
-      phase: "PHASE 8B",
-      status: "LIVE",
-      title: "Grounded Answer Layer",
-      question: "어떤 provider와 비용·외부 전송 경계가 이 세계관에 맞는가?",
-      result: "ADR-0003에 따라 승인된 공개 근거와 질문만 OpenAI Responses API에 전달하며, 비용·남용 방어와 인용 검증을 코드로 강제합니다.",
-    },
-    {
-      phase: "KNOWLEDGE MAP",
-      status: "LIVE",
-      title: "Public Knowledge Graph",
-      question: "자동 추론 없이, 사람이 선언한 관계만으로 지식 지도가 쓸모 있는가?",
-      result:
-        "ADR-0004·0007에 따라 frontmatter에 사람이 직접 선언한 관계만 edge가 됩니다. Map은 결정론적 graph.json을 읽기만 하며, 연결이 없는 기록도 숨기지 않습니다.",
-    },
-    ...(livingValuesPhase
-      ? [
-          {
-            phase: `PHASE ${livingValuesPhase.id}`,
-            status: livingValuesPhase.status,
-            title: livingValuesPhase.title,
-            question: "가치를 슬로건이 아니라 승인된 기록으로 증명할 수 있는가?",
-            result:
-              "네 가치 모두 승인·발행 증적을 갖춘 기록이 최소 기준인 3편 이상 쌓인 것을 확인했습니다. Garden의 가치 태그와 각 가치 공간에서 직접 열람할 수 있습니다.",
-          },
-        ]
-      : []),
-    ...(fieldCaseStudyPhase
-      ? [
-          {
-            phase: `PHASE ${fieldCaseStudyPhase.id}`,
-            status: fieldCaseStudyPhase.status,
-            title: fieldCaseStudyPhase.title,
-            question: "현장에서 관찰한 부담을, 환자 정보 없이 공개할 수 있는 사례로 만들 수 있는가?",
-            result:
-              "관찰·경계·검증·연결 네 단계를 각각 승인 기록으로 남기는 중입니다. 공개물은 합성 데이터만 쓰고 실제 데이터는 로컬 경계 안에 둡니다.",
-          },
-        ]
-      : []),
-  ]) {
-    const row = createElement("article", "experiment-row");
-    const meta = createElement("div", "experiment-meta");
-    meta.append(
-      createElement("span", "experiment-phase", experiment.phase),
-      createElement("span", "experiment-status", experiment.status),
-    );
-    const copy = createElement("div", "experiment-copy");
-    copy.append(
-      createElement("h3", undefined, experiment.title),
-      createElement("p", "experiment-question", experiment.question),
-      createElement("p", "experiment-result", experiment.result),
-    );
-    row.append(meta, copy);
-    ledger.append(row);
-  }
-  experiments.append(ledger);
-
-  const principles = createElement("section", "content-section lab-principles");
-  principles.append(
-    createSectionHeading(
-      "THE LAB DISCIPLINE",
-      "실험을 대하는 세 가지 태도",
-      "작은 기술일수록 왜 만들었고 무엇을 확인했는지 분명하게 남깁니다.",
-    ),
-  );
-  const principleList = createElement("div", "principle-list");
-  for (const [index, title, body] of [
-    ["01", "Synthetic first", "민감한 현실 데이터를 가져오기 전에 합성 예시로 경계를 검증합니다."],
-    ["02", "Evidence over confidence", "느낌보다 테스트, 변경 이력, 출처가 판단을 뒷받침하게 합니다."],
-    ["03", "Human approval", "자동화가 제안할 수는 있어도 공개와 중요한 결정은 사람이 책임집니다."],
-  ]) {
-    const item = createElement("article", "principle-item");
-    item.append(createElement("span", "step-index", index), createElement("h3", undefined, title), createElement("p", undefined, body));
-    principleList.append(item);
-  }
-  principles.append(principleList);
-  page.append(experiments, createWikiSearch(), principles);
-  return page;
-}
-
-function renderGraph(): HTMLElement {
-  const page = createElement("div", "page page--graph");
-  page.append(
-    createHero({
-      routeName: "graph",
-      kicker: "PUBLIC KNOWLEDGE MAP",
-      title: "사람이 검토한 연결을\n읽기 전용 지도로 봅니다.",
-      description:
-        "승인된 공개 기록과 프로젝트를 사람이 선언한 관계로 탐색합니다. 자동 추론이나 비공개 지식은 이 지도에 들어오지 않습니다.",
-      scene: "graph",
-      imageAlt: "빛나는 점들이 선으로 이어진 연결망을 그린 Map 장식. 마우스를 올리면 선이 밝아지고 빛이 선을 따라 흐른다.",
-      actions: [
-        { label: "연결 지도 보기", href: "#knowledge-map", style: "primary" },
-        { label: "Garden 기록 보기", href: "/garden", style: "secondary" },
-      ],
-      note: "이 화면은 content/public/graph.json을 읽을 뿐이며 관계를 추가하거나 수정하지 않습니다.",
-    }),
-  );
-
-  const mapSection = createElement("section", "content-section knowledge-map-section");
-  mapSection.id = "knowledge-map";
-  mapSection.tabIndex = -1;
-  mapSection.append(
-    createSectionHeading(
-      "APPROVED CONNECTIONS ONLY",
-      "공개 기록이 어떤 생각에서 이어졌는지 살펴보세요.",
-      "화살표는 사람이 선언한 관계의 방향을 보존합니다. related_to만 양방향 의미로 읽으며, 연결이 없는 기록도 숨기지 않습니다.",
-    ),
-    createKnowledgeMap({
-      graph: publicGraph,
-      notes: publicContent.notes,
-      onOpenNote: (note, trigger) => openNoteModal(note, trigger),
-      createProjectLink: createProjectGraphLink,
-    }),
-  );
-  page.append(mapSection);
-  return page;
-}
-
-function createProjectGrid(): HTMLElement {
-  const section = createElement("section", "content-section project-section");
-  section.id = "public-projects";
-  section.tabIndex = -1;
-  const heading = createElement("header", "section-heading");
-  const title = createElement("h2", undefined, "공개 프로젝트");
-  title.id = "public-projects-title";
-  section.setAttribute("aria-labelledby", title.id);
-  heading.append(title);
-  section.append(heading);
-  if (!publicProjects.projects.length) {
-    section.append(createElement("p", "section-description", "공개된 프로젝트가 없습니다."));
-    return section;
-  }
-
-  const grid = createElement("div", "project-grid");
-  for (const project of publicProjects.projects) {
-    const card = createElement("article", "project-card");
-    card.id = `project-${project.id}`;
-    card.tabIndex = -1;
-    const status = createElement("span", "project-status", project.project_status);
-    status.dataset.status = project.project_status;
-    const updated = createElement("time", undefined, formatDate(project.updated));
-    updated.dateTime = project.updated;
-    const date = createElement("span", undefined, "마지막 갱신 ");
-    date.append(updated);
-    const meta = createElement("p", "project-meta");
-    meta.append(status, date);
-    card.append(meta, createElement("h3", undefined, project.title));
-    for (const [label, value] of [["문제", project.problem], ["범위", project.boundary], ["다음 단계", project.next_step]]) {
-      if (value) {
-        const line = createElement("p", "project-detail");
-        line.append(createElement("strong", undefined, label), document.createTextNode(` ${value}`));
-        card.append(line);
-      }
-    }
-    const links = createElement("div", "project-links");
-    links.append(createRouteLink(
-      "/garden", `관련 기록 ${project.related_records.length}편`, "text-link", `?project=${project.id}#public-notes`,
-    ));
-    card.append(links);
-    grid.append(card);
-  }
-  section.append(grid);
-  return section;
-}
-
-function renderProjects(): HTMLElement {
-  const page = createElement("div", "page page--projects");
-  page.append(
-    createHero({
-      routeName: "projects",
-      kicker: "CORCOIDUM PROJECTS",
-      title: "사람을 위한\n시스템을 증거와 함께\n세상에 연결한다.",
-      description:
-        "기술 자체보다 누구의 어떤 부담을 줄였는지, 어떤 안전 경계를 지켰는지, 무엇으로 검증했는지를 보여 줍니다.",
-      scene: "projects",
-      imageAlt: "흩어져 떠다니는 점들을 그린 Projects 장식. 마우스를 올리면 점들이 제자리를 찾아 계단 모양의 구조로 정렬된다.",
-      actions: [
-        { label: "공개 프로젝트 보기", href: "#public-projects", style: "primary" },
-        { label: "Phase 여정 보기", href: "#roadmap", style: "secondary" },
-      ],
-      note: "공개 가능한 코드·문서·검증 결과만 포트폴리오 증거로 사용합니다.",
-    }),
-    createProjectGrid(),
-  );
-
+function createBuildHistory(): DocumentFragment {
+  const fragment = document.createDocumentFragment();
   const caseStudy = createElement("section", "content-section case-study");
   caseStudy.id = "case-study";
   caseStudy.tabIndex = -1;
@@ -2466,8 +1565,8 @@ function renderProjects(): HTMLElement {
   }
   roadmap.append(timeline, createPhaseLegend());
   buildHistory.append(historyHeading, roadmap);
-  page.append(caseStudy, buildHistory);
-  return page;
+  fragment.append(caseStudy, buildHistory);
+  return fragment;
 }
 
 function createPhaseLegend(): HTMLElement {
@@ -2504,13 +1603,38 @@ function createPhaseLegend(): HTMLElement {
   return legend;
 }
 
-function pageFor(route: Route): HTMLElement {
+function pageFor(route: Route, restoreHistory: boolean): HTMLElement {
   const pages: Record<Route, () => HTMLElement> = {
     "/os": renderOs,
-    "/garden": renderGarden,
-    "/lab": renderLab,
-    "/projects": renderProjects,
-    "/graph": renderGraph,
+    "/garden": () => renderGarden({
+      content: publicContent,
+      projects: publicProjects.projects,
+      project: gardenProject(),
+      selectProject: (id) => {
+        const suffix = id ? `?project=${encodeURIComponent(id)}#public-notes` : "#public-notes";
+        navigate("/garden", undefined, suffix, "project");
+      },
+      link: createRouteLink,
+      attachNoteOpener,
+      mapView: gardenViewKey() !== "list",
+      createMap: (scope) => createKnowledgeMap({
+        graph: publicGraph,
+        notes: publicContent.notes,
+        scope,
+        focusId: new URLSearchParams(location.search).get("focus"),
+        restoreHistory,
+        onOpenNote: (note, trigger) => openNoteModal(note, trigger),
+        createProjectLink: createProjectGraphLink,
+      }),
+    }),
+    "/projects": () => renderProjects({
+      projects: publicProjects.projects,
+      notes: publicContent.notes,
+      link: createRouteLink,
+      selectProject: (id) => navigate("/projects", undefined, `#project-${id}`),
+      attachNoteOpener,
+      history: createBuildHistory(),
+    }),
     "/hope": () => renderValueSpace(valueSpaces[0]),
     "/trust": () => renderValueSpace(valueSpaces[1]),
     "/mercy": () => renderValueSpace(valueSpaces[2]),
@@ -2736,10 +1860,7 @@ function createFooter(): HTMLElement {
   );
   const links = createElement("div", "footer-links");
   links.append(
-    createRouteLink("/garden", "Garden", "footer-link"),
-    createRouteLink("/lab", "Lab", "footer-link"),
-    createRouteLink("/projects", "Projects", "footer-link"),
-    createRouteLink("/graph", "Map", "footer-link"),
+    ...primaryRouteDefinitions.map(({ path, label }) => createRouteLink(path, label, "footer-link")),
     createExternalLink("https://github.com/corcoidum/ccdos", "GitHub", "footer-link"),
     createExternalLink("https://www.threads.com/@openkiki.os", "Threads", "footer-link"),
   );
@@ -2754,18 +1875,11 @@ const REVEAL_SELECTORS = [
   ".journey-step",
   ".value-item",
   ".portal-row",
-  ".lifecycle-list li",
-  ".experiment-row",
-  ".wiki-search-form",
-  ".principle-item",
   ".case-story-item",
   ".phase-item",
   ".phase-legend",
   ".note-entry",
-  ".seed-state",
   ".evidence-links",
-  ".dur-note",
-  ".knowledge-map-interface",
 ].join(", ");
 
 let revealCleanup: (() => void) | null = null;
@@ -2823,16 +1937,20 @@ function setupReveals(root: HTMLElement): void {
 }
 
 let renderedRoute: Route | null = null;
+let renderedGardenView = "";
+let renderedProject: PublicProject | undefined;
 
-function render({ announce = false, restoreHistory = false }: RenderOptions = {}): void {
+function render({ announce = false, restoreHistory = false, restoreMap = false }: RenderOptions = {}): void {
+  cancelAnswerRequest();
   closeActiveNoteModal?.({ syncHistory: false });
   closeActivePhaseModal?.({ syncHistory: false });
-  archiveTagPanelCleanup?.();
+  closeTagPicker();
   livingValuesDrawerCleanup?.();
   livingValuesDrawerCleanup = null;
   heroSceneCleanup?.();
   heroSceneCleanup = null;
   heroSceneToken += 1;
+  resolveLegacyRoute();
   const route = currentRoute();
   if (window.location.pathname !== route) {
     const url = new URL(window.location.href);
@@ -2840,30 +1958,34 @@ function render({ announce = false, restoreHistory = false }: RenderOptions = {}
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }
   const routeDefinition = routeDefinitions.find(({ path }) => path === route);
-  document.title = `${routeDefinition?.title ?? "세계관과 시스템"} | CORCOIDUM OS`;
+  const title = route === "/garden" && gardenViewKey() !== "list" ? "연결 지도 · Garden" : routeDefinition?.title;
+  document.title = `${title ?? "세계관과 시스템"} | CORCOIDUM OS`;
 
   const skipLink = createElement("a", "skip-link", "본문으로 건너뛰기");
   skipLink.href = "#main-content";
   const main = createElement("main", "site-main");
   main.id = "main-content";
-  main.append(pageFor(route));
+  main.append(pageFor(route, restoreHistory || restoreMap));
   appRoot.replaceChildren(skipLink, createHeader(route), main, createFooter());
   setupReveals(main);
   renderedRoute = route;
+  renderedGardenView = gardenViewKey();
+  renderedProject = route === "/garden" ? gardenProject() : undefined;
   syncNoteModalFromLocation();
   syncPhaseModalFromLocation();
 
-  if (announce) {
+  if (announce || location.hash === "#experiments" || location.hash === "#wiki-search") {
+    const focusAfterRender = document.activeElement;
     window.requestAnimationFrame(() => {
-      if (activeNoteModalId !== null || activePhaseModalId !== null) {
-        return;
-      }
+      // 다음 프레임 전에 다른 화면이나 링크로 이동했으면 이전 화면이 초점을 가져가지 않는다.
+      if (!main.isConnected || document.activeElement !== focusAfterRender) return;
+      if (activeNoteModalId !== null || activePhaseModalId !== null) return;
       const hashTarget = window.location.hash
         ? document.getElementById(window.location.hash.slice(1))
         : null;
       if (hashTarget) {
         hashTarget.scrollIntoView({ block: "start", behavior: "auto" });
-        hashTarget.focus({ preventScroll: true });
+        if (announce) hashTarget.focus({ preventScroll: true });
         return;
       }
       if (!restoreHistory) {
@@ -2990,24 +2112,12 @@ function setupRouteGestures(): void {
 }
 
 window.addEventListener("popstate", () => {
-  if (noteHistoryBackPending && renderedRoute === currentRoute()) {
-    noteHistoryBackPending = false;
-    syncNoteModalFromLocation();
-    syncPhaseModalFromLocation();
-    return;
-  }
-  if (phaseHistoryBackPending && renderedRoute === currentRoute()) {
-    phaseHistoryBackPending = false;
-    syncNoteModalFromLocation();
-    syncPhaseModalFromLocation();
-    return;
-  }
-  noteHistoryBackPending = false;
-  phaseHistoryBackPending = false;
-  if (
-    renderedRoute === currentRoute() &&
-    (activeNoteModalId !== null || hasNoteQuery() || activePhaseModalId !== null || hasPhaseQuery())
-  ) {
+  const route = currentRoute();
+  // 같은 Garden 주소라도 프로젝트가 바뀌면 모달 뒤의 목록부터 다시 그려야 한다.
+  const samePage = renderedRoute === route && (route !== "/garden" || (renderedProject === gardenProject() && renderedGardenView === gardenViewKey()));
+  const modalChange = activeNoteModalId !== null || hasNoteQuery()
+    || activePhaseModalId !== null || hasPhaseQuery();
+  if (samePage && modalChange) {
     syncNoteModalFromLocation();
     syncPhaseModalFromLocation();
     return;

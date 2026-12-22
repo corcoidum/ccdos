@@ -1,0 +1,820 @@
+/* 비밀 오피스 · 노을 전망실. 공개 사이트 CSS와 섞이지 않게 별도 entry에서만 불러온다. */
+:root {
+  --office-bg: #191a2a;
+  --office-ink: #fffaf3;
+  --office-muted: #c6c5d9;
+  --office-card: #303147;
+  --office-line: #565873;
+  --office-accent: #ffbc82;
+  --office-alert: #ff8a73;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(125deg, #272840, #191a2b 62%, #222338) fixed;
+  color: var(--office-ink);
+  font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+#office {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: clamp(12px, 1.5vw, 26px);
+}
+
+.office-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+}
+
+.office-title h1 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.office-title h1::before {
+  content: "";
+  width: 24px;
+  height: 26px;
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  background: conic-gradient(from 60deg, #ed765d 0 120deg, #ff995e 120deg 240deg, #ffbf85 240deg);
+}
+.office-title small {
+  font-size: 11px;
+  color: var(--office-muted);
+  letter-spacing: .15em;
+  padding-left: 12px;
+  border-left: 1px solid #66657d;
+}
+
+.office-status {
+  margin: 5px 0 0;
+  color: var(--office-muted);
+  font-size: 13px;
+}
+
+.office-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-chips li {
+  color: var(--office-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.office-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-left: auto;
+  gap: 10px;
+}
+
+.office-jazz {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 4px;
+  border: 1px solid var(--office-line);
+  border-radius: 24px;
+  background: #303147;
+}
+
+.office-jazz button,
+.office-coffee {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: #ffd6a6;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.office-jazz button::before {
+  content: "";
+  width: 11px;
+  height: 13px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.office-jazz.is-playing button::before {
+  clip-path: none;
+  background: linear-gradient(to right, currentColor 36%, transparent 36% 64%, currentColor 64%);
+}
+
+.office-jazz input {
+  width: clamp(65px, 7vw, 92px);
+  height: 38px;
+  margin: 0;
+  accent-color: #efb47a;
+  cursor: pointer;
+}
+
+.office-coffee {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 0 14px;
+  border: 1px solid #ffffff42;
+  border-radius: 12px;
+  background: #242238df;
+}
+
+.office-coffee [aria-hidden] {
+  font-size: 19px;
+}
+
+.office-jazz button:hover,
+.office-coffee:hover {
+  color: #fff5e9;
+}
+
+.office-scene[data-render="svg"] ~ .office-coffee {
+  display: none;
+}
+
+.office-toggle {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--office-line);
+  border-radius: 10px;
+  background: var(--office-card);
+  color: var(--office-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.office-warning {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--office-accent);
+  font-size: 13px;
+}
+
+.office-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(322px, 27.5vw, 456px);
+  gap: clamp(12px, 1.5vw, 26px);
+}
+
+.office-stage {
+  position: relative;
+  min-width: 0;
+  background: var(--office-card);
+  border-radius: 18px;
+  overflow: hidden;
+  align-self: start;
+}
+
+.office-stage.is-zoomed .office-scene {
+  cursor: grab;
+}
+
+/* 한 손가락은 페이지 스크롤, 두 손가락은 사무실 확대·이동(app.ts) */
+.office-scene {
+  touch-action: pan-y;
+}
+
+/* 이동 중에는 발과 그림자, 선택 영역이 인형을 따라간다. */
+.office-actor[data-break] .office-figure {
+  display: none;
+}
+
+.office-actor[data-break] .office-hit {
+  rx: 50px;
+  ry: 66px;
+}
+
+/* 창가에서는 커피를 마시러 오는 직원만 보인다. */
+.office-stage.is-coffee [data-render="3d"] :is(.office-actor:not([data-break]), .office-captions, .office-indicators) {
+  display: none;
+}
+
+.office-zoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.office-zoom button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--office-line);
+  border-radius: 10px;
+  background: rgba(34, 40, 56, 0.86);
+  color: var(--office-ink);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.office-zoom button:focus-visible {
+  outline: 2px solid var(--office-accent);
+  outline-offset: 2px;
+}
+
+.office-touch-hint {
+  display: none;
+  margin: 4px 0 0;
+  color: var(--office-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .office-touch-hint {
+    display: block;
+  }
+  .office-stage.has-pinched .office-touch-hint {
+    display: none;
+  }
+}
+
+.office-scene {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.office-captions,
+.office-actor {
+  cursor: pointer;
+  outline: none;
+}
+
+.office-ring {
+  fill: none;
+  stroke: var(--office-accent);
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.office-actor.is-selected .office-ring,
+.office-actor:focus-visible .office-ring {
+  opacity: 1;
+}
+
+.office-actor:focus-visible .office-ring {
+  stroke-dasharray: 6 4;
+}
+
+.office-list-section {
+  padding: 16px;
+  border: 1px solid var(--office-line);
+  border-radius: 14px;
+  background: var(--office-card);
+}
+
+.office-panel h2,
+.office-list-section h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.office-panel-summary {
+  margin: 4px 0 12px;
+  color: var(--office-muted);
+  font-size: 14px;
+}
+
+.office-pr-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-pr {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1a2030;
+  overflow-wrap: anywhere;
+}
+
+.office-pr a {
+  color: var(--office-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5b6475;
+  text-underline-offset: 3px;
+}
+
+.office-pr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.office-pr-tags span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #2c3346;
+  color: var(--office-muted);
+  font-size: 12px;
+}
+
+.office-pr-tags span.is-alert {
+  color: var(--office-alert);
+}
+
+.office-empty {
+  margin: 0;
+  color: var(--office-muted);
+  font-size: 14px;
+}
+
+.office-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.office-list-section h2 {
+  margin-bottom: 12px;
+}
+
+.office-message {
+  max-width: 480px;
+  margin: 20vh auto 0;
+  text-align: center;
+}
+
+.office-message h1 {
+  font-size: 22px;
+}
+
+.office-message p {
+  color: var(--office-muted);
+}
+
+.office-log {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--office-line);
+}
+
+.office-log h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--office-muted);
+}
+
+.office-log-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.office-log-list time {
+  color: var(--office-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 오늘 업무 일지(단계 8) */
+.office-day {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--office-line);
+}
+
+.office-day h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--office-muted);
+}
+
+.office-day-summary {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.office-day-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.office-day-list time {
+  color: var(--office-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.office-day-list a {
+  color: inherit;
+}
+
+.office-day-list li[data-day-kind="merged"] time {
+  color: #5CD18B;
+}
+
+.office-list > .office-day {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* 사건 때만 보이는 표시. 움직임을 줄인 설정에서는 처음부터 붙지 않는다(app.ts). */
+.office-exclaim,
+.office-done-new {
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* 평소의 작은 움직임과 사건 움직임. 둘 다 움직임을 줄이지 않은 설정에서만 돈다. */
+@media (prefers-reduced-motion: no-preference) {
+  .office-steam path {
+    animation: office-steam 3.6s ease-in-out infinite;
+  }
+  .office-steam path + path {
+    animation-delay: -1.8s;
+  }
+  .office-led {
+    animation: office-blink 2.4s ease-in-out infinite;
+  }
+  .office-zzz {
+    animation: office-zzz 2.8s ease-in-out infinite;
+  }
+  .office-actor.is-bob .office-figure {
+    animation: office-bob 3.2s ease-in-out infinite;
+  }
+  [data-render="svg"] .office-actor.is-type .office-figure {
+    animation: office-tap 1.6s ease-in-out infinite;
+  }
+  [data-render="svg"] .office-actor.is-sway .office-figure {
+    animation: office-sway 4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+
+  /* 제자리 반응. 자리에서 일어난 직원은 휴식 동작만 보인다. */
+  .office-actor.is-arrive .office-figure,
+  .office-actor.is-cheer .office-figure {
+    animation: office-jump 0.6s ease-out 2;
+  }
+  .office-actor.is-bounce .office-figure {
+    animation: office-jump 0.4s ease-out 3;
+  }
+  .office-actor.is-alarm .office-figure {
+    animation: office-shake 0.3s linear 4;
+  }
+  .office-captions .is-alarm .office-exclaim {
+    animation: office-pop 1.2s ease-out;
+  }
+  .office-scene.is-ci-fail [data-select="manager"] .office-portrait {
+    filter: drop-shadow(0 0 9px #e5533d);
+  }
+  .office-scene.is-ci-pass [data-select="manager"] .office-portrait {
+    filter: drop-shadow(0 0 9px #5cd18b);
+  }
+  .office-scene.is-ci-pass .office-rack-led {
+    animation: none;
+    fill: #5cd18b;
+    filter: drop-shadow(0 0 4px #5cd18b);
+  }
+  .office-scene.is-ci-fail .office-rack-led {
+    animation: none;
+    fill: #e5533d;
+    filter: drop-shadow(0 0 4px #e5533d);
+  }
+  .office-scene.is-done .office-done-new {
+    animation: office-pop 1.2s ease-out;
+  }
+  .office-scene.is-stale .office-sticky {
+    animation: office-flash 0.4s linear 3;
+  }
+}
+
+@keyframes office-jump {
+  40% { transform: translateY(-10px); }
+}
+
+@keyframes office-shake {
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+@keyframes office-pop {
+  0% { opacity: 0; }
+  20%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes office-flash {
+  50% { opacity: 0.4; }
+}
+
+@keyframes office-blink {
+  50% { opacity: 0.35; }
+}
+
+@keyframes office-steam {
+  0% { opacity: 0; transform: translateY(3px); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-9px); }
+}
+
+@keyframes office-bob {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes office-tap {
+  50% { transform: translateY(-1.5px); }
+}
+
+@keyframes office-sway {
+  25% { transform: rotate(-2deg); }
+  75% { transform: rotate(2deg); }
+}
+
+@media (max-width: 900px) {
+  .office-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office-actions {
+    margin-left: 0;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .office-toggle {
+    padding: 0 10px;
+  }
+  .office-title h1 {
+    font-size: 19px;
+  }
+}
+
+/* 근무표와 기획 비서(ADR-0015) */
+.office-shift-line,
+.office-stage-line,
+.office-mood-line {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--office-muted);
+}
+
+.office-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.office-plan-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #eef3fb;
+  color: #2e2a3a;
+  font-size: 14px;
+}
+
+@keyframes office-zzz {
+  50% { opacity: 0.35; transform: translate(2px, -3px); }
+}
+
+/* 노을 전망실. 카메라와 상태를 분리해 이름표를 꺼도 업무함으로 선택할 수 있다. */
+.office-scene { aspect-ratio: 3/2; }
+.office-scene[data-phase="morning"] .office-bg { filter: saturate(.85) brightness(1.04); }
+.office-scene[data-phase="night"] :is(.office-figure,.office-break) { filter: brightness(.91) saturate(1.18); }
+.office-scene[data-render="3d"] .office-ring { stroke: #fffbdf; stroke-width: 5; }
+.office-tag { fill: #242238; }
+.office-tag text { fill: #fffaf5; }
+.office-tag.office-bubble { fill: #fff5dd; }
+.office-tag.office-bubble text { fill: #692f25; }
+.office-tag, .office-water { display: none; }
+:is(.show-names, .is-current, .is-hover) .office-tag:not(.office-bubble),
+.office-scene:not(.show-names):not(:has(.is-current)) [data-caption="boss"]:not(.is-hover) .office-bubble,
+[data-working="water"] .office-water { display: inline; }
+.office-captions [data-caption="done"] { pointer-events: none; }
+[data-caption="done"] .office-tag { fill: #155a47; }
+.office-actor[data-motion] .office-ring { opacity: 1; }
+.office-scene[data-render="3d"] [data-select^="staff:"]:not([data-break]) .office-shadow,
+.office-scene[data-render="3d"] [data-select="boss"] .office-shadow { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .office-water { animation: trickle .52s linear infinite; }
+  .office-scene[data-demo="manager"] .office-rack-led { animation-duration: .42s; }
+}
+@keyframes trickle { to { stroke-dashoffset: -30; } }
+
+.office-controls, .office-tabs, .office-task, .office-task-meta, .office-tabs button {
+  display: flex;
+  align-items: center;
+}
+.office-controls {
+  padding: 15px 19px;
+  min-height: 78px;
+  gap: 10px;
+}
+.office-location { flex: 1; min-width: 0; word-break: keep-all; }
+.office-location strong { display: block; margin-bottom: 3px; font-size: 16px; }
+.office-location span { font-size: 13px; color: var(--office-muted); }
+.office-controls button, .office-tabs button, button.office-task {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
+}
+.office-controls button {
+  border: 1px solid #66667d;
+  background: transparent;
+  color: inherit;
+  border-radius: 10px;
+  min-height: 42px;
+  padding: 0 14px;
+}
+.office-controls button[aria-pressed="true"] { color: #ffcc99; border-color: currentColor; }
+.office-controls [data-action="preview"] { color: #352238; background: #ffc08a; border-color: transparent; }
+.office-controls [data-action="preview"]::before { content: "▶"; margin-right: 7px; font-size: 11px; }
+.office-controls [data-action="preview"][aria-pressed="true"] { background: #ffdcba; color: #352238; }
+.office-controls [data-action="preview"][aria-pressed="true"]::before { content: "■"; }
+.office-stage:not(:has([data-preview]:not([data-break]) .office-pose)) [data-action="preview"],
+#office.is-playing [data-action="preview"] { display: none; }
+.office-controls button:enabled:hover { filter: brightness(1.13); }
+.office-stage.is-coffee .office-controls,
+.office-stage:has([data-render="svg"]) .office-controls { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-action="preview"] { display: none; }
+}
+
+.office-panel {
+  --office-muted: #646476;
+  --office-ink: #29273a;
+  --office-line: #eae6e1;
+  --office-alert: #a93224;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--office-ink);
+  color-scheme: light;
+  background: #fffdfa;
+  border-radius: 18px;
+  padding: 0 clamp(15px, 1.35vw, 22px) 12px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.office-tabs {
+  gap: clamp(12px, 1.4vw, 22px);
+  border-bottom: 1px solid var(--office-line);
+}
+.office-tabs button {
+  color: #656577;
+  padding: 0;
+  gap: 7px;
+  background: none;
+  font-size: clamp(14px, 1.2vw, 18px);
+  min-height: 56px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+}
+.office-tabs button[aria-pressed="true"] { border-color: #353047; color: #252137; }
+.office-tabs span {
+  background: #eeece8;
+  font-size: .8em;
+  border-radius: 20px;
+  padding: .16em .55em;
+}
+.office-tabs [aria-pressed="true"] span { color: white; background: #353047; }
+.office-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px;
+  margin: 0 -6px;
+  scrollbar-width: thin;
+}
+.office-inbox h2, .office-finished h2, .office-role h2 {
+  margin: 20px 0 9px;
+  font-size: clamp(14px, 1.05vw, 18px);
+  letter-spacing: -.03em;
+}
+.office-inbox h2 span { padding-left: 7px; }
+.is-mine h2 { color: #a04322; }
+.is-team h2 { color: #4e5064; }
+.office-task {
+  width: 100%;
+  text-align: left;
+  gap: 8px;
+  justify-content: space-between;
+  border: 0;
+  padding: clamp(11px, 1.13vw, 20px) 0;
+  background: none;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.office-task + .office-task { border-top: 1px solid var(--office-line); }
+.office-task-copy { min-width: 0; }
+.office-task-meta {
+  gap: 6px;
+  color: var(--office-muted);
+  font-size: clamp(12px, .93vw, 15px);
+  font-weight: 550;
+  margin-bottom: 5px;
+}
+.office-task-meta i { width: 9px; height: 9px; border-radius: 3px; }
+.office-task strong, .office-finished a {
+  font-weight: 680;
+  font-size: clamp(14px, 1.15vw, 19px);
+  letter-spacing: -.025em;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.office-finished a { color: inherit; text-decoration-color: #b5b6be; }
+.office-finished time { color: #207560; font-size: 13px; }
+button.office-task:hover { background: #f5f2ec; }
+.office-panel button:focus-visible { outline: 2px solid #7660c4; outline-offset: -2px; }
+.office-badge {
+  background: #ffefcc;
+  color: #864905;
+  font-size: clamp(12px,.91vw,15px);
+  white-space: nowrap;
+  padding: 5px 8px;
+  border-radius: 7px;
+}
+[data-owner="lead"] .office-badge { background: #ede7ff; color: #6343a6; }
+[data-owner="staff"] .office-badge { background: #dff4eb; color: #10674f; }
+[data-owner="manager"] .office-badge { background: #e3effc; color: #235791; }
+.office-task .urgent { background: #ffe6de; color: #a73024; }
+.office-panel .office-pr { background: #f5f2ec; }
+.office-panel .office-pr-tags span { background: #eae6de; }
+.office-panel .office-day { border: none; padding-top: 0; }
+.office-panel .office-day-list li, .office-log-list li { padding-block: 5px; }
+.office-panel [data-day-kind="merged"] time { color: #107458; }
+@media (min-width: 901px) {
+  .office-scroll { flex: 1 1 0; height: 0; }
+}
+@media (max-width: 1220px) {
+  .office-chips { order: 3; width: 100%; font-size: 12px; }
+  .office-header { gap: 8px; margin-bottom: 12px; }
+}
+@media (max-width: 900px) {
+  .office-scroll { overflow: visible; }
+  .office-title small, .office-chips { display: none; }
+  .office-touch-hint { margin: 0; padding-bottom: 10px; }
+  .office-task { padding: 12px 0; }
+}
+@media (max-width: 649px) {
+  .office-label { transform: scale(1.55); transform-box: fill-box; transform-origin: center; }
+  .office-label.is-left { transform: scale(1.48); transform-origin: right center; }
+  .office-title { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .office-status { font-size: 11px; margin: 0; }
+  .office-controls { flex-wrap: wrap; padding: 13px 15px; gap: 8px; }
+  .office-location { flex: 1 1 100%; }
+  .office-location strong { font-size: 14px; }
+  .office-location span { font-size: 12px; }
+  .office-controls button { flex: 1; font-size: 13px; min-height: 38px; padding: 0 8px; }
+  .office-controls [data-action="preview"] { flex: 1.5; }
+  .office-zoom { right: 6px; gap: 4px; top: 6px; }
+  .office-coffee { top: 6px; left: 6px; min-height: 36px; font-size: 12px; padding: 0 10px; }
+  .office-zoom button { width: 34px; height: 36px; font-size: 17px; }
+  .office-jazz button, .office-toggle { font-size: 13px; }
+  .office-jazz input { width: 54px; }
+  .office-tabs button { min-height: 48px; }
+}

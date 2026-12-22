@@ -60,7 +60,7 @@
 | 병합·배포 | 사람의 Merge → `Deploy CCDOS Worker` | 게이트를 통과해야 배포된다 |
 | 완료 기록 | `.github/workflows/done-note.yml` · [런북](docs/runbooks/discord-done-notes.md) | 병합된 PR의 제목·번호·링크·영역만 Discord `#DONE`에 올린다. 본문은 옮기지 않는다 |
 
-코드 작업은 Codex(구현)·Claude(게이트)·사람(승인·병합)이 PR 코멘트로 나눠 맡습니다 — [에이전트 협업 런북](docs/runbooks/agent-collaboration.md).
+코드 작업은 Codex(구현)·Claude(게이트)·사람(승인·병합)이 PR 코멘트로 나눠 맡습니다 — [에이전트 협업 런북](docs/runbooks/agent-collaboration.md). 기획 비서의 주간 제안 카드와 팀장의 예약 리뷰로 이 흐름을 돌리는 규칙은 [직원 자동화 루프 런북](docs/runbooks/staff-automation-loop.md)에 있습니다. 카드 채택(`ready`)과 병합은 사람만 합니다.
 
 ## 안전 경계
 
@@ -80,7 +80,7 @@
 | 공개 기록 | 29 (published 27 · approved 2) |
 | 선언된 관계 | 38 |
 | 공개 용어 | 4 |
-| 아키텍처 결정 기록(ADR) | 11 |
+| 아키텍처 결정 기록(ADR) | 15 |
 | 거버넌스 정책 문서 | 7 |
 | 런북 | 5 |
 | 자동화 스크립트 | 12 |
@@ -139,14 +139,17 @@ scripts/              저장소 수준 검증 도구
 
 ## 사이트
 
-| 화면 | 내용 | hero 장면 |
-| --- | --- | --- |
-| `/os` | 세계관과 시스템의 흐름 | 작은 빛을 중심으로 네 가치가 도는 궤도 |
-| `/garden` | 승인된 공개 기록 | 씨앗에서 자라는 빛의 가지 |
-| `/lab` | 승인된 index만 검색하는 공개 위키 검색과 근거 답변 | 두 물결이 만나는 간섭 무늬 |
-| `/projects` | Phase별 목적·구현·안전 경계·검증 증거 | 흩어진 점이 구조로 정렬 |
-| `/graph` | 사람이 선언한 관계만 그리는 읽기 전용 지식 지도 | 이어진 기록의 연결망 |
-| `/hope` · `/trust` · `/mercy` · `/love` | 각 약속에 속한 기록 | 나선 · 결정 격자 · 수면의 파문 · 서로를 도는 두 빛 |
+주요 메뉴는 OS, Projects, Garden 순서입니다.
+
+| 화면 | 주요 내용 |
+| --- | --- |
+| `/os` | 운영 원칙, 현장의 대표 기록, 진행 중인 프로젝트와 실험 원칙 |
+| `/projects` | 프로젝트별 진행 상황과 관련 기록. CORCOIDUM OS의 제작 과정에서 [실험 기록](https://openkiki.org/projects#experiments) 확인 |
+| `/garden` | 승인된 공개 기록 검색, 프로젝트·태그 필터와 사용자가 요청한 경우에만 생성하는 근거 답변 |
+| `/garden?view=map` | 같은 검색 조건의 기록과 연결 관계를 탐색하는 Garden 지도 |
+| `/hope` · `/trust` · `/mercy` · `/love` | 각 약속에 속한 기록 |
+
+기존 `/lab`은 Garden 검색, `/lab#experiments`는 Projects 실험 기록, `/graph`는 Garden 지도로 이어집니다. 검색어와 태그는 주소에 포함하지 않으므로 다른 사람에게 링크를 공유하면 프로젝트와 선택한 기록만 전달됩니다.
 
 - **hero 장면**은 마우스 반응형 3D입니다(`site/src/hero-scene.ts`, Three.js). 평소에는 별가루처럼 거의 멈춰 있고 pointer가 올라왔을 때만 깨어납니다. 3D 코드는 화면이 뜬 뒤 별도 chunk로 불러오며, WebGL을 쓸 수 없으면 정적 그림이 남고, `prefers-reduced-motion`이면 움직이지 않습니다.
 - **지식 지도**는 연결을 따라 놓이는 force layout입니다(`site/src/graph-view.ts`). 연결이 많은 기록일수록 크게 그리고, 가리킨 기록의 이웃만 남기며, 이동·확대·끌기를 지원합니다. 배치는 난수 없이 계산해 같은 `graph.json`은 언제나 같은 모양입니다.
@@ -166,5 +169,9 @@ scripts/              저장소 수준 검증 도구
 | [0009](docs/adr/0009-public-glossary-nodes.md) | 승인된 공개 용어 node와 본문 용어 표시 |
 | [0010](docs/adr/0010-label-approval-evidence.md) | 라벨로 표시한 사람의 승인을 기계가 받아 적는다 |
 | [0011](docs/adr/0011-automatic-done-notes.md) | 병합된 PR은 #DONE에 자동으로 기록한다 |
+| [0012](docs/adr/0012-project-nodes.md) | 공개 프로젝트 노드 |
+| [0013](docs/adr/0013-project-nodes-in-knowledge-map.md) | 지식 지도에 프로젝트 노드 추가 |
+| [0014](docs/adr/0014-private-cyber-office.md) | 소유자 전용 사이버 오피스는 접근 통제를 edge에 둔다 (제안) |
+| [0015](docs/adr/0015-staff-automation-loop.md) | 직원 자동화 루프 — 에이전트는 제안·구현·리뷰까지, 결재는 사람이 (제안) |
 
 거버넌스 정책은 [`docs/governance/`](docs/governance/)에, 배포 절차는 [Cloudflare Worker 배포 Runbook](docs/runbooks/cloudflare-worker-deploy.md)에, 매일 초안을 준비하는 에이전트의 규칙은 [정원사 Runbook](docs/runbooks/garden-daily-agent.md)에 있습니다. Worker 이름은 `ccdos`입니다.

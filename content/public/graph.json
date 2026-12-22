@@ -165,13 +165,13 @@
     {
       "id": "clinic-message-app",
       "type": "project",
-      "label": "하루쪽지",
+      "label": "BATONG",
       "url": "/garden?project=clinic-message-app#public-notes",
       "tags": [
         "project"
       ],
       "state": "approved",
-      "updated": "2026-12-11T12:54:41Z",
+      "updated": "2026-12-13T08:28:12Z",
       "published_at": null,
       "backlinks": [],
       "related_notes": [
@@ -668,6 +668,22 @@
       "state": "published",
       "updated": "2026-07-16T06:16:00Z",
       "published_at": "2026-07-16T06:21:56Z",
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
+      "id": "one-failed-call-does-not-stop-the-office",
+      "type": "note",
+      "label": "호출 하나가 실패해도 화면은 멈추지 않게",
+      "url": "/garden?note=one-failed-call-does-not-stop-the-office",
+      "tags": [
+        "debugging",
+        "reliability",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-15T09:34:51Z",
+      "published_at": null,
       "backlinks": [],
       "related_notes": []
     },
