@@ -1,22 +1,19 @@
 import type { ViewPoint } from "./camera";
 
-// 전부 1배 viewBox 길이. 사원은 책상 앞 통로와 회의 탁자 사이를 지나고 팀장은 뒤 통로를 쓴다.
-const COS30 = Math.sqrt(3) / 2;
-const SPEED = 0.072; // ms당 이동 거리
+// 의자를 통로 쪽으로 빠져나온 뒤 가장 가까운 모서리를 돌아 창가 테이블로 간다.
+const SPEED = 0.095;
 const STAND = 600;
 const DRINK = 6100;
-const STRIDE = 36; // 두 걸음. Blender의 발 앞뒤 진폭은 9cm다.
+const STRIDE = 74;
 
 export function coffeeTrip(home: ViewPoint, stop: ViewPoint, lead: boolean) {
-  const exit = lead ? 105 : 48;
-  const aisle = { x: home.x - COS30 * exit, y: home.y + exit / 2 };
-  const nearCup = { x: stop.x - COS30 * 31, y: stop.y + 31 / 2 + 2 };
-  const path = [home, aisle];
-  if (!lead) {
-    // (459, 311)에서 모퉁이를 돌아 책상 오른쪽을 지나 (459, 178)까지 올라간다.
-    path.push({ x: 560 + COS30 * (459 - 311), y: 535 }, { x: nearCup.x + COS30 * 90, y: nearCup.y + 45 });
-  }
-  path.push(nearCup, stop);
+  const path = lead
+    ? [home, { x: 876, y: 432 }, stop]
+    : [
+        home, { x: home.x + 42, y: home.y + 42 },
+        { x: home.x + 169, y: home.y + 46 },
+        { x: 670, y: 451 }, stop,
+      ];
 
   const distances = [0];
   for (let i = 1; i < path.length; i++) {
@@ -41,9 +38,9 @@ export function coffeeTrip(home: ViewPoint, stop: ViewPoint, lead: boolean) {
     const t = returning ? duration - ms : ms;
     if (t < STAND) {
       const frame = Math.min(5, Math.floor(Math.max(0, t) / 100));
-      return { ...home, frame, behind: lead, stage: returning ? "sit" : "stand" };
+      return { ...home, frame, stage: returning ? "sit" : "stand" };
     }
-    if (t >= arrive) return { ...stop, behind: true, ...drinkPose(t - arrive) };
+    if (t >= arrive) return { ...stop, ...drinkPose(t - arrive) };
 
     const distance = (t - STAND) * SPEED;
     const sign = returning ? -1 : 1;
@@ -53,14 +50,13 @@ export function coffeeTrip(home: ViewPoint, stop: ViewPoint, lead: boolean) {
     const b = point(distance + sign * radius);
     const center = point(distance);
     // 코너에서 접선이 변하는 방향으로 몸을 돌린다. 반대편 발부터 내딛도록 걸음 위상은 이동 거리로 정한다.
-    const angle = Math.round(Math.atan2((b.x - a.x) / Math.sqrt(3), b.y - a.y) * 4 / Math.PI);
-    const heading = (angle + 8) % 8;
+    const right = b.x >= a.x;
+    const toward = b.y >= a.y;
     const step = Math.floor((returning ? length - distance : distance) * 8 / STRIDE) % 8;
-    const frame = heading % 2 ? [14, 22, 30, 6][(heading - 1) / 2] + step : 38 + heading / 2;
+    const frame = (right ? (toward ? 14 : 22) : (toward ? 6 : 30)) + step;
     return {
       x: (a.x + center.x * 2 + b.x) / 4,
       y: (a.y + center.y * 2 + b.y) / 4,
-      behind: lead || distance > distances[3],
       frame, stage: returning ? "back" : "walk",
     };
   }

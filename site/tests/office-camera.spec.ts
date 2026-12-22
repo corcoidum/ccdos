@@ -5,7 +5,7 @@ import { BASE_VIEW, HOME, MAX_ZOOM, clampCamera, panBy, pinchCamera, viewBoxAttr
 
 test.describe("확대·이동 계산", () => {
   test("기본 화면은 장면 전체다", () => {
-    expect(viewBoxAttr(HOME)).toBe("110 -100 1010 790");
+    expect(viewBoxAttr(HOME)).toBe("0 0 1536 1024");
   });
 
   test("가리킨 점은 확대해도 같은 자리에 남는다", () => {

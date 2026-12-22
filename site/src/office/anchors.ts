@@ -1,5 +1,5 @@
-// 1배 SVG 좌표. Blender 장면과 함께 생성한 값을 사용하고 픽셀 배율은 곱하지 않는다.
-import positions from "./art/office-anchors.json";
+// 노을 전망실 원본(1536×1024)에서 잰 기준점. 인물은 양발 사이, 커피는 잔 입구다.
+import positions from "./studio/anchors.json";
 import type { ViewPoint } from "./camera";
 
 export type Face = readonly [ViewPoint, ViewPoint, ViewPoint, ViewPoint];
@@ -18,14 +18,10 @@ export const ANCHORS = {
   gardener: positions.gardener,
   pile: positions["pile-openkiki"],
   gauges: [face(positions["gauge-0"]), face(positions["gauge-1"]), face(positions["gauge-2"])],
-  flags: [positions["flag-0"], positions["flag-1"], positions["flag-2"]],
-  sticky: positions.sticky,
   coffee: positions.coffee,
   coffeeStop: positions["coffee-stop"],
   board: face(positions["done-board"]),
   leds: positions["server-led"],
-  window: face(positions.window),
-  outline: positions.outline,
 } as const;
 
 // 이미지 오류 때만 사용하는 2~6단계 SVG 가구의 원래 자리.

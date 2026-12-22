@@ -16,6 +16,7 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--blend", action="store_true", help="전체 장면을 .blend로도 저장")
 modes = parser.add_mutually_exclusive_group()
 modes.add_argument("--breaks", action="store_true", help="커피 휴식 동작과 빈 잔받침을 렌더")
+modes.add_argument("--studio", action="store_true", help="노을 전망실의 역할별 자세와 보행 렌더")
 modes.add_argument("--sprites", action="store_true", help="배경 대신 각 자리에서 직원만 렌더")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 evening = args.phase == "evening"
@@ -683,7 +684,12 @@ if args.breaks:
     render.filepath = str(output / f"office-row-{args.phase}.png")
     bpy.ops.render.render(write_still=True)
 
-if args.sprites or args.breaks:
+if args.studio:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from studio_pose import render_studio
+
+    render_studio(scene, seats, output, material)
+elif args.sprites or args.breaks:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from staff import render_sprites
 

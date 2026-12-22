@@ -1224,10 +1224,13 @@ test("Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로�
   await expect(galaxy).toHaveCount(1);
   await expect(galaxy).toHaveAttribute("aria-hidden", "true");
   await expect(galaxy).toHaveCSS("pointer-events", "none");
-  // 은하수가 켜져도 기록은 그대로 눌러 선택된다.
-  const node = page.locator(".knowledge-map-node:not(.is-hidden)").nth(3);
-  await node.click();
+  // 제목까지 포함한 SVG 그룹 중앙은 원 밖일 수 있다. 선택 전후에 같은 기록의 원을 확인한다.
+  const records = page.locator(".knowledge-map-node:not(.is-hidden):has(circle.knowledge-map-node-core)");
+  const node = (await records.first().getAttribute("aria-pressed")) === "true" ? records.nth(1) : records.first();
+  await expect(node).toHaveAttribute("aria-pressed", "false");
+  await node.locator(".knowledge-map-node-core").click();
   await expect(node).toHaveClass(/is-selected/);
+  await expect(node).toHaveAttribute("aria-pressed", "true");
 });
 
 test("모바일 Knowledge Map은 제목 목록을 4개씩 펼친다", async ({ page }) => {

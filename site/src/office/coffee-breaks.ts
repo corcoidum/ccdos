@@ -1,67 +1,44 @@
 import { breaks as sheet } from "../../../art/office/sprites.json";
 import { ANCHORS } from "./anchors";
-import { BASE_VIEW } from "./camera";
 import { coffeeTrip } from "./coffee-motion";
-import { coffeeArt, lightFor } from "./office-art";
-import { el } from "./scene";
+import { coffeeArt, lightFor, tile } from "./office-art";
+import { el, spriteTile } from "./scene";
 
 type Trip = ReturnType<typeof coffeeTrip>;
 type Art = ReturnType<typeof coffeeArt>;
 
 // 여러 번 그려도 같은 동작 파일은 방문당 한 번만 가져온다.
 async function loadArt(art: Art, signal: AbortSignal) {
-  const blobs = await Promise.all([art.sheet, art.saucer, art.row].map(async (url) => {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error("커피 동작을 불러오지 못했습니다.");
-    return response.blob();
-  }));
-  const [sheet, saucer, row] = blobs.map((blob) => URL.createObjectURL(blob));
-  const urls = { sheet, saucer, row };
+  const response = await fetch(art, { signal });
+  if (!response.ok) throw new Error("커피 동작을 불러오지 못했습니다.");
+  const url = URL.createObjectURL(await response.blob());
   try {
-    await Promise.all(Object.values(urls).map((url) => {
-      const image = new Image();
-      image.src = url;
-      return image.decode();
-    }));
-    return urls;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return url;
   } catch (error) {
-    release(urls);
+    URL.revokeObjectURL(url);
     throw error;
   }
-}
-
-function release(art: Art) {
-  for (const url of Object.values(art)) URL.revokeObjectURL(url);
 }
 
 function mount(actor: SVGGElement, art: Art) {
   const scene = actor.ownerSVGElement!;
   const x = Number(actor.dataset.x), y = Number(actor.dataset.y);
-  const { width, height, footX, footY, columns, rows } = sheet;
-  const viewport = el("svg", {
-    x: x - footX / 2, y: y - footY / 2, width: width / 2, height: height / 2,
-    overflow: "hidden", "pointer-events": "none", "aria-hidden": "true", class: "office-break",
-  }, [el("image", { href: art.sheet, width: width * columns, height: height * rows })]);
-  const steam = scene.querySelector<SVGElement>(".office-steam")!;
-  const saucer = el("image", {
-    href: art.saucer, width: 44, height: 40, "pointer-events": "none", "aria-hidden": "true",
-    x: Math.round(ANCHORS.coffee.x) - 22, y: Math.round(ANCHORS.coffee.y + 6) - 20,
-  });
-  const indicators = scene.querySelector(".office-indicators")!;
+  const { width, height, columns, rows } = sheet;
+  const { pattern, rect } = spriteTile("coffee-sheet", x, y, el("image", {
+    href: art, width: width * columns, height: height * rows,
+  }), 0, true);
+  const viewport = el("g", { "aria-hidden": "true", "pointer-events": "none" }, [el("defs", {}, [pattern]), rect]);
+  const cup = scene.querySelector<SVGElement>(".office-cup")!;
   const next = actor.nextSibling;
-  const row = el("image", { href: art.row, ...BASE_VIEW, "pointer-events": "none", "aria-hidden": "true" });
-  const boss = scene.querySelector('[data-select="boss"]')!;
-  indicators.before(row);
-  let behind: boolean | undefined;
   function moveBefore(target: Node) {
     const focused = document.activeElement === actor;
     scene.insertBefore(actor, target);
     if (focused) actor.focus({ preventScroll: true });
   }
-  // 통로에서 인형과 겹치는 말풍선과 이름표만 잠시 감춘다.
-  const labels = [...scene.querySelectorAll<SVGGraphicsElement>("[data-caption] > :not(.office-exclaim)")]
-    .map((node) => ({ node, box: node.getBBox() }));
-  steam.before(saucer);
+  moveBefore(scene.querySelector(".office-fg")!);
   actor.append(viewport);
   const caption = scene.querySelector(`[data-caption="${CSS.escape(actor.dataset.select!)}"]`)!;
   caption.setAttribute("visibility", "hidden");
@@ -69,30 +46,16 @@ function mount(actor: SVGGElement, art: Art) {
   return {
     actor,
     paint(pose: ReturnType<Trip["at"]>) {
-      if (behind !== pose.behind) {
-        behind = pose.behind;
-        moveBefore(behind ? row : boss);
-      }
       actor.setAttribute("transform", `translate(${pose.x - x} ${pose.y - y})`);
-      for (const { node, box } of labels) {
-        const overlap = pose.x > box.x - 26 && pose.x < box.x + box.width + 26 && pose.y > box.y - 8 && pose.y < box.y + box.height + 76;
-        node.classList.toggle("is-obscuring", overlap);
-      }
       if (last === pose.frame && actor.dataset.break === pose.stage) return;
       last = pose.frame;
       actor.dataset.break = pose.stage;
-      viewport.setAttribute("viewBox", `${last % columns * width} ${Math.floor(last / columns) * height} ${width} ${height}`);
-      // 47번부터 인형의 손에 잔이 있다. 원래 잔과 김을 동시에 가린다.
-      const held = last >= 47;
-      saucer.style.display = held ? "" : "none";
-      steam.style.display = held ? "none" : "";
+      pattern.setAttribute("viewBox", tile(last, columns));
+      cup.style.display = last >= 47 ? "none" : "";
     },
     clear() {
       viewport.remove();
-      saucer.remove();
-      row.remove();
-      for (const { node } of labels) node.classList.remove("is-obscuring");
-      steam.style.display = "";
+      cup.style.display = "";
       caption.removeAttribute("visibility");
       actor.removeAttribute("transform");
       delete actor.dataset.break;
@@ -136,7 +99,7 @@ export function coffeeBreaks(root: HTMLElement) {
     cancelAnimationFrame(raf);
     if (visit) {
       visit.view.clear();
-      release(visit.art);
+      URL.revokeObjectURL(visit.art);
     }
     visit = undefined;
   }
@@ -157,7 +120,7 @@ export function coffeeBreaks(root: HTMLElement) {
     timer = undefined;
     const scene = room();
     if (!scene) return;
-    if (root.classList.contains("is-playing")) return schedule(4000);
+    if (root.classList.contains("is-playing") || root.querySelector("[data-demo]")) return schedule(4000);
     const people = [...scene.querySelectorAll<SVGGElement>('.office-actor[data-select^="staff:"], [data-select="lead"]')]
       .filter((actor) => actor.querySelector(".office-sprite")).reverse();
     if (!people.length) return schedule(30_000);
@@ -178,12 +141,12 @@ export function coffeeBreaks(root: HTMLElement) {
     }
 
     // 디코딩 도중 폴링이나 직원 선택으로 SVG가 바뀌어도 같은 직원을 다시 찾는다.
-    if (pending !== token) return release(art);
+    if (pending !== token) return URL.revokeObjectURL(art);
     pending = undefined;
     const actor = root.querySelector<SVGGElement>(`[data-select="${CSS.escape(key)}"]`);
     const light = lightFor(scene.dataset.phase);
-    if (!room() || lightFor(actor?.ownerSVGElement?.dataset.phase) !== light || actor?.querySelector<SVGImageElement>(".office-sprite")?.dataset.role !== role) {
-      release(art);
+    if (!room() || root.classList.contains("is-playing") || root.querySelector("[data-demo]") || lightFor(actor?.ownerSVGElement?.dataset.phase) !== light || actor?.querySelector<SVGImageElement>(".office-sprite")?.dataset.role !== role) {
+      URL.revokeObjectURL(art);
       return schedule(30_000);
     }
     const home = { x: Number(actor.dataset.x), y: Number(actor.dataset.y) };

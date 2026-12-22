@@ -2,7 +2,7 @@
 // 계산은 DOM 없이 하는 순수 함수라 단위 테스트로 확인한다.
 
 // 장면 전체가 보이는 기본 viewBox (scene.ts와 같은 값)
-export const BASE_VIEW = { x: 110, y: -100, width: 1010, height: 790 } as const;
+export const BASE_VIEW = { x: 0, y: 0, width: 1536, height: 1024 } as const;
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 3;
 

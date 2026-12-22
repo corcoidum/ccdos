@@ -1,4 +1,4 @@
-// 사이버 오피스 2단계 (ADR-0014): 정지 화면. /api/office/state는 합성 state로 바꿔 끼운다.
+// 비밀 오피스 화면·역할 동작 검증. /api/office/state는 합성 state로 바꿔 끼운다.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -85,7 +85,8 @@ test("모바일: 가로 스크롤 없이 사무실과 패널을 보여 주고, �
   await openOffice(page);
   await expect(page.locator(".office-scene")).toBeVisible();
   await expect(page.locator(".office-chips")).toContainText("사장 결재 2");
-  await expect(page.locator("#office-panel-title")).toHaveText("사장");
+  await expect(page.locator(".is-mine h2")).toHaveText("내가 결정할 일4");
+  await expect(page.locator(".is-team h2")).toHaveText("팀이 진행 중인 일3");
   await expectNoHorizontalScroll(page);
 
   await page.locator('[data-select="staff:esops"]').click();
@@ -174,14 +175,17 @@ test("새 state가 오면 팀장이 걸어갔다 온 뒤에 숫자가 바뀌고,
   const chips = page.locator(".office-chips");
   await expect(chips).toContainText("팀장 리뷰 1");
   await expect(page.locator(".office-scene")).toHaveAttribute("data-phase", "day");
+  await page.locator('[data-tab="journal"]').click();
   await expect(page.locator(".office-log")).toContainText("들어온 뒤로 바뀐 것이 없습니다");
 
-  await page.clock.runFor(30_000);
+  await page.clock.fastForward(30_100);
   await expect(page.locator('[data-select="lead"]')).toHaveClass(/is-walk/);
   // 재생 중에는 숫자가 아직 바뀌지 않는다.
   await expect(chips).toContainText("팀장 리뷰 1");
 
-  await page.clock.runFor(2_000);
+  await page.clock.fastForward(3_600);
+  await expect(page.locator(".office-handoff")).toBeVisible();
+  await page.clock.fastForward(4_400);
   await expect(chips).toContainText("팀장 리뷰 0");
   await expect(chips).toContainText("사원 작업 1");
   await expect(page.locator(".office-log")).toContainText("ESops #4 수정 요청");
@@ -197,6 +201,7 @@ test("움직임 줄이기 설정에서는 위치가 움직이지 않고 기록�
 
   await page.clock.runFor(30_000);
   await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
+  await page.locator('[data-tab="journal"]').click();
   await expect(page.locator(".office-log")).toContainText("ESops #4 수정 요청");
   const lead = page.locator('[data-select="lead"]');
   await expect(lead).not.toHaveClass(/is-walk/);
@@ -213,6 +218,7 @@ test("탭을 비운 사이의 변화는 재생하지 않고 한 줄로 요약한
     hidden = false;
     document.dispatchEvent(new Event("visibilitychange"));
   });
+  await page.locator('[data-tab="journal"]').click();
   await expect(page.locator(".office-log")).toContainText("자리를 비운 동안 1건");
   await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
   await expect(page.locator('[data-select="lead"]')).not.toHaveClass(/is-walk/);
@@ -249,7 +255,7 @@ test("재즈는 요청한 뒤 한 곡만 반복하고 갱신·목록·일시정�
   await expect(volume).toHaveValue("36");
   await page.locator('[data-select="lead"]').click();
   await page.getByRole("button", { name: "목록 보기" }).click();
-  await page.clock.runFor(31_000);
+  await page.clock.fastForward(31_000);
   await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
   await expect(volume).toHaveValue("36");
   await pause.click();
@@ -262,7 +268,7 @@ test("재즈는 요청한 뒤 한 곡만 반복하고 갱신·목록·일시정�
   expect(requests).toBe(1);
 
   await page.route("**/api/office/state", (route) => route.fulfill({ status: 403 }));
-  await page.clock.runFor(31_000);
+  await page.clock.fastForward(31_000);
   await expect(page.locator(".office-jazz")).toHaveCount(0);
   expect(await source.evaluate((s) => s.context.state)).toBe("closed");
 });
@@ -295,7 +301,7 @@ test("커피 코너에서는 화면 갱신 뒤에도 업무 표시를 접어 두
   await page.getByRole("button", { name: "커피 한잔", exact: true }).press("Enter");
   const back = page.getByRole("button", { name: "전체 보기", exact: true });
   await expect(back).toBeFocused();
-  await page.clock.runFor(31_000);
+  await page.clock.fastForward(31_000);
   await expect(page.locator(".office-chips")).toContainText("팀장 리뷰 0");
   await expect(back).toBeFocused();
   await expect(page.locator(".office-indicators")).toBeHidden();
@@ -356,7 +362,7 @@ test("직원이 일어나 걸어가 잔을 들고, 클릭과 상태 갱신 뒤�
   await page.clock.fastForward(5700);
   await expect(moving).toHaveCount(0);
   await expect(actor).not.toHaveAttribute("transform", /./);
-  await expect(actor.locator(".office-sprite")).toBeVisible();
+  await expect(actor.locator(".office-portrait")).toBeVisible();
   await expect(actor).toHaveAttribute("aria-pressed", "true");
   expect(sheets).toHaveLength(1);
   expect(sheets[0]).toContain("office-break-staff-2-day-");
@@ -367,7 +373,7 @@ test("직원이 일어나 걸어가 잔을 들고, 클릭과 상태 갱신 뒤�
   await expect(moving).toHaveCount(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(moving).toHaveCount(0);
-  await expect(page.locator(".office-sprite:visible")).toHaveCount(8);
+  await expect(page.locator(".office-portrait:visible")).toHaveCount(8);
 });
 
 test("동작 로딩 중 장면이 갱신돼도 사원 세 명과 팀장이 한 명씩 왕복한다", async ({ page }) => {
@@ -390,12 +396,12 @@ test("동작 로딩 중 장면이 갱신돼도 사원 세 명과 팀장이 한 �
     if (index) await page.clock.fastForward(151_000);
     await expect(moving).toHaveCount(1);
     await expect(moving).toHaveAttribute("data-select", key);
-    await page.clock.fastForward([9000, 11000, 13000, 8300][index]);
+    await page.clock.fastForward([9000, 10150, 11350, 5500][index]);
     await expect(moving).toHaveAttribute("data-break", "sip");
     await page.clock.fastForward(16_000);
     await expect(moving).toHaveCount(0);
     await expect(page.locator(".office-break")).toHaveCount(0);
-    await expect(page.locator(".office-sprite:visible")).toHaveCount(8);
+    await expect(page.locator(".office-portrait:visible")).toHaveCount(8);
   }
 });
 
@@ -407,7 +413,7 @@ test("휴식 도중 목록으로 전환하면 잔과 자리를 복원하고 숨�
   await page.getByRole("button", { name: "목록 보기" }).click();
   await page.getByRole("button", { name: "사무실 보기" }).click();
   await expect(page.locator(".office-steam")).toBeVisible();
-  await expect(page.locator(".office-sprite:visible")).toHaveCount(8);
+  await expect(page.locator(".office-portrait:visible")).toHaveCount(8);
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
@@ -435,7 +441,7 @@ test("휴식 동작 이미지가 없어도 기존 직원이 그대로 앉아 있
   await page.clock.fastForward(5000);
   await expect(page.locator("[data-break]")).toHaveCount(0);
   const actor = page.locator('[data-select="staff:batong"]');
-  await expect(actor.locator(".office-sprite")).toBeVisible();
+  await expect(actor.locator(".office-portrait")).toBeVisible();
   await actor.click();
   await expect(actor).toHaveAttribute("aria-pressed", "true");
 });
@@ -444,14 +450,14 @@ test("휴식 동작 이미지가 없어도 기존 직원이 그대로 앉아 있
 test("확대 버튼으로 커지고, 30초 갱신 뒤에도 확대가 유지되며, 원래 크기로 돌아간다", async ({ page }) => {
   await openOfficeSequence(page, [beforeReview, beforeReview]);
   const scene = page.locator(".office-scene");
-  await expect(scene).toHaveAttribute("viewBox", "110 -100 1010 790");
+  await expect(scene).toHaveAttribute("viewBox", "0 0 1536 1024");
   await page.getByRole("button", { name: "확대", exact: true }).click();
   const zoomed = await scene.getAttribute("viewBox");
-  expect(Number(zoomed?.split(" ")[2])).toBeLessThan(1010);
-  await page.clock.runFor(31_000);
+  expect(Number(zoomed?.split(" ")[2])).toBeLessThan(1536);
+  await page.clock.fastForward(31_000);
   await expect(page.locator(".office-scene")).toHaveAttribute("viewBox", zoomed ?? "");
   await page.getByRole("button", { name: "원래 크기" }).click();
-  await expect(page.locator(".office-scene")).toHaveAttribute("viewBox", "110 -100 1010 790");
+  await expect(page.locator(".office-scene")).toHaveAttribute("viewBox", "0 0 1536 1024");
 });
 
 test("모바일: 두 손가락을 벌리면 사무실이 커진다", async ({ page }) => {
@@ -474,7 +480,7 @@ test("모바일: 두 손가락을 벌리면 사무실이 커진다", async ({ pa
     fire("touchend", []);
   });
   const width = Number((await scene.getAttribute("viewBox"))?.split(" ")[2]);
-  expect(width).toBeCloseTo(505, 0);
+  expect(width).toBeCloseTo(768, 0);
   await expect(page.locator(".office-touch-hint")).toBeHidden();
   await expectNoHorizontalScroll(page);
 });
@@ -561,8 +567,8 @@ test("밤에 할 일이 없는 자리는 졸고 있다", async ({ page }) => {
 
 // 7a·7b: 스크린샷도 openOffice의 합성 state만 쓴다. 실제 API 요청은 보내지 않는다.
 const anchors = JSON.parse(
-  readFileSync(new URL("../src/office/art/office-anchors.json", import.meta.url), "utf8"),
-) as typeof import("../src/office/art/office-anchors.json");
+  readFileSync(new URL("../src/office/studio/anchors.json", import.meta.url), "utf8"),
+) as typeof import("../src/office/studio/anchors.json");
 const seats = {
   boss: anchors.boss,
   manager: anchors.manager,
@@ -644,7 +650,7 @@ test.describe("3D 해상도 전환", () => {
 test.describe("3D 고밀도 모바일", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
 
-  test("기본 확대율에서도 물리 픽셀 폭이 1010을 넘으면 2배본을 고른다", async ({ page }) => {
+  test("기본 확대율에서도 물리 픽셀 폭이 768을 넘으면 2배본을 고른다", async ({ page }) => {
     await openOffice(page);
     await expect(page.locator(".office-bg")).toHaveAttribute("href", /@2x-/);
     await expect(page.locator(".office-fg")).toHaveAttribute("href", /@2x-/);
@@ -655,25 +661,29 @@ const spriteRoles = {
   boss: "boss", lead: "lead", manager: "manager", planner: "planner", gardener: "gardener",
   "staff:esops": "staff-0", "staff:coriops": "staff-1", "staff:batong": "staff-2",
 };
-const { frame } = JSON.parse(
+const { breaks: frame, moods } = JSON.parse(
   readFileSync(new URL("../../art/office/sprites.json", import.meta.url), "utf8"),
 ) as typeof import("../../art/office/sprites.json");
 
-test("빌드에 역할·표정·조명별 WebP가 모두 있고 전체 600KB 이하다", () => {
+test("역할별 업무 시트 8장에 정지 표정과 동작이 들어가고 총 800 KB 이하다", () => {
   const dir = new URL("../dist/assets/", import.meta.url);
-  const files = readdirSync(dir).filter((name) => name.startsWith("office-sprite-") && name.endsWith(".webp"));
+  const files = readdirSync(dir).filter((name) => name.startsWith("office-work-") && name.endsWith(".webp"));
+  expect(files).toHaveLength(8);
   for (const role of Object.values(spriteRoles)) {
-    for (const mood of ["happy", "calm", "worried", "sleepy"]) {
-      for (const phase of ["day", "evening"]) {
-        expect(files.filter((name) => name.startsWith(`office-sprite-${role}-${mood}-${phase}-`))).toHaveLength(1);
-      }
-    }
+    const matches = files.filter((name) => name.startsWith(`office-work-${role}-`));
+    expect(matches).toHaveLength(1);
+    const bytes = readFileSync(new URL(matches[0], dir));
+    expect(bytes.toString("ascii", 12, 16)).toBe("VP8X");
+    expect(bytes.readUIntLE(24, 3) + 1).toBe(4 * frame.width);
+    const rows = ["planner", "lead", "gardener"].includes(role) ? 9 : role.startsWith("staff-") ? 7 : 5;
+    expect(bytes.readUIntLE(27, 3) + 1).toBe(rows * frame.height);
   }
-  expect(files.reduce((bytes, name) => bytes + statSync(new URL(name, dir)).size, 0)).toBeLessThanOrEqual(600_000);
+  expect(files.reduce((bytes, name) => bytes + statSync(new URL(name, dir)).size, 0)).toBeLessThanOrEqual(800_000);
 });
 
 for (const mood of ["happy", "calm", "worried", "sleepy"]) {
   test(`3D 직원 8명의 ${mood} 표정과 이미지 주소가 일치한다`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const busy = mood === "calm" || mood === "worried";
     const night = mood === "sleepy";
     await page.clock.setFixedTime(new Date(`2026-12-14T${night ? "14" : "03"}:00:00Z`));
@@ -684,7 +694,7 @@ for (const mood of ["happy", "calm", "worried", "sleepy"]) {
     ];
     const requests: string[] = [];
     page.on("request", (request) => {
-      if (request.url().includes("office-sprite-")) requests.push(request.url());
+      if (request.url().includes("office-work-")) requests.push(request.url());
     });
     await openOffice(page, 200, {
       ...syntheticState,
@@ -695,8 +705,9 @@ for (const mood of ["happy", "calm", "worried", "sleepy"]) {
       const actor = page.locator(`[data-select="${key}"]`);
       await expect(actor).toHaveAttribute("data-mood", mood);
       await expect(actor.locator(".office-figure image")).toHaveAttribute(
-        "href", new RegExp(`office-sprite-${role}-${mood}-${night ? "evening" : "day"}-[\\w-]+\\.webp$`),
+        "href", new RegExp(`office-work-${role}-[\\w-]+\\.webp$`),
       );
+      await expect(actor.locator(".office-pose")).toHaveAttribute("viewBox", `${moods.indexOf(mood) * frame.width} 0 ${frame.width} ${frame.height}`);
       await expect(actor.locator(".office-sweat")).toHaveCount(mood === "worried" ? 1 : 0);
       await expect(actor.locator(".office-zzz")).toHaveCount(night ? 1 : 0);
     }
@@ -705,7 +716,7 @@ for (const mood of ["happy", "calm", "worried", "sleepy"]) {
 }
 
 test("스프라이트 404는 그 자리만 SVG로 복구하고 다른 직원과 선택을 유지한다", async ({ page }) => {
-  await page.route("**/office-sprite-staff-0-*.webp", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.route("**/office-work-staff-0-*.webp", (route) => route.fulfill({ status: 404, body: "" }));
   await openOffice(page);
   const staff = page.locator('[data-select="staff:esops"]');
   await expect(staff.locator(".office-mouth")).toHaveCount(1);
@@ -716,6 +727,7 @@ test("스프라이트 404는 그 자리만 SVG로 복구하고 다른 직원과 
   await staff.click();
   await expect(staff).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#office-panel-title")).toHaveText("사원 · ESops");
+  await expect(page.locator('[data-action="preview"]')).toBeHidden();
 });
 
 test("자리 순서 대신 프로젝트 색으로 인형을 고르고 미지원 색만 SVG로 그린다", async ({ page }) => {
@@ -723,8 +735,8 @@ test("자리 순서 대신 프로젝트 색으로 인형을 고르고 미지원 
   await openOffice(page, 200, {
     ...syntheticState, projects: [{ ...c, color: c.color.toLowerCase() }, { ...a, color: "#8A8A8A" }, b],
   });
-  await expect(page.locator('[data-select="staff:batong"] image')).toHaveAttribute("href", /office-sprite-staff-2-/);
-  await expect(page.locator('[data-select="staff:coriops"] image')).toHaveAttribute("href", /office-sprite-staff-1-/);
+  await expect(page.locator('[data-select="staff:batong"] image')).toHaveAttribute("href", /office-work-staff-2-/);
+  await expect(page.locator('[data-select="staff:coriops"] image')).toHaveAttribute("href", /office-work-staff-1-/);
   const unknown = page.locator('[data-select="staff:esops"]');
   await expect(unknown.locator("image")).toHaveCount(0);
   await expect(unknown.locator('.office-figure rect[fill="#8A8A8A"]')).toHaveCount(1);
@@ -733,7 +745,8 @@ test("자리 순서 대신 프로젝트 색으로 인형을 고르고 미지원 
 
 for (const { mode, hour, width, density, light } of [
   { mode: "day", hour: "03", width: 1440, density: 1, light: "day" },
-  { mode: "night", hour: "14", width: 1440, density: 1, light: "evening" },
+  { mode: "evening", hour: "09", width: 1440, density: 1, light: "evening" },
+  { mode: "night", hour: "14", width: 1440, density: 1, light: "night" },
   { mode: "mobile", hour: "22", width: 390, density: 2, light: "day" },
 ]) {
   test.describe(`3D 사무실 ${mode}`, () => {
@@ -753,8 +766,7 @@ for (const { mode, hour, width, density, light } of [
         generatedAt,
         prs: syntheticState.prs.map((pr) => ({
           ...pr,
-          title: `합성 작업 ${pr.number}`,
-          noteReview: pr.project === "openkiki" ? "waiting" : null,
+          title: ({ 3: "검색 조건 저장 방식 결정", 17: "내보내기 범위 검토", 4: "필터 초기화 오류 수정", 21: "변경 이력 화면 검토", 85: "정원 노트 검사" } as Record<number, string>)[pr.number],
         })),
       });
       const scene = page.locator(".office-scene");
@@ -764,24 +776,25 @@ for (const { mode, hour, width, density, light } of [
         await expect(image).toHaveAttribute("href", new RegExp(`office-${layer}-${light}@${mobile ? 1 : 2}x-`));
         await image.evaluate((node) => (node as SVGImageElement).decode());
       }
-      await expect(scene.locator(".office-shade")).toHaveCount(mode === "night" ? 1 : 0);
       expect(await scene.evaluate((svg) => {
-        const order = [".office-sky", ".office-bg", ".office-indicators", ".office-figure", ".office-fg"];
-        if (svg.querySelector(".office-shade")) order.push(".office-shade");
+        const order = [".office-bg", ".office-indicators", ".office-figure", ".office-fg"];
         order.push(".office-captions", ".office-bubble");
         const nodes = order.map((selector) => svg.querySelector(selector)!);
         return nodes.every((node, i) => !i || (nodes[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
       })).toBeTruthy();
-      await expect(scene.locator(".office-captions use")).toHaveCount(3);
-      await expect(scene.locator(".office-captions use").first()).toBeVisible();
+      await expect(scene.locator(".office-shift")).toHaveCount(3);
+      await expect(scene.locator(".office-tag:visible")).toHaveCount(1);
+      await page.locator('[data-action="names"]').click();
+      await expect(scene.locator(".office-tag:visible")).toHaveCount(10);
+      await page.locator('[data-action="names"]').click();
       expect(await scene.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
       await expectNoHorizontalScroll(page);
       await expect(scene.locator("[data-select]")).toHaveCount(Object.keys(seats).length);
-      const sprites = scene.locator(".office-figure image");
+      const sprites = scene.locator(".office-portrait");
       await expect(sprites).toHaveCount(8);
       const footErrors = await sprites.evaluateAll((nodes, frame) => Promise.all(nodes.map(async (node) => {
-        const image = node as SVGImageElement;
-        await image.decode();
+        const image = node as SVGRectElement;
+        await node.parentElement!.querySelector("image")!.decode();
         const actor = image.closest<SVGGElement>("[data-select]")!;
         const x = image.x.baseVal.value + frame.footX * image.width.baseVal.value / frame.width;
         const y = image.y.baseVal.value + frame.footY * image.height.baseVal.value / frame.height;
@@ -793,11 +806,13 @@ for (const { mode, hour, width, density, light } of [
         const actor = scene.locator(`[data-select="${key}"]`);
         const result = await actor.evaluate((node, anchor) => {
           const matrix = (node as SVGGElement).ownerSVGElement!.getScreenCTM()!;
-          const point = new DOMPoint(anchor.x, anchor.y).matrixTransform(matrix);
+          // 클릭·포커스 중심은 투명한 발 아래가 아니라 상체 중앙에 둔다.
+          const y = anchor.y - (node.getAttribute("data-select")?.startsWith("project:") ? 0 : 67);
+          const point = new DOMPoint(anchor.x, y).matrixTransform(matrix);
           const hit = document.elementFromPoint(point.x, point.y)?.closest("[data-select]")?.getAttribute("data-select");
           const rect = node.getBoundingClientRect();
           const center = new DOMPoint(rect.x + rect.width / 2, rect.y + rect.height / 2).matrixTransform(matrix.inverse());
-          return { hit, error: Math.hypot(center.x - anchor.x, center.y - anchor.y) };
+          return { hit, error: Math.hypot(center.x - anchor.x, center.y - y) };
         }, anchor);
         expect(result.hit, key).toBe(key);
         expect(result.error, key).toBeLessThanOrEqual(12);
@@ -809,6 +824,15 @@ for (const { mode, hour, width, density, light } of [
           path: fileURLToPath(new URL(`../../docs/design-evidence/cyber-office-stage7b-${mode}.jpg`, import.meta.url)),
           quality: 92, fullPage: true,
         });
+      }
+      if (process.env.OFFICE_EVIDENCE === "studio") {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await expect(page.locator('[data-action="preview"]')).toBeVisible();
+        await page.screenshot({
+          path: fileURLToPath(new URL(`../../docs/design-evidence/cyber-office-sunset-${mode}.jpg`, import.meta.url)),
+          quality: 92, fullPage: true,
+        });
+        await page.emulateMedia({ reducedMotion: "reduce" });
       }
       const evidence = process.env.OFFICE_EVIDENCE === "coffee";
       if (evidence) {
@@ -823,7 +847,7 @@ for (const { mode, hour, width, density, light } of [
       await expect(scene.locator(".office-captions")).toBeHidden();
       await expect(scene.locator(".office-steam")).toBeVisible();
       const [x, y, w, h] = (await scene.getAttribute("viewBox"))!.split(" ").map(Number);
-      expect(w).toBeCloseTo(1010 / 3, 0);
+      expect(w).toBeCloseTo(1536 / 3, 0);
       expect(x + w / 2).toBeCloseTo(cup.x, 0);
       expect(Math.abs(y + h / 2 - cup.y)).toBeLessThan(15);
       await expect(scene).toHaveAttribute("data-density", "2");
@@ -835,7 +859,7 @@ for (const { mode, hour, width, density, light } of [
         });
       }
       await page.getByRole("button", { name: "전체 보기", exact: true }).click();
-      await expect(scene).toHaveAttribute("viewBox", "110 -100 1010 790");
+      await expect(scene).toHaveAttribute("viewBox", "0 0 1536 1024");
       await expect(scene.locator(".office-captions")).toBeVisible();
       await scene.locator('[data-select="lead"]').press("Space");
       await expect(page.locator("#office-panel-title")).toHaveText("팀장 · Claude");
@@ -882,6 +906,7 @@ test("오늘 업무 일지: 패널은 요약과 최근 8건, 목록 보기는 �
   // 한국 시간 낮 12시
   await page.clock.install({ time: new Date("2026-12-14T03:00:00Z") });
   await openOffice(page, 200, withDay);
+  await page.locator('[data-tab="journal"]').click();
   const day = page.locator(".office-panel .office-day");
   await expect(day.locator("h3")).toHaveText("오늘 업무 일지");
   await expect(day.locator(".office-day-summary")).toHaveText("병합 2 · 새 PR 4 · 리뷰 2 · 제안 1 · 닫힘 1");
@@ -905,6 +930,7 @@ test("저녁에는 같은 일지를 마감 요약으로 부르고, 못 읽은 �
   // 한국 시간 저녁 7시
   await page.clock.install({ time: new Date("2026-12-14T10:00:00Z") });
   await openOffice(page, 200, { ...withDay, today: { ...withDay.today!, complete: false } });
+  await page.locator('[data-tab="journal"]').click();
   const day = page.locator(".office-panel .office-day");
   await expect(day.locator("h3")).toHaveText("오늘 마감 요약");
   await expect(day.locator(".office-day-summary")).toContainText("일부 기록을 읽지 못함");
@@ -912,10 +938,144 @@ test("저녁에는 같은 일지를 마감 요약으로 부르고, 못 읽은 �
 
 test("today가 없는 예전 응답과 병합 0건이면 #DONE 숫자를 붙이지 않는다", async ({ page }) => {
   await openOffice(page);
+  await page.locator('[data-tab="journal"]').click();
   await expect(page.locator(".office-panel .office-day-summary")).toHaveText("오늘 기록을 읽지 못했습니다");
   await expect(page.locator('[data-caption="done"]')).toHaveCount(0);
   await page.unroute("**/api/office/state");
   await openOffice(page, 200, { ...syntheticState, today: { date: "2026-12-14", complete: true, items: [] } });
+  await page.locator('[data-tab="journal"]').click();
   await expect(page.locator(".office-panel .office-day-summary")).toHaveText("아직 기록이 없습니다");
   await expect(page.locator('[data-caption="done"]')).toHaveCount(0);
 });
+
+test("할 일은 결정·팀으로 나뉘며 선택한 PR과 기획 제안을 열고 완료에는 병합만 표시한다", async ({ page }) => {
+  await openOffice(page, 200, withDay);
+  const tasks = page.locator('[data-tab="tasks"]');
+  await expect(tasks).toHaveText("할 일7");
+  await expect(page.locator(".is-mine .office-task").first()).toHaveAttribute("data-pr", "coriops#17");
+  await page.locator('[data-pr="esops#3"]').click();
+  await expect(page.locator('[data-select="boss"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".office-pr").first()).toContainText("#3 합성 PR 3");
+  await tasks.click();
+  await page.locator('[data-task="planner"]').click();
+  await expect(page.locator(".office-plan-list")).toContainText("제안 2 · 채택 1");
+  await tasks.click();
+  await page.locator('.is-team [data-pr="esops#4"]').click();
+  await expect(page.locator("#office-panel-title")).toHaveText("사원 · ESops");
+  await page.locator('[data-tab="done"]').click();
+  await expect(page.locator(".office-finished .office-task")).toHaveCount(2);
+  await expect(page.locator(".office-finished")).toContainText("#31 합성 일지 31");
+  await expect(page.locator(".office-finished")).not.toContainText("#25");
+  await expectNoHorizontalScroll(page);
+});
+
+for (const [key, motion, handoffAt] of [
+  ["boss", "stamp", 0], ["lead", "deliver", 2900], ["manager", "scan", 0],
+  ["planner", "deliver", 2970], ["gardener", "deliver", 5000],
+  ["staff:esops", "type", 0], ["staff:coriops", "type", 0], ["staff:batong", "type", 0],
+] as const) {
+  test(`노을 전망실 · ${key} 미리보기는 실제 프레임을 바꾸고 원래 위치로 돌아온다`, async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-14T09:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-14T09:00:01Z"));
+    await openOffice(page);
+    const actor = page.locator(`.office-actor[data-select="${key}"]`);
+    await actor.click();
+    const preview = page.locator('[data-action="preview"]');
+    await expect(preview).toHaveAttribute("data-person", key);
+    await preview.click();
+    await expect(actor).toHaveAttribute("data-motion", motion);
+    await expect(preview).toHaveAttribute("aria-pressed", "true");
+    const pose = actor.locator(".office-pose");
+    const first = await pose.getAttribute("viewBox");
+    await page.clock.fastForward(1100);
+    await expect(pose).not.toHaveAttribute("viewBox", first!);
+    if (key === "gardener") await expect(actor.locator(".office-water")).toBeVisible();
+    if (key === "manager") await expect(actor).toHaveAttribute("transform", /translate\(-/);
+    if (handoffAt) {
+      await page.clock.fastForward(handoffAt - 1100);
+      await expect(page.locator(".office-handoff")).toBeVisible();
+      await expect(actor).toHaveAttribute("transform", /translate/);
+    } else if (motion === "type") {
+      await page.clock.fastForward(820);
+      expect(Number(await pose.getAttribute("data-frame"))).toBeGreaterThanOrEqual(20);
+    }
+    await page.clock.fastForward(8500);
+    await expect(preview).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-motion], [data-demo], .office-handoff")).toHaveCount(0);
+    expect(await actor.getAttribute("transform")).toBeNull();
+    await expect(page.locator('[data-tab="tasks"]')).toHaveText("할 일7");
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+test("미리보기 정지와 움직임 줄이기 설정은 이동과 물줄기를 즉시 멈춘다", async ({ page }) => {
+  await openOffice(page);
+  await page.locator('[data-select="gardener"]').click();
+  const preview = page.locator('[data-action="preview"]');
+  await preview.click();
+  await preview.click();
+  await expect(page.locator("[data-motion], [data-demo]")).toHaveCount(0);
+  await preview.click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("[data-motion], [data-demo], [data-working]")).toHaveCount(0);
+  await expect(preview).toBeHidden();
+  await expect(page.locator(".office-water")).toBeHidden();
+});
+
+for (const kind of ["merged", "closed"] as const) {
+  test(`오늘 일지 ${kind} · 실제 병합이 확인돼야 도장과 작성자 축하 동작을 재생한다`, async ({ page }) => {
+    await openOfficeSequence(page, [beforeReview, {
+      ...beforeReview, prs: [], generatedAt: "2026-12-14T03:00:30Z",
+      today: { date: "2026-12-14", complete: true, items: [{ ...dayItem(kind, 4, 55), project: "esops" }] },
+    }]);
+    await expect(page.locator('[data-tab="tasks"]')).toBeVisible();
+    await page.clock.fastForward(30_100);
+    await expect(page.locator("#office")).toHaveClass(/is-playing/);
+    if (kind === "merged") {
+      await expect(page.locator('[data-select="boss"]')).toHaveAttribute("data-motion", "stamp");
+      await expect(page.locator('[data-select="staff:esops"]')).toHaveAttribute("data-motion", "complete");
+      await page.clock.fastForward(1850);
+      const frame = page.locator('[data-select="staff:esops"] .office-pose');
+      expect(Number(await frame.getAttribute("data-frame"))).toBeGreaterThanOrEqual(20);
+    } else {
+      await expect(page.locator("[data-motion]")).toHaveCount(0);
+    }
+  });
+}
+
+test("30초 갱신 중에도 직접 시작한 리뷰 전달이 끊기지 않는다", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-14T03:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T03:00:01Z"));
+  await openOffice(page);
+  await expect(page.locator(".office-scene")).toBeVisible();
+  await page.clock.fastForward(28_000);
+  await page.locator('[data-action="preview"]').click();
+  const poll = page.waitForResponse("**/api/office/state");
+  await page.clock.fastForward(2150);
+  await poll;
+  await page.clock.fastForward(730);
+  await expect(page.locator(".office-handoff")).toBeVisible();
+  await expect(page.locator(".office-scene")).toHaveAttribute("data-demo", "lead");
+  await page.clock.fastForward(3500);
+  await expect(page.locator("[data-motion], [data-demo], .office-handoff")).toHaveCount(0);
+});
+
+for (const [kind, key, motion] of [
+  ["ci_failed", "manager", "scan"],
+  ["plan_proposed", "planner", "deliver"],
+  ["pr_opened", "gardener", "deliver"],
+] as const) {
+  test(`상태 변화 ${kind}가 ${key} 업무 동작을 시작한다`, async ({ page }) => {
+    const next = structuredClone(beforeReview);
+    next.generatedAt = "2026-12-14T03:00:30Z";
+    if (kind === "ci_failed") next.prs[0].ci = "failure";
+    if (kind === "plan_proposed") next.routines.plans![0].waiting++;
+    if (kind === "pr_opened") next.prs.push(pr({ project: "openkiki", number: 91, authorKind: "gardener" }));
+    await openOfficeSequence(page, [beforeReview, next]);
+    await expect(page.locator(".office-scene")).toBeVisible();
+    await page.clock.fastForward(30_100);
+    await expect(page.locator(`[data-select="${key}"]`)).toHaveAttribute("data-motion", motion);
+    await expect(page.locator("[data-demo]")).toHaveCount(0);
+    await expect(page.locator('[data-action="preview"]')).toBeHidden();
+  });
+}

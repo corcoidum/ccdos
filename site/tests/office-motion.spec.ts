@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { coffeeTrip } from "../src/office/coffee-motion";
 
 const anchors = JSON.parse(
-  readFileSync(new URL("../src/office/art/office-anchors.json", import.meta.url), "utf8"),
-) as typeof import("../src/office/art/office-anchors.json");
+  readFileSync(new URL("../src/office/studio/anchors.json", import.meta.url), "utf8"),
+) as typeof import("../src/office/studio/anchors.json");
 const homes = [anchors["staff-0"], anchors["staff-1"], anchors["staff-2"], anchors.lead];
 
 for (const [i, home] of homes.entries()) {
@@ -26,6 +26,6 @@ for (const [i, home] of homes.entries()) {
         if (Math.hypot(back.x - pose.x, back.y - pose.y) > 0.01) throw Error(`왕복 경로 불일치 ${t}ms`);
       }
     }
-    expect(maxStep).toBeLessThan(1.2);
+    expect(maxStep).toBeLessThan(1.6);
   });
 }
