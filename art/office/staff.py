@@ -171,10 +171,10 @@ def person(model, role, look, mood):
     face(head, role, mood, look["hair"][1:])
 
 
-def robot(model, mood, shell):
+def robot(model, mood, shell, scan=0):
     model.solid((0, 0, 26), (24, 19, 26), shell, 8)
     model.oval((0, 9.4, 26), (4, 1.6, 4), TEAL)
-    head = model.local((0, 0, 50), tilt=24)
+    head = model.local((0, 0, 50), tilt=24 - 10 * scan, roll=6 * scan)
     head.solid((0, 0, 0), (37, 25, 28), shell, 9)
     head.solid((0, 10, 0), (32, 8, 20), "14273B", 3.9)
     head.line([(0, 0, 13), (0, 0, 20)], 1.25, NAVY)
@@ -183,7 +183,7 @@ def robot(model, mood, shell):
     for s in (-1, 1):
         model.solid((s * 6, 0, 11), (7, 7, 13), NAVY, 3)
         model.solid((s * 6, 0, 5), (11, 14, 10), shell, 4.7)
-        model.oval((s * 15, 0, 26), (4, 5, 8), TEAL)
+        model.oval((s * 15, 4 * scan, 26 + 8 * scan), (4, 5, 8), TEAL)
         head.oval((s * 18, 0, 0), (3, 6, 6), TEAL)
         if mood == "happy":
             head.arc((s * 7, 14.3, -1), 3.4, 3.4, 1.5, led)

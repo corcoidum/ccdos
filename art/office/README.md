@@ -1,4 +1,26 @@
-# 사이버 오피스 7a·7b 렌더
+# 비밀 오피스 아트
+
+## 노을 전망실
+
+현재 `/office`는 [배경 3종](studio-sources.md)과 역할별 Blender 동작을 [studio](../../site/src/office/studio)에 둔다. `art/`의 기존 커피 휴식 시트와 재즈는 계속 사용한다. 배경과 앞가림은 768×512, 1536×1024 두 크기다. 화면 폭과 확대율에 따라 한 크기만 불러온다. 인물 위치와 클릭 영역은 1536×1024 원본의 [기준점](../../site/src/office/studio/anchors.json)을 따른다.
+
+저장소 루트에서 아래를 실행하면 배경을 유지한 채 인물만 갱신한다. Blender 5.3.0과 기존 `site` 개발 도구의 sharp를 사용한다.
+
+```sh
+(cd site && npm ci)
+BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+OUT=$(mktemp -d)
+"$BLENDER" -b -t 7 --factory-startup -noaudio --python-exit-code 1 \
+  -P art/office/render.py -- day "$OUT" --studio &&
+  node art/office/export-studio.cjs "$OUT" --actors-only
+```
+
+- [studio_pose.py](studio_pose.py)는 8명에 대해 투명 PNG 총 232장을 만든다. [sprites.json](sprites.json)의 휴식 프레임 규격과 발 위치를 공유하며 업무 시트는 한 줄에 4칸이다.
+- 0~3은 표정, 4~19는 역할별 작업이다. 사원은 20~27에 작업 완료 반응, 팀장·기획 비서·정원사는 20~35에 양방향 걸음이 있다. [studio-motion.ts](../../site/src/office/studio-motion.ts)가 이동 거리로 걸음 프레임을 정한다.
+- [export-studio.cjs](export-studio.cjs)는 투명도, 크기, 프레임 경계 잘림과 파일 용량을 확인한 뒤 결과를 쓴다. 배경도 내보내려면 같은 임시 폴더에 세 원본 PNG를 넣고 `--actors-only`를 생략한다.
+- `cd site && OFFICE_EVIDENCE=studio npx playwright test tests/office-page.spec.ts -g '합성 장면'`으로 낮·저녁·밤·모바일 합성 화면을 `docs/design-evidence/cyber-office-sunset-*.jpg`에 다시 기록할 수 있다.
+
+## 이전 사무실 7a·7b 렌더
 
 점토풍 사무실은 `render.py`, 직원은 `staff.py`에서 기본 메시와 절차 재질로 구성한다. 외부 모델·폰트·이미지·상태 데이터는 읽지 않는다. 시계에는 눈금만 있다. 이름표·말풍선 등 동적 표시는 웹 화면의 SVG다.
 
