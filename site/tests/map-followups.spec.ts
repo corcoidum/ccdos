@@ -219,6 +219,77 @@ async function expectTitleBoxesDoNotOverlap(titles: Locator) {
   }
 }
 
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "모바일" : "PC", () => {
+    test.use({
+      isMobile: mobile,
+      hasTouch: mobile,
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 },
+    });
+
+    test("기본 제목 위치가 모두 막혀도 선택한 제목은 지도 안의 빈자리에 표시된다", async ({ page }) => {
+      const fixture = await startFixture(withProject);
+      try {
+        await page.goto(fixture.url);
+        await page.getByRole("combobox", { name: "노드 종류" }).selectOption("all");
+        const svg = page.locator(".knowledge-map-svg");
+        const target = svg.locator(`[data-node-id="${records[8].id}"]`);
+        const title = target.locator(".knowledge-map-node-title");
+        // 두 번 확대하면 왼쪽 경계에 가까워지는 기록의 위아래와 양옆을 번호로 막는다.
+        await svg.evaluate(async (element, ids) => {
+          await document.fonts.ready;
+          const { width, height } = (element as SVGSVGElement).viewBox.baseVal;
+          const offsets = [
+            [0, -22], [0, 22], [-48, -10], [-48, 10], [48, -10], [48, 10],
+            [260, 120], [130, 120], [0, 0], [0, -140],
+          ];
+          ids.forEach((id, index) => {
+            const [x, y] = offsets[index];
+            const group = element.querySelector(`[data-node-id="${id}"]`)!;
+            group.setAttribute("transform", `translate(${width * 0.23 + x} ${height / 2 + y})`);
+          });
+        }, [...records.map(({ id }) => id), projectId]);
+        const select = (node: Locator) => node.locator(".knowledge-map-node-core")[mobile ? "tap" : "click"]();
+        await select(target);
+        await expect(target).toHaveAttribute("aria-pressed", "true");
+        await expect(page.locator(".knowledge-map-detail-title")).toHaveText(records[8].title);
+        const expectClearTitle = async () => {
+          await expect(target).toHaveAttribute("aria-pressed", "true");
+          await expect(title).toHaveText(records[8].title);
+          await expect(title).toHaveCSS("opacity", "1");
+          await expect.poll(() => title.evaluate((label) => {
+            const map = label.closest("svg")!;
+            const bounds = map.getBoundingClientRect();
+            const box = label.getBoundingClientRect();
+            const markers = map.querySelectorAll(".knowledge-map-node-number, polygon.knowledge-map-node-core");
+            const clear = Array.from(markers).every((marker) => {
+              const other = marker.getBoundingClientRect();
+              return box.left >= other.right || box.right <= other.left || box.top >= other.bottom || box.bottom <= other.top;
+            });
+            return clear && box.width > 0 && box.height > 0 && box.left >= bounds.left && box.right <= bounds.right &&
+              box.top >= bounds.top && box.bottom <= bounds.bottom;
+          })).toBe(true);
+          await expectTitleBoxesDoNotOverlap(svg.locator(".knowledge-map-node-title"));
+        };
+        if (!mobile) await expectClearTitle();
+        const zoom = page.getByRole("button", { name: "지도 확대", exact: true });
+        await zoom.click();
+        await zoom.click();
+        await expect(svg).toHaveClass(/is-zoomed/);
+        await expectClearTitle();
+        const position = await title.getAttribute("transform");
+        await select(svg.locator(`[data-node-id="${records[6].id}"]`));
+        await expect(target).toHaveAttribute("aria-pressed", "false");
+        await select(target);
+        await expect(title).toHaveAttribute("transform", position!);
+        await expectClearTitle();
+      } finally {
+        await fixture.close();
+      }
+    });
+  });
+}
+
 test("연결이 많은 프로젝트의 SVG 제목이 겹치지 않고 모바일에서 가로로 넘치지 않는다", async ({ page }) => {
   const fixture = await startFixture(withProject);
   const selectProject = async () => {
