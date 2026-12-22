@@ -734,22 +734,6 @@
       "related_notes": []
     },
     {
-      "id": "only-the-latest-answer-stays",
-      "type": "note",
-      "label": "마지막에 물은 것의 답만 남게",
-      "url": "/garden?note=only-the-latest-answer-stays",
-      "tags": [
-        "retrieval",
-        "site",
-        "trust"
-      ],
-      "state": "approved",
-      "updated": "2026-12-13T09:35:06Z",
-      "published_at": null,
-      "backlinks": [],
-      "related_notes": []
-    },
-    {
       "id": "physician-decides-system-records",
       "type": "note",
       "label": "결정은 의사가, 기록은 시스템이 — 내시경 운영 시스템 제작 기록",
