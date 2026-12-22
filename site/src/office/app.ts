@@ -4,15 +4,17 @@ import { ANCHORS } from "./anchors";
 import { coffeeBreaks } from "./coffee-breaks";
 import { createJazzPlayer } from "./jazz";
 import { HOME, MAX_ZOOM, clampCamera, panBy, pinchCamera, viewBoxAttr, viewBoxOf, zoomAt, type Camera, type Pinch } from "./camera";
-import { LOG_LIMIT, PLAY_LIMIT, deriveEvents, phaseOf, type OfficeEvent } from "./events";
+import { LOG_LIMIT, PLAY_LIMIT, actorForPr, deriveEvents, phaseOf, type OfficeEvent } from "./events";
 import { updateSceneArt } from "./office-art";
 import { buildScene } from "./scene";
+import { actionLabel, studioMotion } from "./studio-motion";
 import type { OfficePr, OfficeState } from "./state";
 import {
   CI_LABEL,
   OWNER_LABEL,
   bubbleFor,
   dayHeading,
+  dayTotals,
   dayItemText,
   daySummary,
   formatKst,
@@ -37,7 +39,7 @@ import {
 
 const POLL_MS = 30_000;
 const STATE_URL = "/api/office/state";
-// 사건 하나의 재생 시간과 다음 사건까지의 쉼(설계 문서 7장: 이동은 1.2초 안)
+// 제자리 반응은 1.2초, 서류 전달은 이동 거리와 머무는 시간에 맞춘다.
 const EVENT_MS = 1200;
 const EVENT_GAP_MS = 200;
 
@@ -50,6 +52,9 @@ type AppState = {
   errorDetail: string;
   selection: Selection;
   view: ViewMode;
+  tab: "tasks" | "done" | "journal" | "role";
+  labels: boolean;
+  selectedPr?: string;
   // 이 탭이 열려 있는 동안만 기억하는 사건 기록(새로고침하면 사라진다)
   log: { at: string; text: string }[];
   // 확대·이동 상태. 30초 갱신으로 장면을 다시 그려도 유지한다.
@@ -63,6 +68,8 @@ const app: AppState = {
   errorDetail: "",
   selection: { kind: "owner", owner: "boss" },
   view: "office",
+  tab: "tasks",
+  labels: false,
   log: [],
   camera: HOME,
 };
@@ -127,9 +134,11 @@ function planList(state: OfficeState): HTMLElement {
   );
 }
 
-function panel(state: OfficeState): HTMLElement {
+function roleDetail(state: OfficeState): HTMLElement {
   const selection = app.selection;
   const prs = prsFor(state, selection);
+  const selected = (pr: OfficePr) => Number(app.selectedPr === `${pr.project}#${pr.number}`);
+  prs.sort((a, b) => selected(b) - selected(a));
   const heading = h("h2", { id: "office-panel-title" }, [selectionTitle(state, selection)]);
   const summaryText = selection.kind === "gardener"
     ? gardenerSummary(state)
@@ -149,7 +158,87 @@ function panel(state: OfficeState): HTMLElement {
     : prs.length
       ? h("ul", { class: "office-pr-list" }, prs.map((pr) => prItem(state, pr)))
       : h("p", { class: "office-empty" }, ["지금 이 자리에 걸린 PR이 없습니다."]);
-  return h("aside", { class: "office-panel", "aria-labelledby": "office-panel-title", "aria-live": "polite" }, [heading, summary, stages, shift, mood, list, eventLog(), dayJournal(state, DAY_PANEL_LIMIT)]);
+  return h("section", { class: "office-role" }, [heading, summary, stages, shift, mood, list]);
+}
+
+function taskRow(state: OfficeState, pr: OfficePr): HTMLElement {
+  const project = state.projects.find((item) => item.key === pr.project);
+  const flag = pr.stale ? `${pr.ageDays}일 멈춤` : pr.mergeable === "conflict" ? "충돌"
+    : pr.ci === "failure" ? "CI 실패" : pr.noteReview === "waiting" ? "승인 대기"
+    : pr.owner === "boss" ? "결재 대기" : pr.owner === "lead" ? "리뷰"
+    : pr.owner === "staff" ? "수정" : "CI 실행";
+  const dot = h("i", { "aria-hidden": "true" });
+  if (project) dot.style.backgroundColor = project.color;
+  return h("button", {
+    type: "button", class: "office-task", "data-task": actorForPr(state, pr),
+    "data-pr": `${pr.project}#${pr.number}`, "data-owner": pr.owner,
+  }, [
+    h("span", { class: "office-task-copy" }, [
+      h("span", { class: "office-task-meta" }, [dot, projectName(state, pr.project), h("span", {}, [`#${pr.number}`])]),
+      h("strong", {}, [pr.title]),
+    ]),
+    h("span", { class: "office-badge" + (pr.stale || pr.mergeable === "conflict" || pr.ci === "failure" ? " urgent" : "") }, [flag]),
+  ]);
+}
+
+function inbox(state: OfficeState): HTMLElement {
+  const main = h("div", { class: "office-inbox" });
+  const plans = state.routines?.plans?.filter((plan) => plan.waiting > 0) ?? [];
+  for (const human of [true, false]) {
+    const prs = state.prs.filter((pr) => (pr.owner === "boss") === human);
+    prs.sort((a, b) => Number(b.stale) - Number(a.stale) || b.ageDays - a.ageDays);
+    const n = prs.length + (human ? plans.reduce((sum, p) => sum + p.waiting, 0) : 0);
+    const group = h("section", { class: human ? "is-mine" : "is-team" }, [
+      h("h2", {}, [human ? "내가 결정할 일" : "팀이 진행 중인 일", h("span", {}, [String(n)])]),
+      ...prs.map((pr) => taskRow(state, pr)),
+    ]);
+    // plan 이슈 제목은 요청하지 않는다. 같은 프로젝트의 제안은 묶어서 수만 표시한다.
+    if (human) for (const plan of plans) {
+      group.append(h("button", { type: "button", class: "office-task", "data-task": "planner" }, [
+        h("span", { class: "office-task-copy" }, [
+          h("span", { class: "office-task-meta" }, [projectName(state, plan.project), " · 기획 비서"]),
+          h("strong", {}, ["작업 제안 검토"]),
+        ]),
+        h("span", { class: "office-badge" }, [`제안 ${plan.waiting}건`]),
+      ]));
+    }
+    if (!n) group.append(h("p", { class: "office-empty" }, [state.partial ? "확인된 PR이 없습니다." : "대기 중인 PR이 없습니다."]));
+    main.append(group);
+  }
+  if (!state.routines?.plans) main.append(h("p", { class: "office-empty" }, ["기획 제안 수를 읽지 못했습니다."]));
+  return main;
+}
+
+function panel(state: OfficeState): HTMLElement {
+  const day = todayOf(state);
+  const tab = (key: string, title: string, count?: number) => h("button", {
+    type: "button", "data-tab": key, "aria-pressed": String(app.tab === key),
+  }, [title, count === undefined ? null : h("span", {}, [String(count)])]);
+  const tabs = h("div", { class: "office-tabs", role: "group", "aria-label": "업무함 보기" }, [
+    tab("tasks", "할 일", state.prs.length + (planTotals(state)?.waiting ?? 0)),
+    tab("done", "오늘 완료", day ? dayTotals(day).merged : undefined),
+    tab("journal", "일지"),
+  ]);
+  let content: HTMLElement;
+  if (app.tab === "role") content = roleDetail(state);
+  else if (app.tab === "journal") content = h("div", {}, [dayJournal(state, DAY_PANEL_LIMIT), eventLog()]);
+  else if (app.tab === "done") {
+    const merged = day?.items.filter((item) => item.kind === "merged") ?? [];
+    content = h("div", { class: "office-finished" }, [
+      h("h2", {}, ["오늘 병합한 작업"]),
+      ...merged.map((item) => {
+        const url = safeDayUrl(item.url);
+        const label = `${projectName(state, item.project)} #${item.number} ${item.title ?? ""}`;
+        return h("div", { class: "office-task" }, [
+          url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, [label]) : h("span", {}, [label]),
+          h("time", { datetime: item.at }, [formatKst(item.at)]),
+        ]);
+      }),
+      !day || !day.complete ? h("p", { class: "office-empty" }, [day ? "일부 기록을 읽지 못했습니다." : "오늘 기록을 읽지 못했습니다."]) :
+        merged.length ? null : h("p", { class: "office-empty" }, ["아직 병합한 작업이 없습니다."]),
+    ]);
+  } else content = inbox(state);
+  return h("aside", { class: "office-panel", "aria-label": "업무함" }, [tabs, h("div", { class: "office-scroll" }, [content])]);
 }
 
 function planSummary(state: OfficeState): string {
@@ -229,7 +318,7 @@ function header(state: OfficeState | null): HTMLElement {
       ])
     : null;
   return h("header", { class: "office-header" }, [
-    h("div", { class: "office-title" }, [h("h1", {}, ["CORCOIDUM 오피스"]), h("p", { class: "office-status" }, [status])]),
+    h("div", { class: "office-title" }, [h("h1", {}, ["비밀 오피스", h("small", {}, ["CORCOIDUM"])]), h("p", { class: "office-status" }, [status])]),
     chips,
     toggle ? h("div", { class: "office-actions" }, [jazz.element, toggle]) : null,
     warning,
@@ -242,12 +331,19 @@ function message(title: string, body: string): HTMLElement {
 }
 
 let breaks: ReturnType<typeof coffeeBreaks>;
+let motion: ReturnType<typeof studioMotion>;
 
-function render(root: HTMLElement): void {
-  const focus = document.activeElement?.getAttribute("data-select");
+function render(root: HTMLElement, refresh = false): void {
+  const active = document.activeElement;
+  const focus = ["data-select", "data-action", "data-tab", "data-pr", "href"].find((attr) => active?.hasAttribute(attr));
+  const value = focus && active?.getAttribute(focus);
+  const scroll = root.querySelector(".office-scroll")?.scrollTop ?? 0;
   draw(root);
   breaks.sync();
-  if (focus) root.querySelector<SVGElement>(`[data-select="${CSS.escape(focus)}"]`)?.focus();
+  motion.sync(refresh);
+  if (focus && value) root.querySelector<HTMLElement>(`[${focus}="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
+  const panelScroll = root.querySelector(".office-scroll");
+  if (panelScroll) panelScroll.scrollTop = scroll;
 }
 
 function draw(root: HTMLElement): void {
@@ -276,7 +372,11 @@ function draw(root: HTMLElement): void {
     root.append(listView(state));
     return;
   }
-  const svg = buildScene(state, selectionKey(app.selection), phaseOf(new Date()));
+  const key = app.tab === "role" ? selectionKey(app.selection) : "";
+  const svg = buildScene(state, key, phaseOf(new Date()));
+  svg.classList.toggle("show-names", app.labels);
+  const previewKey = key && app.selection.kind !== "project" ? key : "lead";
+  svg.querySelector(`[data-select="${CSS.escape(previewKey)}"]`)?.setAttribute("data-preview", "");
   const coffee = h("button", { type: "button", class: "office-coffee", "data-action": "coffee" }, [
     h("span", { "aria-hidden": "true" }, ["☕︎"]),
     h("span", { class: "office-coffee-label" }),
@@ -287,7 +387,16 @@ function draw(root: HTMLElement): void {
     h("button", { type: "button", "data-action": "zoom-reset", "aria-label": "원래 크기" }, ["↺"]),
   ]);
   const hint = h("p", { class: "office-touch-hint", "aria-hidden": "true" }, ["두 손가락으로 확대·이동"]);
-  const scene = h("div", { class: `office-stage${pinched ? " has-pinched" : ""}` }, [svg, coffee, zoom, hint]);
+  const footer = h("div", { class: "office-controls" }, [
+    h("div", { class: "office-location" }, [
+      h("strong", {}, [key ? selectionTitle(state, app.selection) : "노을 전망실"]),
+      h("span", {}, [key ? bubbleFor(state, app.selection) || "대기" : "캐릭터나 업무를 눌러 담당자를 확인하세요."]),
+    ]),
+    h("button", { type: "button", "data-action": "names", "aria-pressed": String(app.labels) }, ["이름표"]),
+    h("button", { type: "button", "data-action": "preview", "data-person": previewKey,
+      "aria-pressed": "false", title: "동작만 재생합니다. 실제 업무 상태는 바뀌지 않습니다." }, [actionLabel(previewKey)]),
+  ]);
+  const scene = h("div", { class: `office-stage${pinched ? " has-pinched" : ""}` }, [svg, coffee, zoom, footer, hint]);
   root.append(h("div", { class: "office-layout" }, [scene, panel(state)]));
   setCamera(root, app.camera);
   if (coffeeFocused) coffee.focus({ preventScroll: true });
@@ -345,22 +454,10 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
       mark(svg, "is-ci-fail");
       mark(actor(event.actor), "is-alarm");
       break;
-    case "reviewed": {
-      // 팀장이 정해진 길로 작성자 자리까지 갔다가 돌아온다.
-      const lead = actor("lead");
-      const target = event.target ? actor(event.target) : null;
-      if (lead && target && target !== lead) {
-        const dx = Number(target.dataset.x) - Number(lead.dataset.x);
-        const dy = Number(target.dataset.y) - Number(lead.dataset.y);
-        // 두 레이어에서 동일한 이동 거리를 상속한다.
-        svg.style.setProperty("--office-dx", `${Math.round(dx * 0.8)}px`);
-        svg.style.setProperty("--office-dy", `${Math.round(dy * 0.8)}px`);
-        mark(lead, "is-walk");
-      } else {
-        mark(lead, "is-cheer");
-      }
+    case "reviewed":
+      if (event.target?.startsWith("staff:")) mark(actor("lead"), "is-walk");
+      else mark(actor("lead"), "is-cheer");
       break;
-    }
     case "needs_human":
       mark(actor("boss"), "is-bounce");
       break;
@@ -369,7 +466,7 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
       mark(actor("boss"), "is-alarm");
       break;
     case "pr_left":
-      mark(svg, "is-done");
+      if (event.merged) mark(svg, "is-done");
       break;
     case "note_approved":
     case "plan_adopted":
@@ -385,10 +482,18 @@ function animate(root: HTMLElement, event: OfficeEvent): () => void {
 }
 
 async function play(root: HTMLElement, events: OfficeEvent[]): Promise<void> {
+  motion.stop();
   root.classList.add("is-playing");
   for (const event of events) {
     const undo = animate(root, event);
-    await wait(EVENT_MS);
+    let duration = 0;
+    if (event.kind === "reviewed" && event.target?.startsWith("staff:")) duration = motion.perform("lead", false, event.target);
+    if (event.kind === "ci_passed" || event.kind === "ci_failed") duration = motion.perform("manager", false);
+    if (event.kind === "plan_proposed") duration = motion.perform("planner", false);
+    if (event.kind === "pr_opened" && event.actor === "gardener") duration = motion.perform("gardener", false);
+    if (event.kind === "pr_left" && event.merged) duration = motion.perform("boss", false, event.target);
+    await wait(duration || EVENT_MS);
+    motion.stop();
     undo();
     await wait(EVENT_GAP_MS);
   }
@@ -441,7 +546,7 @@ async function load(root: HTMLElement): Promise<void> {
   } finally {
     loading = false;
   }
-  render(root);
+  render(root, true);
 }
 
 // ---- 확대·이동 ----
@@ -459,7 +564,9 @@ function setCamera(root: HTMLElement, camera: Camera): void {
   }
   const stage = root.querySelector(".office-stage");
   stage?.classList.toggle("is-zoomed", camera.scale > 1);
+  const changed = stage?.classList.contains("is-coffee") !== (camera === coffeeView);
   stage?.classList.toggle("is-coffee", camera === coffeeView);
+  if (changed) motion.sync();
   const label = stage?.querySelector(".office-coffee-label");
   const name = camera === coffeeView ? "전체 보기" : "커피 한잔";
   if (label && label.textContent !== name) label.textContent = name;
@@ -589,13 +696,17 @@ function attachCamera(root: HTMLElement): { consumeDrag: () => boolean } {
   };
 }
 
-function select(root: HTMLElement, key: string): void {
+function select(root: HTMLElement, key: string, pr?: string): void {
+  app.tab = "role";
+  app.selectedPr = pr;
   app.selection = parseSelection(key);
   render(root);
+  root.querySelector(".office-scroll")?.scrollTo(0, 0);
 }
 
 export function startOffice(root: HTMLElement): void {
   breaks = coffeeBreaks(root);
+  motion = studioMotion(root);
   const camera = attachCamera(root);
   let resizePending = false;
   window.addEventListener("resize", () => {
@@ -615,9 +726,37 @@ export function startOffice(root: HTMLElement): void {
       render(root);
       return;
     }
+    const tab = target.closest<HTMLElement>("[data-tab]")?.dataset.tab;
+    if (tab === "tasks" || tab === "done" || tab === "journal") {
+      app.tab = tab;
+      render(root);
+      root.querySelector(".office-scroll")?.scrollTo(0, 0);
+      return;
+    }
+    if (target.closest("[data-action='names']")) {
+      app.labels = !app.labels;
+      sceneOf(root)?.classList.toggle("show-names", app.labels);
+      target.closest("button")?.setAttribute("aria-pressed", String(app.labels));
+      return;
+    }
+    const preview = target.closest<HTMLButtonElement>("[data-action='preview']");
+    if (preview?.dataset.person && !root.classList.contains("is-playing")) {
+      if (app.camera.scale > 1) setCamera(root, HOME);
+      if (preview.getAttribute("aria-pressed") === "true") motion.stop();
+      else motion.perform(preview.dataset.person, true);
+      return;
+    }
+    const task = target.closest<HTMLElement>("[data-task]");
+    if (task?.dataset.task) {
+      select(root, task.dataset.task, task.dataset.pr);
+      const tasks = root.querySelector<HTMLElement>('[data-tab="tasks"]');
+      tasks?.focus({ preventScroll: true });
+      if (tasks && tasks.getBoundingClientRect().top < 0) tasks.scrollIntoView({ block: "start" });
+      return;
+    }
     const key = target.closest("[data-select]")?.getAttribute("data-select")
       ?? target.closest("[data-caption]")?.getAttribute("data-caption");
-    if (key) select(root, key);
+    if (key && key !== "done") select(root, key);
   });
   root.addEventListener("keydown", (event) => {
     const actor = (event.target as Element).closest?.("[data-select]");

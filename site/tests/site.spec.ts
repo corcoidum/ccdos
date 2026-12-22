@@ -1221,25 +1221,38 @@ for (const { width, height, action } of [
   { width: 1280, height: 900, action: "click" },
   { width: 390, height: 844, action: "tap" },
 ] as const) {
-  test(`Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로막지 않는다 (${width}px, ${action})`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await page.goto("/graph");
-    const galaxy = page.locator(".knowledge-map-galaxy");
-    await expect(galaxy).toHaveCount(1);
-    await expect(galaxy).toHaveAttribute("aria-hidden", "true");
-    await expect(galaxy).toHaveCSS("pointer-events", "none");
+  test.describe(`Map (${width}px, ${action})`, () => {
+    test.use({ viewport: { width, height }, isMobile: action === "tap", hasTouch: action === "tap" });
 
-    const selected = page.locator(".knowledge-map-node.is-selected");
-    const selectedId = await selected.getAttribute("data-node-id");
-    const target = publicNotes.find(({ id }) => id !== selectedId);
-    if (!target) {
-      throw new Error("지도에서 선택을 바꿀 다른 기록이 없습니다.");
-    }
-    // 제목이 옆으로 밀리면 SVG 그룹의 중심은 원 밖에 놓일 수 있다.
-    const core = page.locator(`.knowledge-map-node[data-node-id="${target.id}"] .knowledge-map-node-core`);
-    await core[action]();
-    await expect(selected).toHaveAttribute("data-node-id", target.id);
-    await expect(page.locator(".knowledge-map-detail-title")).toHaveText(target.title);
+    test("Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로막지 않는다", async ({ page }) => {
+      await page.goto("/graph");
+      const galaxy = page.locator(".knowledge-map-galaxy");
+      await expect(galaxy).toHaveCount(1);
+      await expect(galaxy).toHaveAttribute("aria-hidden", "true");
+      await expect(galaxy).toHaveCSS("pointer-events", "none");
+
+      // 선택 후에도 같은 기록을 확인하도록 보이는 원의 ID를 먼저 고정한다.
+      const selected = page.locator(".knowledge-map-node.is-selected");
+      await expect(selected).toHaveAttribute("aria-pressed", "true");
+      const selectedId = await selected.getAttribute("data-node-id");
+      const candidate = page.locator(
+        '.knowledge-map-node:not(.is-hidden)[aria-pressed="false"]:has(circle.knowledge-map-node-core:visible)',
+      ).first();
+      const targetId = await candidate.getAttribute("data-node-id");
+      const target = targetId && publicNotesById.get(targetId);
+      if (!target || target.id === selectedId) {
+        throw new Error("지도에서 선택을 바꿀 다른 기록이 없습니다.");
+      }
+      const node = page.locator(`.knowledge-map-node[data-node-id="${target.id}"]`);
+      await expect(node).not.toHaveClass(/is-selected/);
+      await expect(node).toHaveAttribute("aria-pressed", "false");
+      // 제목까지 포함한 SVG 그룹 중앙은 원 밖일 수 있다.
+      await node.locator("circle.knowledge-map-node-core")[action]();
+      await expect(node).toHaveClass(/is-selected/);
+      await expect(node).toHaveAttribute("aria-pressed", "true");
+      await expect(selected).toHaveAttribute("data-node-id", target.id);
+      await expect(page.locator(".knowledge-map-detail-title")).toHaveText(target.title);
+    });
   });
 }
 

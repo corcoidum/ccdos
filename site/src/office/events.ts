@@ -24,6 +24,7 @@ export type OfficeEvent = {
   actor: string;
   // reviewed에서 팀장이 걸어갈 자리
   target?: string;
+  merged?: boolean;
   text: string;
 };
 
@@ -94,20 +95,24 @@ export function deriveEvents(prev: OfficeState | null, next: OfficeState): Offic
   }
 
   // 오늘 일지에 병합·닫힘이 있으면 그것으로 구분한다(단계 8). 없으면 예전처럼 둘을 묶어 말한다.
-  const leftHow = new Map<string, string>();
+  const leftHow = new Map<string, "merged" | "closed">();
   for (const item of next.today?.items ?? []) {
-    if (item.kind === "merged") leftHow.set(keyOf(item), "병합됨");
-    else if (item.kind === "closed" && !leftHow.has(keyOf(item))) leftHow.set(keyOf(item), "닫힘");
+    if (item.kind === "merged") leftHow.set(keyOf(item), item.kind);
+    else if (item.kind === "closed" && !leftHow.has(keyOf(item))) leftHow.set(keyOf(item), item.kind);
   }
   for (const old of prev.prs) {
     if (after.has(keyOf(old)) || nextFailed.has(old.project)) continue;
+    const how = leftHow.get(keyOf(old));
+    const outcome = how === "merged" ? "병합됨" : how === "closed" ? "닫힘" : "목록에서 빠짐(병합 또는 닫힘)";
     events.push({
       kind: "pr_left",
       project: old.project,
       number: old.number,
       at,
       actor: "done",
-      text: `${projectName(prev, old.project)} #${old.number} ${leftHow.get(keyOf(old)) ?? "목록에서 빠짐(병합 또는 닫힘)"}`,
+      merged: how === "merged",
+      target: authorSide(prev, old),
+      text: `${projectName(prev, old.project)} #${old.number} ${outcome}`,
     });
   }
   // 기획 비서 카드(ADR-0015). 두 번 모두 읽었을 때만 비교한다. 권한이 없던 때와 비교하면 거짓 사건이 된다.
