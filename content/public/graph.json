@@ -558,6 +558,22 @@
       "related_notes": []
     },
     {
+      "id": "map-titles-that-do-not-collide",
+      "type": "note",
+      "label": "지도의 제목이 서로 가리지 않게",
+      "url": "/garden?note=map-titles-that-do-not-collide",
+      "tags": [
+        "knowledge-graph",
+        "site",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-12T09:35:01Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "merged-work-leaves-its-own-note",
       "type": "note",
       "label": "병합한 일이 스스로 기록을 남기게",
