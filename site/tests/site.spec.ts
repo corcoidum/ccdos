@@ -931,7 +931,7 @@ test("Map node는 선택 시 해당 Living Value 색과 gold 관계선을 사용
       throw new Error(`${value} 색상 테스트에 사용할 graph node가 없습니다.`);
     }
     const node = page.locator(`.knowledge-map-node[data-node-id="${graphNode.id}"]`);
-    await node.click();
+    await node.locator(".knowledge-map-node-core").click();
     await expect(node).toHaveClass(/is-selected/);
     await expect
       .poll(async () =>
@@ -957,7 +957,7 @@ test("Map node는 선택 시 해당 Living Value 색과 gold 관계선을 사용
   const sourceNode = page.locator(
     `.knowledge-map-node[data-node-id="${firstEdge.source}"]`,
   );
-  await sourceNode.click();
+  await sourceNode.locator(".knowledge-map-node-core").click();
   await expect
     .poll(async () =>
       page.locator(".knowledge-map-edge.is-active").first().evaluate((edge) => {
@@ -1077,7 +1077,7 @@ test("Map은 가리킨 기록의 이웃만 남기고, 버튼으로 확대하고 
   // 가리키기 전에는 아무것도 흐려지지 않는다.
   await expect(page.locator(".knowledge-map-node.is-muted")).toHaveCount(0);
   const source = page.locator(`.knowledge-map-node[data-node-id="${firstEdge.source}"]`);
-  await source.hover();
+  await source.locator(".knowledge-map-node-core").hover();
   await expect(source).toHaveClass(/is-hovered/);
   await expect(page.locator(".knowledge-map-node.is-muted")).toHaveCount(
     publicGraph.nodes.length - neighbours.size,
@@ -1217,18 +1217,31 @@ test.describe("PC 마우스", () => {
   });
 });
 
-test("Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로막지 않는다", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/graph");
-  const galaxy = page.locator(".knowledge-map-galaxy");
-  await expect(galaxy).toHaveCount(1);
-  await expect(galaxy).toHaveAttribute("aria-hidden", "true");
-  await expect(galaxy).toHaveCSS("pointer-events", "none");
-  // 은하수가 켜져도 기록은 그대로 눌러 선택된다.
-  const node = page.locator(".knowledge-map-node:not(.is-hidden)").nth(3);
-  await node.click();
-  await expect(node).toHaveClass(/is-selected/);
-});
+for (const { width, height, action } of [
+  { width: 1280, height: 900, action: "click" },
+  { width: 390, height: 844, action: "tap" },
+] as const) {
+  test(`Map 뒤의 은하수는 장식으로만 깔리고 지도 조작을 가로막지 않는다 (${width}px, ${action})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/graph");
+    const galaxy = page.locator(".knowledge-map-galaxy");
+    await expect(galaxy).toHaveCount(1);
+    await expect(galaxy).toHaveAttribute("aria-hidden", "true");
+    await expect(galaxy).toHaveCSS("pointer-events", "none");
+
+    const selected = page.locator(".knowledge-map-node.is-selected");
+    const selectedId = await selected.getAttribute("data-node-id");
+    const target = publicNotes.find(({ id }) => id !== selectedId);
+    if (!target) {
+      throw new Error("지도에서 선택을 바꿀 다른 기록이 없습니다.");
+    }
+    // 제목이 옆으로 밀리면 SVG 그룹의 중심은 원 밖에 놓일 수 있다.
+    const core = page.locator(`.knowledge-map-node[data-node-id="${target.id}"] .knowledge-map-node-core`);
+    await core[action]();
+    await expect(selected).toHaveAttribute("data-node-id", target.id);
+    await expect(page.locator(".knowledge-map-detail-title")).toHaveText(target.title);
+  });
+}
 
 test("모바일 Knowledge Map은 제목 목록을 4개씩 펼친다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
