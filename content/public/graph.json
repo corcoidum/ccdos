@@ -163,6 +163,22 @@
       ]
     },
     {
+      "id": "celebrate-only-what-was-merged",
+      "type": "note",
+      "label": "병합된 일에만 도장을 찍게",
+      "url": "/garden?note=celebrate-only-what-was-merged",
+      "tags": [
+        "automation",
+        "site",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-23T09:35:04Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "clinic-message-app",
       "type": "project",
       "label": "BATONG",
