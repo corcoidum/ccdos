@@ -358,6 +358,30 @@ function titleSlot(node: DOMRect, { width, height }: DOMRect, obstacles: DOMRect
   }
 }
 
+// 기본 위치가 모두 막힌 선택 제목만, 보이는 영역 안에서 가장 가까운 빈자리를 찾는다.
+function nearestTitleSlot(node: DOMRect, { width, height }: DOMRect, obstacles: DOMRect[], area: DOMRect) {
+  const gap = 3;
+  const x = node.x + (node.width - width) / 2;
+  const y = node.y + (node.height - height) / 2;
+  const left = Math.max(area.left + gap, Math.min(x, area.right - width - gap));
+  const top = Math.max(area.top + gap, Math.min(y, area.bottom - height - gap));
+  let best: DOMRect | undefined;
+  let distance = Infinity;
+  // 빈칸의 경계는 번호·프로젝트·먼저 배치된 제목의 가장자리에서 생긴다.
+  for (const row of [top, ...obstacles.flatMap((box) => [box.bottom + gap, box.top - height - gap])]) {
+    if (row < area.top + gap || row + height > area.bottom - gap) continue;
+    const blocked = obstacles.filter((box) => row < box.bottom && row + height > box.top);
+    for (const column of [left, ...blocked.flatMap((box) => [box.right + gap, box.left - width - gap])]) {
+      if (column < area.left + gap || column + width > area.right - gap) continue;
+      const d = (column - x) ** 2 + (row - y) ** 2;
+      if (d >= distance || blocked.some((box) => column < box.right && column + width > box.left)) continue;
+      best = new DOMRect(column, row, width, height);
+      distance = d;
+    }
+  }
+  return best;
+}
+
 function directionSymbol(direction: RelationDirection): string {
   return direction === "incoming" ? "←" : direction === "outgoing" ? "→" : "↔";
 }
@@ -705,8 +729,14 @@ export function createKnowledgeMap({
 
     const occupied: DOMRect[] = [];
     const shown = new Set<SVGTextElement>();
-    for (const { title, box, node, priority } of candidates) {
-      const slot = titleSlot(node, box, obstacles, priority === 0);
+    for (const { id, title, box, node, priority } of candidates) {
+      const blockers = id === selectedId ? [...obstacles, ...occupied] : obstacles;
+      let slot = titleSlot(node, box, blockers, priority === 0);
+      if (!slot && id === selectedId) {
+        const { x, y, scale } = camera;
+        const area = new DOMRect(-x / scale, -y / scale, view.width / scale, view.height / scale);
+        slot = nearestTitleSlot(node, box, [...blockers, node], area);
+      }
       if (!slot || occupied.some((placed) => overlaps(placed, slot))) continue;
       occupied.push(slot);
       title.setAttribute("transform", `translate(${slot.x - box.x} ${slot.y - box.y})`);
