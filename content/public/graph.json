@@ -729,6 +729,22 @@
       "related_notes": []
     },
     {
+      "id": "one-more-note-broke-the-click-test",
+      "type": "note",
+      "label": "글이 한 편 늘자 지도 시험이 멈췄다",
+      "url": "/garden?note=one-more-note-broke-the-click-test",
+      "tags": [
+        "site",
+        "testing",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-28T09:35:06Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "only-reviewed-relations-become-graph",
       "type": "note",
       "label": "사람이 확인한 관계만 그래프가 된다",
