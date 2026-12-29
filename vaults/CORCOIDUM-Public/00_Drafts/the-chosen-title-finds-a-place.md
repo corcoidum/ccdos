@@ -2,10 +2,17 @@
 id: the-chosen-title-finds-a-place
 title: 고른 기록의 제목은 빈자리를 찾아서라도
 created: 2026-12-26T09:35:02Z
-updated: 2026-12-26T09:35:02Z
+updated: 2026-12-29T13:22:19Z
 classification: S0_PUBLIC
 visibility: public
-publish_state: draft
+publish_state: approved
+review_requested_at: 2026-12-29T13:24:59Z
+privacy_reviewed_by: corcoidum
+privacy_reviewed_at: 2026-12-29T13:24:59Z
+privacy_review_result: passed
+reviewed_revision: 2026-12-29T13:22:19Z
+approved_by: corcoidum
+approved_at: 2026-12-29T13:24:59Z
 tags:
   - trust
   - knowledge-graph
