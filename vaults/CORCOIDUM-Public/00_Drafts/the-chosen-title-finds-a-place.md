@@ -2,7 +2,7 @@
 id: the-chosen-title-finds-a-place
 title: 고른 기록의 제목은 빈자리를 찾아서라도
 created: 2026-12-26T09:35:02Z
-updated: 2026-12-26T09:35:02Z
+updated: 2026-12-29T13:22:19Z
 classification: S0_PUBLIC
 visibility: public
 publish_state: draft
