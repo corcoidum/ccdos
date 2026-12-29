@@ -996,6 +996,22 @@
       ]
     },
     {
+      "id": "the-chosen-title-finds-a-place",
+      "type": "note",
+      "label": "고른 기록의 제목은 빈자리를 찾아서라도",
+      "url": "/garden?note=the-chosen-title-finds-a-place",
+      "tags": [
+        "knowledge-graph",
+        "site",
+        "trust"
+      ],
+      "state": "approved",
+      "updated": "2026-12-29T13:22:19Z",
+      "published_at": null,
+      "backlinks": [],
+      "related_notes": []
+    },
+    {
       "id": "two-agents-one-approver",
       "type": "note",
       "label": "에이전트가 둘이어도 승인하는 사람은 하나",
